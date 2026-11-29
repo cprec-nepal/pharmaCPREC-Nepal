@@ -486,6 +486,23 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **Model set → playable quiz pipeline:** when a model-set PDF arrives, parse its MCQs into the standard schema (`subject` = faculty, `college` = set name, QNumber, options, answer, explanation), add them to the `MCQs` sheet (SOP-23) and/or a bundled data file (Appendix performance §5) — the Set filter then makes them quizable (SOP-24). Record the source PDF in `pdfs/` and link it with the `quiz` field.
 
+**Current resource set (all hosted + interactive):**
+
+| Resource | Category | Pages | Quiz Set |
+|---|---|---|---|
+| NPC License Exam MCQs (100, explained) | Model Sets | 16 | NPC |
+| Model Questions — Pharmacists (275) | Model Sets | 31 | Model Questions |
+| Final Hour Revision — past exam questions | Model Sets | 45 | Final Hour Revision |
+| Social Pharmacy MCQs (52, explicit keys) | Model Sets | 9 | Social Pharmacy |
+| UV Spectroscopy MCQs (15) | Model Sets | 3 | UV Spectroscopy |
+| B.Pharm Syllabus | Syllabus | 9 | — |
+| Final Touch preparation book | Notes | 156 | — |
+| Last Minute Pharmacist notes | Notes | 32 | — |
+| NPC Act 2057 full text | Law & Policy | 20 | — |
+| Consumer Protection Act 2075 notes | Law & Policy | 5 | — |
+
+**Answer-key provenance:** Social Pharmacy answers are explicit in the source PDF; NPC, Model Questions, Final Hour Revision, and UV Spectroscopy answers were **inferred** (NPC explanations, others from subject knowledge) — verify before publishing. "B pharm sample.pdf" is content-identical to "Model Questions — Pharmacists" and is not hosted separately.
+
 **Viewer details:** the Open button fetches `pdfs/<file>` (relative, works on any host; cross-origin raw URLs need CORS which raw.githubusercontent provides), creates an object URL, and renders it in the modal iframe; the blob URL is revoked on close. If fetch is blocked, it falls back to opening the file directly.
 
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
@@ -617,6 +634,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.2 | 2026-11-27 | CPREC Nepal | Instant model-exam load: bundled `mcqs-npc-data.js` (Pharmacy/NPC), pre-auth prefetch of public MCQs/filters, stale-while-revalidate localStorage cache (24 h fresh window), backend-over-bundle merge; SOP-24 + Appendix updated |
 | 3.3 | 2026-11-27 | CPREC Nepal | Deployment hardening: `Code.gs` auto-creates all 9 sheets incl. headers (fresh-spreadsheet TypeError fix); SOP-17 "app not loading" checklist + 60-second isolation test |
 | 3.4 | 2026-11-27 | CPREC Nepal | Study Materials panel: sidebar entry, resource cards with category filters, in-app PDF viewer (blob modal) + downloads, `resources-data.js` registry, `pdfs/` folder (NPC booklet seeded); SOP-25 |
+| 3.5 | 2026-11-27 | CPREC Nepal | Full resource library: 10 PDFs hosted (syllabus, model sets, notes, law); 4 new quiz sets bundled in `study-sets-data.js` — Social Pharmacy 52 (explicit keys), Model Questions 275, Final Hour Revision 204, UV Spectroscopy 15 (inferred keys); SOP-25 resource table |
 
 ---
 

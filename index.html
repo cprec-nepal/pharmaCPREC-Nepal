@@ -574,6 +574,7 @@
 
   <!-- Bundled model exam set: quiz-ready instantly, no backend roundtrip -->
   <script src="mcqs-npc-data.js"></script>
+  <script src="study-sets-data.js"></script>
   <script src="resources-data.js"></script>
   <script>
     const API = "https://script.google.com/macros/s/AKfycbxXNrJYFf-tCpKFh3Db0rPrlRR0Jx2PNgxvxVAriLtmUGhtKGVFVS7T4MFOtrpe5FVF/exec";
@@ -907,7 +908,7 @@
        const cachedFilters = cacheGet('filters');
        state.mcqs = (cachedMcqs && cachedMcqs.data.length)
           ? cachedMcqs.data
-          : mergeMcqs([], window.NPC_MCQS || []);
+          : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
        updateUI();
        if (cachedFilters) {
           $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + cachedFilters.data.subjects.map(s => `<option value="${s}">${s}</option>`).join('');
@@ -942,7 +943,7 @@
 
        if(mRes.success && Array.isArray(mRes.mcqs) && mRes.mcqs.length) {
           cacheSet('mcqs', mRes.mcqs);
-          const merged = mergeMcqs(mRes.mcqs, window.NPC_MCQS || []);
+          const merged = mergeMcqs(mRes.mcqs, [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
           if (JSON.stringify(merged) !== JSON.stringify(state.mcqs)) {
              state.mcqs = merged;
              populateFilters();
