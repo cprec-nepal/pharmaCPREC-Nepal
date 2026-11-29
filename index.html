@@ -271,6 +271,10 @@
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               History
             </button>
+            <button onclick="showPanel('panel-resources')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+              Study Materials
+            </button>
             <button id="btn-nav-admin" onclick="showPanel('panel-admin')" class="hidden w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
@@ -424,6 +428,16 @@
             <div id="history-list" class="space-y-3 text-sm">No history found.</div>
           </div>
 
+          <!-- Panel: Study Materials -->
+          <div id="panel-resources" class="glass-card p-6 hidden">
+            <div class="flex items-center justify-between mb-6">
+              <h3 class="font-display font-semibold text-xl">Study Materials</h3>
+              <span id="resources-count" class="text-xs text-[var(--fg-muted)]"></span>
+            </div>
+            <div id="resources-filters" class="flex flex-wrap gap-2 mb-5"></div>
+            <div id="resources-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </div>
+
           <!-- Panel: Admin -->
           <div id="panel-admin" class="glass-card p-6 hidden">
             <div class="flex items-center justify-between mb-6">
@@ -541,8 +555,26 @@
      </div>
   </div>
 
+  <!-- PDF Viewer Modal -->
+  <div id="pdf-modal" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm z-50 hidden">
+    <div class="w-full h-full flex flex-col p-3 sm:p-6">
+      <div class="flex items-center justify-between mb-3 gap-3">
+        <h3 id="pdf-title" class="font-display font-semibold text-lg text-white truncate"></h3>
+        <div class="flex gap-2 shrink-0">
+          <a id="pdf-download" href="#" target="_blank" rel="noopener" class="btn btn-secondary py-2 px-3 text-xs">Download</a>
+          <button id="btn-pdf-close" class="btn btn-secondary py-2 px-3 text-xs">Close</button>
+        </div>
+      </div>
+      <div class="flex-1 rounded-xl overflow-hidden bg-white min-h-0 relative">
+        <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
+        <iframe id="pdf-frame" class="w-full h-full border-0" title="PDF viewer"></iframe>
+      </div>
+    </div>
+  </div>
+
   <!-- Bundled model exam set: quiz-ready instantly, no backend roundtrip -->
   <script src="mcqs-npc-data.js"></script>
+  <script src="resources-data.js"></script>
   <script>
     const API = "https://script.google.com/macros/s/AKfycbxXNrJYFf-tCpKFh3Db0rPrlRR0Jx2PNgxvxVAriLtmUGhtKGVFVS7T4MFOtrpe5FVF/exec";
     
@@ -659,10 +691,73 @@
        ['step-auth', 'step-dashboard', 'step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
     };
     const showPanel = (id) => {
-       ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin'].forEach(p => $(p).classList.toggle('hidden', p !== id));
+       ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin', 'panel-resources'].forEach(p => $(p).classList.toggle('hidden', p !== id));
        if (id === 'panel-history') loadHistory();
        if (id === 'panel-admin') loadAdminData();
+       if (id === 'panel-resources') renderResources();
     };
+
+    // --- Study Materials: cards + in-app PDF viewer (fetch -> blob so the
+    // PDF opens INSIDE the app; falls back to direct link if CORS blocks) ---
+    const pdfUrl = (r) => r.url || (window.PDF_BASE || 'pdfs/') + r.file;
+    const renderResources = () => {
+       const items = window.STUDY_RESOURCES || [];
+       $('resources-count').textContent = `${items.length} file${items.length === 1 ? '' : 's'}`;
+       const cats = [...new Set(items.map(r => r.category).filter(Boolean))];
+       $('resources-filters').innerHTML = ['All', ...cats].map(c =>
+          `<button class="btn btn-secondary py-1.5 px-3 text-xs res-filter" data-cat="${c}">${c}</button>`).join('');
+       const draw = (cat) => {
+          const list = (cat === 'All') ? items : items.filter(r => r.category === cat);
+          $('resources-grid').innerHTML = list.map(r => `
+             <div class="glass-card p-4 flex flex-col gap-2">
+               <div class="flex items-start gap-3">
+                 <span class="w-9 h-9 rounded-lg bg-[var(--accent-glow)] flex items-center justify-center shrink-0 text-[var(--accent)]">
+                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                 </span>
+                 <div class="min-w-0">
+                   <div class="font-semibold text-sm leading-snug">${r.title}</div>
+                   <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${r.category || 'Resource'}${r.pages ? ' · ' + r.pages + ' pages' : ''}${r.quiz ? ' · quiz-ready' : ''}</div>
+                 </div>
+               </div>
+               <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${r.desc || ''}</p>
+               <div class="flex gap-2 mt-auto pt-1">
+                 <button onclick="openResource('${r.id}')" class="btn btn-primary flex-1 py-2 text-xs">Open</button>
+                 <a href="${pdfUrl(r)}" download target="_blank" rel="noopener" class="btn btn-secondary py-2 px-3 text-xs">Download</a>
+               </div>
+             </div>`).join('');
+       };
+       draw('All');
+       document.querySelectorAll('.res-filter').forEach(b => b.onclick = () => draw(b.dataset.cat));
+    };
+    window.openResource = async (id) => {
+       const r = (window.STUDY_RESOURCES || []).find(x => x.id === id);
+       if (!r) return toast("Resource not found", "error");
+       const url = pdfUrl(r);
+       $('pdf-title').textContent = r.title;
+       $('pdf-download').href = url;
+       $('pdf-frame').src = 'about:blank';
+       $('pdf-loading').classList.remove('hidden');
+       const modal = $('pdf-modal');
+       modal.classList.remove('hidden'); modal.classList.add('flex');
+       try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const blob = await res.blob();
+          if (blob.type && !blob.type.includes('pdf') && !url.toLowerCase().endsWith('.pdf')) throw new Error('not a pdf');
+          $('pdf-frame').src = URL.createObjectURL(blob.type.includes('pdf') ? blob : new Blob([blob], { type: 'application/pdf' }));
+       } catch (e) {
+          $('pdf-frame').src = url; // fallback: browser may open or download directly
+       }
+       $('pdf-loading').classList.add('hidden');
+    };
+    window.closeResource = () => {
+       const f = $('pdf-frame');
+       if (f.src.startsWith('blob:')) URL.revokeObjectURL(f.src);
+       f.src = 'about:blank';
+       const modal = $('pdf-modal');
+       modal.classList.add('hidden'); modal.classList.remove('flex');
+    };
+    $('btn-pdf-close').onclick = window.closeResource;
 
     // --- Auth UI Logic ---
     

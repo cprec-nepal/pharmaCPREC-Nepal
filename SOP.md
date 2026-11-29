@@ -474,6 +474,20 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 > **Rule:** Never edit `Answer`/`CorrectText` directly in the app for the NPC set without also updating the repo JSON/CSV — GitHub is the source of truth for this bank.
 
+### SOP-25 — Study Materials Panel (PDFs: Host, View, Download, Quiz-link)
+
+**What it gives users:** a **Study Materials** sidebar panel listing every PDF resource as a card (title, category, pages) with **Open** (in-app viewer — fetches the PDF and renders it inside a modal via blob URL) and **Download** (direct file link), plus category filter chips.
+
+**Adding a resource (admin, 2 steps — no code changes elsewhere):**
+1. Drop the PDF into the repo `pdfs/` folder (commit + push; GitHub is the source of truth).
+2. Append one entry in `resources-data.js`:
+   `{ id: 'unique-id', title: 'Display title', category: 'Syllabus' | 'Model Sets' | 'Notes', file: 'your-file.pdf', desc: 'One line', pages: 12 }`
+3. Optional `quiz: 'SetName'` links a model set PDF to its playable quiz bank (shows a "quiz-ready" badge).
+
+**Model set → playable quiz pipeline:** when a model-set PDF arrives, parse its MCQs into the standard schema (`subject` = faculty, `college` = set name, QNumber, options, answer, explanation), add them to the `MCQs` sheet (SOP-23) and/or a bundled data file (Appendix performance §5) — the Set filter then makes them quizable (SOP-24). Record the source PDF in `pdfs/` and link it with the `quiz` field.
+
+**Viewer details:** the Open button fetches `pdfs/<file>` (relative, works on any host; cross-origin raw URLs need CORS which raw.githubusercontent provides), creates an object URL, and renders it in the modal iframe; the blob URL is revoked on close. If fetch is blocked, it falls back to opening the file directly.
+
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
 
 **When:** Sitting a practice exam from the NPC question collection.
@@ -602,6 +616,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.1 | 2026-11-27 | CPREC Nepal | Added SOP-23 (admin: load NPC bank from GitHub) and SOP-24 (candidate: take NPC exam); Set filter now matches `college` (live) as well as `level` (demo); NPC troubleshooting rows |
 | 3.2 | 2026-11-27 | CPREC Nepal | Instant model-exam load: bundled `mcqs-npc-data.js` (Pharmacy/NPC), pre-auth prefetch of public MCQs/filters, stale-while-revalidate localStorage cache (24 h fresh window), backend-over-bundle merge; SOP-24 + Appendix updated |
 | 3.3 | 2026-11-27 | CPREC Nepal | Deployment hardening: `Code.gs` auto-creates all 9 sheets incl. headers (fresh-spreadsheet TypeError fix); SOP-17 "app not loading" checklist + 60-second isolation test |
+| 3.4 | 2026-11-27 | CPREC Nepal | Study Materials panel: sidebar entry, resource cards with category filters, in-app PDF viewer (blob modal) + downloads, `resources-data.js` registry, `pdfs/` folder (NPC booklet seeded); SOP-25 |
 
 ---
 
