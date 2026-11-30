@@ -784,3 +784,30 @@ function handleRequest(e) {
 function logActivity(sheet, email, action, token, ip, location) {
   if (sheet) sheet.appendRow([new Date(), email, action, ip || "", location || "", token || ""]);
 }
+
+/* =========================================
+   ONE-TIME CLEANUP HELPER (editor-run only)
+   Removes EVERY admin-uploaded PDF: clears all data rows from PdfLibrary
+   and PdfChunks (headers are kept). Run it from the Apps Script editor:
+   select the function in the toolbar dropdown → Run ▶.
+   It is NOT reachable through the web API (doGet/doPost/apiProxy never
+   call it), so users can never trigger it. Built for dropping pre-v3.21
+   uploads whose base64 cells were mangled by Sheets' formula parsing.
+   Returns/removes: { library: <rows>, chunks: <rows> }.
+   ========================================= */
+function deleteAllUploadedPdfs() {
+  const ss = SpreadsheetApp.openById("1o3YSXEoqSSiMdZ2oUsjefezrPU7CStd8DxBBwGtOegA");
+  const lib = ss.getSheetByName("PdfLibrary");
+  const chunks = ss.getSheetByName("PdfChunks");
+  const report = { library: 0, chunks: 0 };
+  if (lib && lib.getLastRow() > 1) {
+    report.library = lib.getLastRow() - 1;
+    lib.deleteRows(2, report.library);
+  }
+  if (chunks && chunks.getLastRow() > 1) {
+    report.chunks = chunks.getLastRow() - 1;
+    chunks.deleteRows(2, report.chunks);
+  }
+  Logger.log("deleteAllUploadedPdfs done — removed " + report.library + " library entries and " + report.chunks + " chunk rows. Headers kept.");
+  return report;
+}
