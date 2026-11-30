@@ -217,7 +217,11 @@ function handleRequest(e) {
 
         return sendJSON({ success: true, url: avatarUrl });
       } catch (err) {
-        return sendJSON({ success: false, message: "Drive Error: " + err.toString() });
+        const s = String(err || "");
+        if (/DriveApp|getFolderById|permission|authorize|Access not approved|अनुमति/i.test(s)) {
+          return sendJSON({ success: false, message: "Drive permission missing. Fix: open the Apps Script editor → run any function once → complete 'Review permissions' (grant Drive access) → Deploy → Manage deployments → Edit → New version → Deploy. Then try again." });
+        }
+        return sendJSON({ success: false, message: "Drive Error: " + s });
       }
     }
 

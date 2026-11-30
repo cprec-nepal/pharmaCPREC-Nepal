@@ -425,6 +425,7 @@ Deploy it once (*Execute as: Me*, *Who has access: Anyone*). That `/exec` URL **
 | 7 | `MCQs` sheet **empty** | No live questions (bundled NPC set still works after merge of the instant-load PR) | Load the bank: SOP-23 (paste `mcqs-npc.csv` into the MCQs sheet) |
 | 8 | Frontend copy is **outdated** | No NPC bundle / old API URL / old cache behavior | Serve the latest `index.html` **and** `mcqs-npc-data.js` from the repo root together |
 | 9 | Gmail alias not configured | `sendCode` returns "Email failed to send." | Configure `no-reply@mcqs.cprecnepal.org.np` as a *Send mail as* alias on the deploying Google account, or change the sender in `Code.gs` |
+| **Drive permission missing** (`DriveApp.getFolderById` denied / अनुमति error on avatar upload) | Apps Script never granted the Drive OAuth scope | Copy repo `appsscript.json` into the project (Project Settings → Show manifest), then in the editor **run any function once** → *Review permissions* → Allow (grant Drive) → **Deploy → Edit → New version → Deploy**. `uploadAvatar` now returns this exact instruction in its error message. |
 
 **60-second isolation test:** open `…/exec?type=getFilters` in a browser.
 - **JSON appears** → backend is fine; the problem is the frontend (`const API` URL mismatch, outdated `index.html`, or the app hosted without `mcqs-npc-data.js`).
@@ -438,6 +439,8 @@ Deploy it once (*Execute as: Me*, *Who has access: Anyone*). That `/exec` URL **
 If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` after pasting the NPC CSV), the paste went into the wrong spreadsheet or was never saved — re-do it on the spreadsheet named in the `diagnose` response.
 
 ### SOP-18 — Avatar Upload (Drive)
+
+> **Authorization prerequisite:** the project manifest (`appsscript.json`, in this repo) declares the **Drive scope** (`https://www.googleapis.com/auth/drive`). If it is missing, avatar uploads fail with `DriveApp.getFolderById` permission errors. After adding the manifest, run any function once and re-authorize, then publish a new version.
 
 1. User selects image in Settings (SOP-09) → frontend **validates type (JPG/PNG/WebP)**, **center-crops to a 256×256 square and compresses to JPEG ~85%** (≈15 KB payload) via canvas, then sends Base64 via `uploadAvatar`.
 2. Backend **trashes the user's previous avatar file** (one file per user in Drive), decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo.jpg`. Transport: `uploadAvatar` (and any payload with `base64Data`) is sent as **POST** form data — GET URLs are size-limited and silently drop long base64 (the classic "Network Error" on upload). On Apps Script hosting the call goes through `google.script.run → apiProxy` (no URL, no size limit) — keep `Code.gs` current.
@@ -679,6 +682,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.11 | 2026-11-27 | CPREC Nepal | New quiz set **Final Touch** (59 MCQs from the preparation book Ch.1, inferred answers + written explanations); bank now 705 questions; Final Touch card quiz-linked; SOP-25 pipeline note |
 | 3.12 | 2026-11-27 | CPREC Nepal | Avatar fix: real client-side square-crop resize (256px JPEG ≈15 KB), Drive thumbnail URL (uc?export=view deprecated/broken), previous avatar trashed on re-upload, input cleared + type validation; SOP-18 rewritten |
 | 3.13 | 2026-11-27 | CPREC Nepal | Avatar uploads use POST transport (fixes "Network Error" from oversized GET URLs); clearer backend-out-of-sync error; "Fetching your data…" overlay during dashboard load; SOP-18/Appendix updated |
+| 3.14 | 2026-11-27 | CPREC Nepal | Drive authorization fix: `appsscript.json` manifest with explicit oauthScopes (Sheets + Drive + Gmail) shipped; uploadAvatar returns step-by-step re-auth instructions on permission errors; SOP-17 troubleshooting row + SOP-18 prerequisite |
 
 ---
 
