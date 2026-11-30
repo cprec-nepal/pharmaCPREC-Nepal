@@ -503,7 +503,14 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **Answer-key provenance:** Social Pharmacy answers are explicit in the source PDF; NPC, Model Questions, Final Hour Revision, and UV Spectroscopy answers were **inferred** (NPC explanations, others from subject knowledge) — verify before publishing. "B pharm sample.pdf" is content-identical to "Model Questions — Pharmacists" and is not hosted separately.
 
-**Viewer details:** the Open button fetches `pdfs/<file>` (relative, works on any host; cross-origin raw URLs need CORS which raw.githubusercontent provides), creates an object URL, and renders it in the modal iframe; the blob URL is revoked on close. If fetch is blocked, it falls back to opening the file directly.
+**Content protection (best-effort, browser-enforceable):**
+- No download buttons and no file URL in the UI: documents are fetched as bytes and rendered **page-by-page to a `<canvas>`** via PDF.js (`vendor/pdf.min.js`, lazy-loaded on first open; `vendor/pdf.worker.min.js`). There is no PDF viewer toolbar and no blob/file URL to save.
+- Right-click (context menu) and text selection are disabled inside the viewer; **printing is blocked** (`@media print` hides the entire app).
+- **PrintScreen interception**: clipboard is overwritten with a notice and a warning toast + brief shield is shown.
+- **Focus-loss shield**: whenever the window/app loses focus or the tab is hidden (Snipping Tool, tab switch, screen-record start), a full-cover "content hidden" overlay is shown until focus returns.
+- **Watermark**: every page displays the reader's name/email at low opacity, deterring re-sharing of captured images.
+
+**Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. On static hosting the raw `pdfs/*.pdf` files are also directly reachable by URL. For hardened protection, serve PDFs through a token-validated backend endpoint (Drive + Apps Script) so files are only reachable while logged in — planned enhancement.
 
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
 
@@ -635,6 +642,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.3 | 2026-11-27 | CPREC Nepal | Deployment hardening: `Code.gs` auto-creates all 9 sheets incl. headers (fresh-spreadsheet TypeError fix); SOP-17 "app not loading" checklist + 60-second isolation test |
 | 3.4 | 2026-11-27 | CPREC Nepal | Study Materials panel: sidebar entry, resource cards with category filters, in-app PDF viewer (blob modal) + downloads, `resources-data.js` registry, `pdfs/` folder (NPC booklet seeded); SOP-25 |
 | 3.5 | 2026-11-27 | CPREC Nepal | Full resource library: 10 PDFs hosted (syllabus, model sets, notes, law); 4 new quiz sets bundled in `study-sets-data.js` — Social Pharmacy 52 (explicit keys), Model Questions 275, Final Hour Revision 204, UV Spectroscopy 15 (inferred keys); SOP-25 resource table |
+| 3.6 | 2026-11-27 | CPREC Nepal | Secure viewer: PDF.js canvas rendering (no downloads/toolbar), print + PrintScreen + context-menu blocking, focus-loss shield, per-user watermark; vendor/ added; SOP-25 protection model + limitations |
 
 ---
 
