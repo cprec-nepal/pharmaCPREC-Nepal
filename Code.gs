@@ -189,26 +189,32 @@ function handleRequest(e) {
       const fullName = rows[rowIdx - 1][10] || email.split('@')[0];
 
       try {
+        // Trash the previous avatar file (keep Drive clean — one file per user)
+        const oldUrl = String(rows[rowIdx - 1][15] || "");
+        const oldId = (oldUrl.match(/[?&]id=([A-Za-z0-9_-]+)/) || [])[1];
+        if (oldId) { try { DriveApp.getFileById(oldId).setTrashed(true); } catch (e) {} }
+
         // Decode Base64
         const decoded = Utilities.base64Decode(base64Data);
         const blob = Utilities.newBlob(decoded, mimeType);
-        
+
         // Format: NAME_Email_Photo.jpg
         const cleanEmail = email.replace(/[^a-zA-Z0-9]/g, '_');
         const cleanName = fullName.replace(/[^a-zA-Z0-9]/g, '_');
-        const fileName = `${cleanName}_${cleanEmail}_Photo`;
-        
+        const fileName = `${cleanName}_${cleanEmail}_Photo.jpg`;
+
         // Save to Drive
         const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
         const file = folder.createFile(blob.setName(fileName));
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-        
+
         const fileId = file.getId();
-        const avatarUrl = `https://drive.google.com/uc?export=view&id=${fileId}`;
-        
+        // thumbnail URL renders reliably in <img> tags (uc?export=view is deprecated)
+        const avatarUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
+
         // Save URL to Sheet (Col P / Index 15)
         sheets.verify.getRange(rowIdx, 16).setValue(avatarUrl);
-        
+
         return sendJSON({ success: true, url: avatarUrl });
       } catch (err) {
         return sendJSON({ success: false, message: "Drive Error: " + err.toString() });
