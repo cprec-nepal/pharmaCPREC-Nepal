@@ -205,6 +205,10 @@
           <img id="header-avatar" src="https://ui-avatars.com/api/?name=U&background=random" class="w-6 h-6 rounded-full object-cover" />
           <span class="text-sm font-medium text-[var(--accent)] max-w-[100px] truncate" id="user-email-display">User</span>
         </div>
+        <!-- Session exit reachable from EVERY step (dashboard/quiz/results) — W2/D3 -->
+        <button id="btn-logout-top" class="hidden p-2 rounded-lg text-[var(--fg-muted)] hover:opacity-80 transition-colors" aria-label="Sign out" title="Sign out">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+        </button>
       </div>
     </div>
   </header>
@@ -330,6 +334,9 @@
                    </select>
                 </div>
              </div>
+
+             <!-- Visible explanation when Start is unavailable; announced to AT (W2) -->
+             <p id="dash-status" aria-live="polite" class="text-[11px] text-[var(--fg-muted)] px-1" style="min-height:14px"></p>
 
              <button id="btn-start-quiz" class="btn btn-primary w-full mt-1" disabled>Start Quiz</button>
           </div>
@@ -1536,6 +1543,30 @@ window.STUDY_RESOURCES = [];
        if (id === 'panel-resources') { renderResources(); refreshPdfLibrary().then(() => renderResources()).catch(() => {}); }
     };
 
+    // Auth-error detector (W2/D3): network failures ("Network Error") do NOT
+    // match, so an offline user is never mistaken for a logged-out one.
+    const isAuthError = (r) => !r || (r.success === false && /unauthori[sz]ed|user not found|invalid token|session/i.test(r.message || ''));
+
+    // ONE exit path for dead/expired sessions and explicit logout: storage,
+    // state and UI reset together so nothing leaks between accounts.
+    const hardResetSession = (msg) => {
+       ['mcq_token', 'mcq_email', 'mcq_role', 'mcq_profile'].forEach(k => localStorage.removeItem(k));
+       cacheClear();
+       state.token = ''; state.email = ''; state.role = 'User'; state.isAdmin = false;
+       state.demo = false;
+       state.profile = {};
+       state.mcqs = []; state.history = [];
+       state.quiz = { index: 0, data: [], answers: {}, score: 0 };
+       state.pdfLib = [];
+       $('btn-logout-top').classList.add('hidden');
+       $('dash-loading').classList.add('hidden');
+       $('dash-overlay').classList.add('hidden');
+       $('modal-back').classList.add('hidden'); $('modal-back').classList.remove('flex');
+       $('dash-status').textContent = '';
+       showStep('step-auth');
+       toast(msg || "Session expired — please sign in again", "error");
+    };
+
     // --- Study Materials: cards + SECURE in-app PDF viewer.
     // Protection model (best-effort, browser-enforceable):
     //   * rendered page-by-page to <canvas> via PDF.js — no PDF file URL,
@@ -1856,6 +1887,8 @@ window.STUDY_RESOURCES = [];
        showStep('step-dashboard');
        $('user-badge').classList.remove('hidden');
        $('user-badge').classList.add('flex');
+       // Header logout is visible on every step once a session exists (demo has none)
+       $('btn-logout-top').classList.toggle('hidden', state.demo);
 
        // Demo mode: skip the backend entirely and use bundled sample data
        if(state.demo) {
@@ -1886,9 +1919,13 @@ window.STUDY_RESOURCES = [];
           populateFilters();
        }
        $('btn-start-quiz').disabled = false;
+       $('dash-status').textContent = '';
        syncResetBtn();
        const needsRefresh = !cachedMcqs || !cachedMcqs.fresh || !cachedFilters || !cachedFilters.fresh;
-       if (needsRefresh) { $('dash-loading').classList.remove('hidden'); $('dash-overlay').classList.remove('hidden'); }
+       if (needsRefresh) {
+          $('dash-loading').classList.remove('hidden'); $('dash-overlay').classList.remove('hidden');
+          $('dash-status').textContent = 'Loading questions…';
+       }
 
        // REVALIDATE in parallel: profile/history always; MCQs/filters refresh
        // via the pre-auth prefetch (started at page load) when available.
@@ -1903,11 +1940,15 @@ window.STUDY_RESOURCES = [];
           api({ type: 'getHistory', email: state.email, token: state.token })
        ]);
 
+       // Dead/expired session (W2): getProfile is the canary — reset to the
+       // sign-in screen instead of a silent half-logged-in dashboard (D3).
+       if (isAuthError(pRes)) { hardResetSession(); return; }
+
        if(pRes.success) {
           state.profile = pRes.profile;
           saveProfileCache(state.profile);
        } else {
-          state.profile = { email: state.email, fullName: state.email.split('@')[0] };
+          state.profile = { email: state.email, fullName: (state.email || '').split('@')[0] || 'User' };
        }
        updateUI();
 
@@ -1932,6 +1973,8 @@ window.STUDY_RESOURCES = [];
        }
 
        $('btn-start-quiz').disabled = false;
+       // Start is enabled — say so, or explain why the bank is empty (W2)
+       $('dash-status').textContent = state.mcqs.length ? '' : 'No questions available — check your connection';
        syncResetBtn();
        $('dash-loading').classList.add('hidden');
        $('dash-overlay').classList.add('hidden');
@@ -1960,8 +2003,10 @@ window.STUDY_RESOURCES = [];
     };
 
     const updateUI = () => {
-       const p = state.profile;
-       $('user-email-display').innerText = p.fullName || p.email.split('@')[0];
+       // Guarded fallbacks (W2/D3): a missing profile must never throw —
+       // state.profile starts as {} before any API call resolves.
+       const p = state.profile || {};
+       $('user-email-display').innerText = p.fullName || (p.email || '').split('@')[0] || 'User';
        
        // Header Avatar
        const avatarUrl = p.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(p.fullName || 'U')}&background=random`;
@@ -1971,7 +2016,7 @@ window.STUDY_RESOURCES = [];
        $('settings-avatar').src = avatarUrl;
        $('settings-name').value = p.fullName || '';
        $('settings-phone').value = p.phone || '';
-       $('settings-email').value = p.email;
+       $('settings-email').value = p.email || '';
        $('settings-college').value = p.college || '';
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
@@ -2357,7 +2402,11 @@ window.STUDY_RESOURCES = [];
        const n = $('filter-count').value;
        if(n !== 'all') list = list.slice(0, Number(n));
        
-       if(!list.length) return toast("No questions found", "error");
+       if(!list.length) {
+          $('dash-status').textContent = 'No questions in this set — change filters';
+          return toast("No questions found", "error");
+       }
+       $('dash-status').textContent = '';
        
        state.quiz = { index: 0, data: list, answers: {}, score: 0 };
        showStep('step-quiz');
@@ -2437,6 +2486,9 @@ window.STUDY_RESOURCES = [];
           $('res-loading').classList.remove('hidden');
           showStep('step-results');
           const res = await api({ type: 'saveScore', email: state.email, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent });
+          // Session died mid-quiz (W2): route to the signed-out screen, never
+          // leave a dead results board.
+          if (isAuthError(res)) { finishBtn.disabled = false; hardResetSession(); return; }
           if (!res || !res.success) toast("Score couldn't be saved — check your connection", "error");
        }
        $('res-score').innerText = `${score}/${total} (${percent}%)`;
@@ -2445,8 +2497,11 @@ window.STUDY_RESOURCES = [];
        finishBtn.disabled = false;
     };
 
+    // Both exits reuse hardResetSession so caches/roles can never leak (W2);
+    // the sidebar one additionally reloads for a pristine boot.
+    $('btn-logout-top').onclick = () => hardResetSession('Signed out');
     $('btn-logout').onclick = () => {
-       localStorage.clear();
+       hardResetSession('Signed out');
        location.reload();
     };
 
