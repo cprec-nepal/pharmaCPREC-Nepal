@@ -516,6 +516,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 |---|---|---|---|
 | NPC License Exam MCQs (100, explained) | Model Sets | 16 | NPC |
 | Model Questions — Pharmacists (275) | Model Sets | 31 | Model Questions |
+| Final Touch Ch.1 — Pharmacology basics | Model Sets | (book p2–98) | **Final Touch** (new) |
 | Final Hour Revision — past exam questions | Model Sets | 45 | Final Hour Revision |
 | Social Pharmacy MCQs (52, explicit keys) | Model Sets | 9 | Social Pharmacy |
 | UV Spectroscopy MCQs (15) | Model Sets | 3 | UV Spectroscopy |
@@ -525,7 +526,9 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | NPC Act 2057 full text | Law & Policy | 20 | — |
 | Consumer Protection Act 2075 notes | Law & Policy | 5 | — |
 
-**Answer-key provenance:** Social Pharmacy answers are explicit in the source PDF; NPC, Model Questions, Final Hour Revision, and UV Spectroscopy answers were **inferred** (NPC explanations, others from subject knowledge) — verify before publishing. "B pharm sample.pdf" is content-identical to "Model Questions — Pharmacists" and is not hosted separately.
+**Answer-key provenance:** Social Pharmacy answers are explicit in the source PDF; NPC and Final Touch Ch.1 questions carry **written explanations** per item; Model Questions / Final Hour Revision / UV Spectroscopy answers were **inferred** from subject knowledge — verify before publishing. "B pharm sample.pdf" is content-identical to "Model Questions — Pharmacists" and is not hosted separately.
+
+**Final Touch book pipeline (in progress):** the 156-page "Final Touch" book contains ~1,100 MCQs across 6 chapters with no answer key. Chapter 1's first section (59 MCQs, Pharmacology basics Q1–60 minus one duplicate) is bundled with inferred answers + written explanations (Set: **Final Touch**). Remaining chapters/sections can be added incrementally the same way.
 
 **Content protection (best-effort, browser-enforceable):**
 - No download buttons and no file URL in the UI: documents are fetched as bytes and rendered **page-by-page to a `<canvas>`** via PDF.js (`vendor/pdf.min.js`, lazy-loaded on first open; `vendor/pdf.worker.min.js`). There is no PDF viewer toolbar and no blob/file URL to save.
@@ -672,6 +675,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.8 | 2026-11-27 | CPREC Nepal | Unified single-URL hosting: `doGet` serves app + API from one deployment, `apiProxy` + `google.script.run` makes API calls URL-independent; `const API` → AKfycbyE4k4Q… deployment; SOP-16A rewritten |
 | 3.9 | 2026-11-27 | CPREC Nepal | Instant user badge (profile cached at login, hydrated pre-paint); secure PDF viewer made adjustable: zoom buttons, Ctrl+wheel, keyboard shortcuts, fit-width reset, scrollable canvas; SOP-25 |
 | 3.10 | 2026-11-27 | CPREC Nepal | Quiz submitting state: results screen shows a "Submitting your results…" spinner while `saveScore` runs; Finish disabled during save; failure toast on save error; SOP-08 updated |
+| 3.11 | 2026-11-27 | CPREC Nepal | New quiz set **Final Touch** (59 MCQs from the preparation book Ch.1, inferred answers + written explanations); bank now 705 questions; Final Touch card quiz-linked; SOP-25 pipeline note |
 
 ---
 
