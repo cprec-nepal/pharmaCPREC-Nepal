@@ -520,26 +520,11 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **Model set → playable quiz pipeline:** when a model-set PDF arrives, parse its MCQs into the standard schema (`subject` = faculty, `college` = set name, QNumber, options, answer, explanation), add them to the `MCQs` sheet (SOP-23) and/or a bundled data file (Appendix performance §5) — the Set filter then makes them quizable (SOP-24). Record the source PDF in `pdfs/` and link it with the `quiz` field.
 
-**Current resource set (all hosted + interactive):**
-
-| Resource | Category | Pages | Quiz Set |
-|---|---|---|---|
-| NPC License Exam MCQs (100, explained) | Model Sets | 16 | NPC |
-| Model Questions — Pharmacists (275) | Model Sets | 31 | Model Questions |
-| Final Touch Ch.1 — Pharmacology basics | Model Sets | (book p2–98) | **Final Touch** (new) |
-| Final Hour Revision — past exam questions | Model Sets | 45 | Final Hour Revision |
-| Social Pharmacy MCQs (52, explicit keys) | Model Sets | 9 | Social Pharmacy |
-| UV Spectroscopy MCQs (15) | Model Sets | 3 | UV Spectroscopy |
-| B.Pharm Syllabus | Syllabus | 9 | — |
-| Final Touch preparation book | Notes | 156 | — |
-| Last Minute Pharmacist notes | Notes | 32 | — |
-| One Liners Note 1 — rapid revision facts | Notes | 30 | — |
-| NPC Act 2057 full text | Law & Policy | 20 | — |
-| Consumer Protection Act 2075 notes | Law & Policy | 5 | — |
+**Current resource set (v3.23 — built-ins REMOVED):** the 11 repo-hosted PDFs previously listed here (NPC booklet, Model Questions, Final Hour Revision, Social Pharmacy, UV Spectroscopy, syllabus, Final Touch book, One Liners Note 1, Last Minute Pharmacist, NPC Act, Consumer Protection Act) were **deleted at the owner's request** — `pdfs/` is gone and `STUDY_RESOURCES` is empty. The panel now lists **only admin-uploaded PDFs (SOP-26)**. Files remain recoverable from git history (`d368db7`) if ever needed. The **quiz banks are unaffected** — they are bundled in `study-sets-data.js` / the MCQs sheet, not read from PDFs.
 
 **Answer-key provenance:** Social Pharmacy answers are explicit in the source PDF; NPC and Final Touch Ch.1 questions carry **written explanations** per item; Model Questions / Final Hour Revision / UV Spectroscopy answers were **inferred** from subject knowledge — verify before publishing. "B pharm sample.pdf" is content-identical to "Model Questions — Pharmacists" and is not hosted separately.
 
-**Final Touch book pipeline (in progress):** the 156-page "Final Touch" book contains ~1,100 MCQs across 6 chapters with no answer key. Chapter 1's first section (59 MCQs, Pharmacology basics Q1–60 minus one duplicate) is bundled with inferred answers + written explanations (Set: **Final Touch**). Remaining chapters/sections can be added incrementally the same way.
+**Final Touch book pipeline:** the source book PDF was removed from the repo (v3.23) at the owner's request, but its Chapter 1 quiz set (59 MCQs with inferred answers + explanations) remains bundled — Set: **Final Touch**.
 
 **Content protection (best-effort, browser-enforceable):**
 - No download buttons and no file URL in the UI: documents are fetched as bytes and rendered **page-by-page to a `<canvas>`** via PDF.js (`vendor/pdf.min.js`, lazy-loaded on first open; `vendor/pdf.worker.min.js`). There is no PDF viewer toolbar and no blob/file URL to save.
@@ -549,7 +534,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 - **Watermark**: every page displays the reader's name/email at low opacity, deterring re-sharing of captured images.
 - **Adjustable viewing**: zoom in/out buttons (+/−, 50–300%), fit-width reset (↺), **Ctrl+scroll** wheel zoom, keyboard `+`/`-`/`0`; zoomed pages scroll inside the viewer; zoom resets to fit-width on each new document.
 
-**Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. On static hosting the raw `pdfs/*.pdf` files are also directly reachable by URL. For hardened protection, serve PDFs through a token-validated backend endpoint (Drive + Apps Script) so files are only reachable while logged in — planned enhancement.
+**Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. Since v3.23 no repo-hosted PDFs exist, so uploaded PDFs (in-sheet, authenticated fetch only) have no directly reachable URL even on static hosting.
 
 ### SOP-26 — Admin: Upload PDFs to the Study Library (In-Sheet Storage, No Drive)
 
@@ -719,6 +704,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.20 | 2026-11-30 | CPREC Nepal | Hotfix: uploaded PDFs "in sheet but not published" — Sheets coerces appended `"TRUE"` text to boolean, so `getPdfLibrary`'s strict string filter skipped every entry; now excludes only explicit FALSE (case-insensitive), writes boolean `true`; simulation updated to mirror Sheets coercion |
 | 3.21 | 2026-11-30 | CPREC Nepal | Hotfix: "Failed to execute 'atob'" when opening uploaded PDFs — Sheets parsed base64 chunk cells starting with `+`/`-`/`=` as formulas (`#NAME?`), corrupting the data; chunk cells now stored with a leading `#` (formula-proof, unambiguous on read), legacy rows read raw, client validates base64 with a clear re-upload message; mangled uploads must be re-uploaded |
 | 3.22 | 2026-11-30 | CPREC Nepal | `deleteAllUploadedPdfs()` editor-run helper — wipes all PdfLibrary/PdfChunks data rows (headers kept) in one shot for pre-fix cleanup; editor-only, never exposed via the web API; SOP-26 bulk-cleanup note |
+| 3.23 | 2026-11-30 | CPREC Nepal | **Built-in study library removed at owner's request:** `pdfs/` (11 PDFs) deleted and `STUDY_RESOURCES` emptied; Study Materials panel shows only admin-uploaded PDFs (SOP-26); quiz banks unaffected (bundled); restore-PR #38 closed unmerged; recoverable from git history |
 
 ---
 
