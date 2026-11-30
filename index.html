@@ -2284,6 +2284,7 @@ window.STUDY_RESOURCES = [
        return btoa(s);
     };
     const b64ToBytes = (b64) => {
+       if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new Error('Stored PDF data is corrupted — the admin should delete and re-upload this file');
        const s = atob(b64); const u8 = new Uint8Array(s.length);
        for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
        return u8;
