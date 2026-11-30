@@ -93,6 +93,11 @@ It ensures consistent, error-free use by students and support staff, and provide
 | `addMCQ` | Add question to MCQs sheet | `email`, `token`, `subject`, `college`, `qnumber`, `question`, `optionA-D`, `answer`, … | **Admin** |
 | `deleteMCQ` | Delete question by `qnumber` | `email`, `token`, `qnumber` | **Admin** |
 | `addAdminUser` | Create new admin (both sheets) | `email`, `token`, `newEmail`, `fullName`, `role`, `password` | **Super Admin only** |
+| `uploadPdfChunk` | Store one base64 part of an admin-uploaded PDF (PdfChunks sheet) | `email`, `token`, `id`, `part`, `pdfData` (≤500,000 chars) | **Admin** |
+| `uploadPdfFinalize` | Verify all parts arrived, register in PdfLibrary (publish) | `email`, `token`, `id`, `name`, `category`, `desc`, `sizeBytes`, `parts`, `partChars` | **Admin** |
+| `getPdfLibrary` | List active admin-uploaded PDFs | `email`, `token` | Token |
+| `getPdfChunk` | Fetch one base64 part of an uploaded PDF | `email`, `token`, `id`, `part` | Token |
+| `deletePdf` | Deactivate an uploaded PDF + purge its chunk rows | `email`, `token`, `id` | **Admin** |
 
 ---
 
@@ -509,11 +514,9 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **What it gives users:** a **Study Materials** sidebar panel listing every PDF resource as a card (title, category, pages) with **Open** (in-app viewer — fetches the PDF and renders it inside a modal via blob URL) and **Download** (direct file link), plus category filter chips.
 
-**Adding a resource (admin, 2 steps — no code changes elsewhere):**
-1. Drop the PDF into the repo `pdfs/` folder (commit + push; GitHub is the source of truth).
-2. Append one entry in `resources-data.js`:
-   `{ id: 'unique-id', title: 'Display title', category: 'Syllabus' | 'Model Sets' | 'Notes', file: 'your-file.pdf', desc: 'One line', pages: 12 }`
-3. Optional `quiz: 'SetName'` links a model set PDF to its playable quiz bank (shows a "quiz-ready" badge).
+**Adding a resource (repo workflow):** drop the PDF into `pdfs/` + append one entry in `resources-data.js` + re-inline (`tools/inline-assets.py`) + redeploy. **For direct in-app uploads without a redeploy, see SOP-26.**
+
+**Admin-uploaded resources (SOP-26):** entries published from the Admin Panel are stored in the backend spreadsheet and merged into this panel at runtime — they render with an *uploaded · size* badge and stream through the authenticated API into the same secure viewer (no public file URL at all).
 
 **Model set → playable quiz pipeline:** when a model-set PDF arrives, parse its MCQs into the standard schema (`subject` = faculty, `college` = set name, QNumber, options, answer, explanation), add them to the `MCQs` sheet (SOP-23) and/or a bundled data file (Appendix performance §5) — the Set filter then makes them quizable (SOP-24). Record the source PDF in `pdfs/` and link it with the `quiz` field.
 
@@ -547,6 +550,24 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 - **Adjustable viewing**: zoom in/out buttons (+/−, 50–300%), fit-width reset (↺), **Ctrl+scroll** wheel zoom, keyboard `+`/`-`/`0`; zoomed pages scroll inside the viewer; zoom resets to fit-width on each new document.
 
 **Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. On static hosting the raw `pdfs/*.pdf` files are also directly reachable by URL. For hardened protection, serve PDFs through a token-validated backend endpoint (Drive + Apps Script) so files are only reachable while logged in — planned enhancement.
+
+### SOP-26 — Admin: Upload PDFs to the Study Library (In-Sheet Storage, No Drive)
+
+**What it gives admins:** publish new study PDFs directly from the **Admin Panel → Study Library Uploads** — no repo edit, no redeploy. Files are stored **inside the backend spreadsheet** (same philosophy as avatars in SOP-18): the client splits the PDF into base64 parts (500,000 chars ≈ 375 KB each), each part lands in a `PdfChunks` row (split across 45,000-char cells — the sheet cell limit), and `uploadPdfFinalize` verifies completeness before registering the document in `PdfLibrary`. Both sheets auto-create on first run; `?type=diagnose` lists them.
+
+**Steps:**
+1. Log in as an Admin → **Admin Panel** → *Study Library Uploads*.
+2. Choose a **PDF (≤ 10 MB)** — the title auto-fills from the filename; adjust **Title**, **Category** (Notes / Model Sets / Syllabus / Law & Policy), optional description.
+3. **Upload PDF** → the progress bar tracks each part ("Uploading part 2 / 8…") → **Done ✓** toast; the entry appears below with size + part count.
+4. Users see the card in **Study Materials** immediately (marked *uploaded · size*) and open it in the secure viewer: parts stream through the authenticated API (`getPdfLibrary` / `getPdfChunk`) and are reassembled in the browser for PDF.js canvas rendering — **no public file URL exists**, an improvement over repo-hosted PDFs.
+5. **Delete** deactivates the entry (Active → FALSE) and purges its chunk rows.
+
+**Rules & limits:**
+- PDFs only (MIME + extension check), ≤ 10 MB. A 5 MB file ≈ 13 parts; uploads take seconds.
+- Upload/delete are admin-only (`isAdmin` token check); reading requires any logged-in token — demo mode has no access.
+- Replacing a file = delete + re-upload (every upload gets a unique id).
+- An interrupted upload fails safely at finalize ("part N missing — retry the upload"); incomplete runs leave no broken entries, and orphan chunk rows are purged on delete.
+- Honest limits (mirror SOP-25): screenshots/phone photos remain impossible to truly block; chunk data lives in the sheet, so very large libraries grow the spreadsheet (10M-cell limit is far away).
 
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
 
@@ -692,6 +713,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.16 | 2026-11-27 | CPREC Nepal | Avatars decoupled from Drive: stored as data URIs in the sheet (Col P), Drive scope removed from `appsscript.json`, size guard (45 KB), `testDriveAccess` removed; SOP-18 rewritten — no authorization steps needed |
 | 3.17 | 2026-11-27 | CPREC Nepal | Manifest: `oauthScopes` key removed entirely — `https://mail.google.com` is restricted and cannot be declared in appsscript.json; Google auto-detects scopes from code; SOP-18 note |
 | 3.18 | 2026-11-30 | CPREC Nepal | New study resource: **One Liners Note 1** (30-page rapid-revision facts: acids/bases, dosage forms, Nepal health system, drug–ADR pairs, immunization schedule, mixing equipment); 11th PDF in `pdfs/` + registry; SOP-25 table |
+| 3.19 | 2026-11-30 | CPREC Nepal | **Admin PDF uploads (SOP-26):** Admin Panel → Study Library Uploads — PDFs (≤10 MB) chunked into 500k-char base64 parts, stored in-sheet (`PdfLibrary` + `PdfChunks`, auto-created), served via authenticated `getPdfLibrary`/`getPdfChunk` into the secure viewer; no public URL, no Drive; SOP-25 repo-workflow note + API table |
 
 ---
 
