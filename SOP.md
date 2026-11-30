@@ -530,6 +530,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | B.Pharm Syllabus | Syllabus | 9 | — |
 | Final Touch preparation book | Notes | 156 | — |
 | Last Minute Pharmacist notes | Notes | 32 | — |
+| One Liners Note 1 — rapid revision facts | Notes | 30 | — |
 | NPC Act 2057 full text | Law & Policy | 20 | — |
 | Consumer Protection Act 2075 notes | Law & Policy | 5 | — |
 
@@ -690,6 +691,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.15 | 2026-11-27 | CPREC Nepal | `testDriveAccess()` helper added — forces the Drive consent prompt and logs DRIVE OK / STILL BLOCKED; SOP-18 grant procedure includes the unverified-app (Advanced → unsafe) step |
 | 3.16 | 2026-11-27 | CPREC Nepal | Avatars decoupled from Drive: stored as data URIs in the sheet (Col P), Drive scope removed from `appsscript.json`, size guard (45 KB), `testDriveAccess` removed; SOP-18 rewritten — no authorization steps needed |
 | 3.17 | 2026-11-27 | CPREC Nepal | Manifest: `oauthScopes` key removed entirely — `https://mail.google.com` is restricted and cannot be declared in appsscript.json; Google auto-detects scopes from code; SOP-18 note |
+| 3.18 | 2026-11-30 | CPREC Nepal | New study resource: **One Liners Note 1** (30-page rapid-revision facts: acids/bases, dosage forms, Nepal health system, drug–ADR pairs, immunization schedule, mixing equipment); 11th PDF in `pdfs/` + registry; SOP-25 table |
 
 ---
 

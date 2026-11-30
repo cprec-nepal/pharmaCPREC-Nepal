@@ -84,6 +84,15 @@ window.STUDY_RESOURCES = [
     pages: 32
   },
   {
+    id: "one-liners-note-1",
+    title: "One Liners Note 1 — Rapid Revision Facts",
+    category: "Notes",
+    file: "one-liners-note-1.pdf",
+    url: "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/pdfs/one-liners-note-1.pdf",
+    desc: "High-yield one-liner revision facts: acids/bases, dosage-form numbers, Nepal health system (DDA/MOHP/NHRC), drug–ADR pairs, national immunization schedule, stability zones, mixing equipment and more.",
+    pages: 30
+  },
+  {
     id: "npc-act-details",
     title: "Nepal Pharmacy Council Act, 2057 (2000) — Full Text",
     category: "Law & Policy",
