@@ -538,19 +538,20 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. Since v3.23 no repo-hosted PDFs exist, so uploaded PDFs (in-sheet, authenticated fetch only) have no directly reachable URL even on static hosting.
 
-### SOP-26 — Admin: Upload PDFs to the Study Library (In-Sheet Storage, No Drive)
+### SOP-26 — Admin: Upload PDFs & PPTX Decks to the Study Library (In-Sheet Storage, No Drive)
 
-**What it gives admins:** publish new study PDFs directly from the **Admin Panel → Study Library Uploads** — no repo edit, no redeploy. Files are stored **inside the backend spreadsheet** (same philosophy as avatars in SOP-18): the client splits the PDF into base64 parts (500,000 chars ≈ 375 KB each), each part lands in a `PdfChunks` row (split across 45,000-char cells — the sheet cell limit), and `uploadPdfFinalize` verifies completeness before registering the document in `PdfLibrary`. Both sheets auto-create on first run; `?type=diagnose` lists them.
+**What it gives admins:** publish new study **PDFs or PowerPoint decks (.pptx)** directly from the **Admin Panel → Study Library Uploads** — no repo edit, no redeploy. Files are stored **inside the backend spreadsheet** (same philosophy as avatars in SOP-18): the client splits the file into base64 parts (500,000 chars ≈ 375 KB each), each part lands in a `PdfChunks` row (split across 45,000-char cells — the sheet cell limit), and `uploadPdfFinalize` verifies completeness before registering the document in `PdfLibrary`. Both sheets auto-create on first run; `?type=diagnose` lists them.
 
 **Steps:**
 1. Log in as an Admin → **Admin Panel** → *Study Library Uploads*.
-2. Choose a **PDF (≤ 10 MB)** — the title auto-fills from the filename; adjust **Title**, **Category** (Notes / Model Sets / Syllabus / Law & Policy), optional description.
+2. Choose a **PDF or PPTX (≤ 10 MB)** — the title auto-fills from the filename; adjust **Title**, **Category** (Notes / Model Sets / Syllabus / Law & Policy), optional description. **Legacy binary .ppt is NOT supported** — save it as .pptx or export to PDF first.
 3. **Upload PDF** → the progress bar tracks each part ("Uploading part 2 / 8…") → **Done ✓** toast; the entry appears below with size + part count.
-4. Users see the card in **Study Materials** immediately (marked *uploaded · size*) and open it in the secure viewer: parts stream through the authenticated API (`getPdfLibrary` / `getPdfChunk`) and are reassembled in the browser for PDF.js canvas rendering — **no public file URL exists**, an improvement over repo-hosted PDFs.
+4. Users see the card in **Study Materials** immediately (marked *uploaded · size*) and open it in the secure viewer: parts stream through the authenticated API (`getPdfLibrary` / `getPdfChunk`) and are reassembled in the browser. **PDFs render via PDF.js canvas; PPTX decks render slide-by-slide** — the kind is sniffed from magic bytes (`%PDF` vs `PK` zip header), so no type column exists in the sheet and old uploads keep working. **No public file URL exists**, an improvement over the old repo-hosted PDFs.
 5. **Delete** deactivates the entry (Active → FALSE) and purges its chunk rows.
 
 **Rules & limits:**
-- PDFs only (MIME + extension check), ≤ 10 MB. A 5 MB file ≈ 13 parts; uploads take seconds.
+- PDFs and .pptx only (MIME + extension check), ≤ 10 MB. A 5 MB file ≈ 13 parts; uploads take seconds.
+- **PPTX rendering (v3.27):** a minimal OOXML engine (JSZip vendored in `vendor/`, local-first + GitHub fallback — same pattern as pdf.js) parses slide order from `presentation.xml` and renders each slide as a positioned layer: text runs (size/bold/color/align), shape fills, and embedded pictures. Tables/charts/SmartArt degrade to their extracted text. **It is not pixel-perfect** — complex decks should be exported to PDF first for faithful rendering. Deck navigation reuses the viewer's ‹ › buttons/keyboard arrows, zoom scales the whole deck, media blob URLs are revoked on close.
 - Upload/delete are admin-only (`isAdmin` token check); reading requires any logged-in token — demo mode has no access.
 - Replacing a file = delete + re-upload (every upload gets a unique id).
 - An interrupted upload fails safely at finalize ("part N missing — retry the upload"); incomplete runs leave no broken entries, and orphan chunk rows are purged on delete.
@@ -710,6 +711,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.24 | 2026-11-30 | CPREC Nepal | Quiz Setup cascade: **Set dropdown disabled until a Faculty is selected**, then lists only sets derived from the loaded bank for that faculty (`updateSetOptions()`); changing faculty resets the Set choice; Reset restores the disabled state; SOP-06 rewritten |
 | 3.25 | 2026-11-30 | CPREC Nepal | **Question-count selector** in Quiz Setup (10 / 25 / 50 / All available) — attempts no longer capped at 10; shuffle + slice happen after faculty/set filtering; fewer-than-requested banks serve all available; progress/counter/scoring follow the actual length; SOP-06 step 4 |
 | 3.26 | 2026-11-30 | CPREC Nepal | **Session guard (W2):** `isAuthError` + `hardResetSession()` — dead/expired tokens now land on Auth with a "Session expired" toast instead of a silent broken dashboard; profile fallbacks crash-proofed (`(email||'').split('@') || 'User'`); header logout on every step reusing `hardResetSession()`; mid-quiz session death routes to sign-out; `#dash-status` aria-live explains Loading/No-questions states; SOP-12 rewritten. Size: 419,247→422,743 raw, 132,477→157,164 gzip (LZ77 window artifact from the third inlined logo losing cross-blob references — follow-up: dedupe logo data-URIs ≈ −22 KB gzip) |
+| 3.27 | 2026-11-30 | CPREC Nepal | **PPTX support:** admins can upload PowerPoint decks (.pptx ≤10 MB) alongside PDFs; same chunked in-sheet storage; kind sniffed from magic bytes (%PDF vs PK) — no schema change; decks render slide-by-slide in the secure viewer via a minimal OOXML engine (JSZip vendored, lazy-loaded local-first + GitHub fallback): positioned text runs, shape fills, embedded pictures; charts/tables degrade to text; ‹›/arrows navigate slides, zoom scales the deck, media URLs revoked on close; legacy binary .ppt unsupported. e2e: real fixture deck (2 slides + media) renders with correct styles, pdf.js untouched for decks, PDF path regression green |
 
 ---
 
