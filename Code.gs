@@ -1,6 +1,6 @@
 /**
  * CPREC MCQ System - COMPLETE PROFESSIONAL BUILD
- * Features: Auth, Profile, Drive Upload, Referrals, Quiz, Admin, Password Mgmt
+ * Features: Auth, Profile, PDF Library (in-sheet chunks), Referrals, Quiz, Admin, Password Mgmt
  * Hosting: ONE deployment serves BOTH the app (HtmlService) and the JSON API.
  *   - /exec?type=…          → JSON API (all endpoints, as before)
  *   - /exec (no type)       → the app itself (index.html file in this project)
@@ -53,7 +53,9 @@ function handleRequest(e) {
       admin: ss.getSheetByName("AdminSettings") || ss.insertSheet("AdminSettings"),
       activity: ss.getSheetByName("UserActivity") || ss.insertSheet("UserActivity"),
       pending: ss.getSheetByName("PendingRequests") || ss.insertSheet("PendingRequests"),
-      referrals: ss.getSheetByName("Referrals") || ss.insertSheet("Referrals")
+      referrals: ss.getSheetByName("Referrals") || ss.insertSheet("Referrals"),
+      pdfLib: ss.getSheetByName("PdfLibrary") || ss.insertSheet("PdfLibrary"),
+      pdfChunks: ss.getSheetByName("PdfChunks") || ss.insertSheet("PdfChunks")
     };
 
     // --- ENSURE HEADERS ---
@@ -65,6 +67,8 @@ function handleRequest(e) {
     if (sheets.mcq.getLastRow() === 0) sheets.mcq.appendRow(["Subject", "College", "QNumber", "Question", "OptionA", "OptionB", "OptionC", "OptionD", "Answer", "Image", "Explanation", "CorrectText", "FeedbackA", "FeedbackB", "FeedbackC", "FeedbackD"]);
     if (sheets.verify.getLastRow() === 0) sheets.verify.appendRow(["Email", "Code", "Status", "Date", "Token", "Count", "Blocked", "Online", "Activity", "Role", "Name", "LoginTime", "LastActive", "Duration", "Password", "Avatar", "Phone", "College", "RefCode", "RefCount"]);
     if (sheets.history.getLastRow() === 0) sheets.history.appendRow(["Date", "Email", "Subject", "College", "Score", "Total", "Percentage"]);
+    if (sheets.pdfLib.getLastRow() === 0) sheets.pdfLib.appendRow(["Id", "Name", "Category", "Desc", "SizeBytes", "Parts", "PartChars", "UploadedBy", "UploadedAt", "Active"]);
+    if (sheets.pdfChunks.getLastRow() === 0) sheets.pdfChunks.appendRow(["Id", "Part", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]);
     if (sheets.pending.getLastRow() === 0) sheets.pending.appendRow(["Date", "Email", "IP", "Location", "Status", "ReferralCode"]);
     if (sheets.admin.getLastRow() === 0) sheets.admin.appendRow(["Email", "FullName", "Status", "Role", "Token", "Password", "CreatedOn"]);
     if (sheets.deny.getLastRow() === 0) sheets.deny.appendRow(["Date", "IP", "Location", "Reason"]);
@@ -98,6 +102,13 @@ function handleRequest(e) {
         if (verifyData[i][0] === email && verifyData[i][4] === token && verifyData[i][9] === "Admin") return true;
       }
       return false;
+    }
+
+    function isValidUser(email, token) {
+      if (!email || !token) return false;
+      const rowIdx = getUserRow(email);
+      if (rowIdx === -1) return false;
+      return sheets.verify.getDataRange().getValues()[rowIdx - 1][4] === token;
     }
 
     function isSuperAdmin(email) {
@@ -634,6 +645,92 @@ function handleRequest(e) {
       // Add to verify sheet with consistent columns
       sheets.verify.appendRow([newEmail, "", "Active", "", "", "", 0, "No", "", role, fullName, "", "", "", password, "", "", "", generateReferralCode(newEmail), 0]);
       return sendJSON({ success: true, message: "Admin Added" });
+    }
+
+    // =========================================
+    // 5B. PDF LIBRARY — admin uploads stored IN-SHEET (no Drive)
+    // =========================================
+    // The client splits a PDF (≤10 MB) into base64 parts of 500,000 chars
+    // (~375 KB each). Each part arrives as one uploadPdfChunk request and is
+    // stored in a PdfChunks row, split across cells of 45,000 chars (sheet
+    // cell limit is 50,000). uploadPdfFinalize verifies all parts arrived and
+    // registers the document; readers reassemble parts through getPdfChunk
+    // (authenticated) and render via the secure in-app viewer.
+
+    if (type === "uploadPdfChunk") {
+      const { email, token, id, part, pdfData } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (!id || part === undefined || part === null || !pdfData) return sendJSON({ success: false, message: "Missing upload parameters" });
+      if (pdfData.length > 500000) return sendJSON({ success: false, message: "Chunk too large" });
+      const cells = [];
+      for (let i = 0; i < pdfData.length; i += 45000) cells.push(pdfData.substr(i, 45000));
+      const row = [id, Number(part)];
+      for (let c = 0; c < 12; c++) row.push(cells[c] || "");
+      sheets.pdfChunks.appendRow(row);
+      return sendJSON({ success: true });
+    }
+
+    if (type === "uploadPdfFinalize") {
+      const { email, token, id, name, category, desc, sizeBytes, parts, partChars } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (!id || !name) return sendJSON({ success: false, message: "Missing parameters" });
+      const data = sheets.pdfChunks.getDataRange().getValues();
+      const have = {};
+      for (let i = 1; i < data.length; i++) if (data[i][0] === id) have[data[i][1]] = true;
+      const nParts = Number(parts) || 1;
+      for (let p = 0; p < nParts; p++) {
+        if (!have[p]) return sendJSON({ success: false, message: "Upload incomplete — part " + p + " missing. Please retry the upload." });
+      }
+      sheets.pdfLib.appendRow([id, name, category || "Notes", desc || "", Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), "TRUE"]);
+      return sendJSON({ success: true, message: "PDF published to the Study Materials panel" });
+    }
+
+    if (type === "getPdfLibrary") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const data = sheets.pdfLib.getDataRange().getValues();
+      const entries = [];
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][9]) !== "TRUE") continue;
+        entries.push({
+          id: String(data[i][0]), name: String(data[i][1]), category: String(data[i][2] || "Notes"),
+          desc: String(data[i][3] || ""), sizeKb: Math.round((Number(data[i][4]) || 0) / 1024),
+          parts: Number(data[i][5]) || 1, partChars: Number(data[i][6]) || 500000,
+          uploadedAt: data[i][8] ? new Date(data[i][8]).toLocaleString() : "", by: String(data[i][7] || "")
+        });
+      }
+      return sendJSON({ success: true, entries: entries });
+    }
+
+    if (type === "getPdfChunk") {
+      const { email, token, id, part } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const data = sheets.pdfChunks.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(id) && Number(data[i][1]) === Number(part)) {
+          let b64 = "";
+          for (let c = 2; c < data[i].length; c++) b64 += data[i][c] || "";
+          return sendJSON({ success: true, data: b64 });
+        }
+      }
+      return sendJSON({ success: false, message: "PDF data not found" });
+    }
+
+    if (type === "deletePdf") {
+      const { email, token, id } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const lib = sheets.pdfLib.getDataRange().getValues();
+      for (let i = 1; i < lib.length; i++) {
+        if (String(lib[i][0]) === String(id)) {
+          sheets.pdfLib.getRange(i + 1, 10).setValue("FALSE"); // Active → FALSE
+          const chunks = sheets.pdfChunks.getDataRange().getValues();
+          for (let j = chunks.length - 1; j >= 1; j--) {
+            if (String(chunks[j][0]) === String(id)) sheets.pdfChunks.deleteRow(j + 1);
+          }
+          return sendJSON({ success: true, message: "PDF removed from the library" });
+        }
+      }
+      return sendJSON({ success: false, message: "PDF not found" });
     }
 
     // =========================================
