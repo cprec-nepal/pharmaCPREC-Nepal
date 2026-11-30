@@ -318,6 +318,19 @@
                 </div>
              </div>
 
+             <div class="space-y-1.5">
+                <label for="filter-count" class="block px-1 text-xs font-medium text-[var(--fg-muted)]">Questions</label>
+                <div class="select-wrap">
+                   <svg class="select-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                   <select id="filter-count" class="input-field text-sm">
+                      <option value="10" selected>10 questions</option>
+                      <option value="25">25 questions</option>
+                      <option value="50">50 questions</option>
+                      <option value="all">All available</option>
+                   </select>
+                </div>
+             </div>
+
              <button id="btn-start-quiz" class="btn btn-primary w-full mt-1" disabled>Start Quiz</button>
           </div>
           
@@ -2338,7 +2351,11 @@ window.STUDY_RESOURCES = [];
        // or `college` (live backend), so we never break the real flow.
        if(l && state.mcqs.some(q => q.level)) list = list.filter(q => q.level === l);
        else if(l && state.mcqs.some(q => q.college)) list = list.filter(q => q.college === l);
-       list = shuffle(list).slice(0, 10);
+       list = shuffle(list);
+       // Question-count selector: 10 / 25 / 50 / All available (v3.25). If the
+       // bank has fewer than requested, every available question is served.
+       const n = $('filter-count').value;
+       if(n !== 'all') list = list.slice(0, Number(n));
        
        if(!list.length) return toast("No questions found", "error");
        
