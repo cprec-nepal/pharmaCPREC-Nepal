@@ -235,17 +235,17 @@ After successful login, the Dashboard (`step-dashboard`) is displayed.
 **When:** Preparing to start a quiz.
 
 1. In the sidebar **Quiz Setup** section:
-   - **Faculty** (`filter-faculty`) — Select a subject (e.g., Pharmacy, Nursing) or leave “All Faculties”.
-   - **Set** (`filter-level`) — Select a level/set (e.g., Set 1, Set 2) or leave “All Sets”.
+   - **Faculty** (`filter-faculty`) — Select a subject (e.g., Pharmacy, Nursing) or leave "All Faculties".
+   - **Set** (`filter-level`) — **Disabled until a Faculty is selected**; once a Faculty is chosen it lists **only the sets available for that faculty** (e.g., Pharmacy → NPC, Model Questions, Final Hour Revision…), or leave "All Sets" to mix them.
 2. Filters are populated from:
-   - Live backend via `getFilters`, **or**
-   - Derived locally from loaded questions (`populateFilters()`) if backend is unavailable.
-3. If a filter is active, **Reset** button appears — click to clear both filters.
+   - Live backend via `getFilters` (faculty list), **or**
+   - Derived locally from loaded questions (`populateFilters()` / `updateSetOptions()`) if backend is unavailable.
+3. Changing the Faculty clears the Set choice and repopulates the Set list; if a filter is active, **Reset** appears — click to clear both (Set returns to the disabled "Select faculty first" state).
 4. Click **Start Quiz** (`btn-start-quiz`).
    - System filters questions, applies **Fisher-Yates shuffle**, and selects up to **10 questions**.
-   - If no questions match: toast “No questions found” — change filters and retry.
+   - If no questions match: toast "No questions found" — change filters and retry.
 
-> **Rule:** The Set filter is applied when questions carry a `level` field (demo data) **or** a `college` field (live backend, e.g. NPC), so both demo and live sets filter correctly.
+> **Rule:** The Set filter is applied when questions carry a `level` field (demo data) **or** a `college` field (live backend, e.g. NPC), so both demo and live sets filter correctly. The Set list is always derived from the loaded question bank per faculty (v3.24 cascade).
 
 ---
 
@@ -705,6 +705,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.21 | 2026-11-30 | CPREC Nepal | Hotfix: "Failed to execute 'atob'" when opening uploaded PDFs — Sheets parsed base64 chunk cells starting with `+`/`-`/`=` as formulas (`#NAME?`), corrupting the data; chunk cells now stored with a leading `#` (formula-proof, unambiguous on read), legacy rows read raw, client validates base64 with a clear re-upload message; mangled uploads must be re-uploaded |
 | 3.22 | 2026-11-30 | CPREC Nepal | `deleteAllUploadedPdfs()` editor-run helper — wipes all PdfLibrary/PdfChunks data rows (headers kept) in one shot for pre-fix cleanup; editor-only, never exposed via the web API; SOP-26 bulk-cleanup note |
 | 3.23 | 2026-11-30 | CPREC Nepal | **Built-in study library removed at owner's request:** `pdfs/` (11 PDFs) deleted and `STUDY_RESOURCES` emptied; Study Materials panel shows only admin-uploaded PDFs (SOP-26); quiz banks unaffected (bundled); restore-PR #38 closed unmerged; recoverable from git history |
+| 3.24 | 2026-11-30 | CPREC Nepal | Quiz Setup cascade: **Set dropdown disabled until a Faculty is selected**, then lists only sets derived from the loaded bank for that faculty (`updateSetOptions()`); changing faculty resets the Set choice; Reset restores the disabled state; SOP-06 rewritten |
 
 ---
 
