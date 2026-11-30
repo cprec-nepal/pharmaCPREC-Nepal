@@ -567,7 +567,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 - Upload/delete are admin-only (`isAdmin` token check); reading requires any logged-in token — demo mode has no access.
 - Replacing a file = delete + re-upload (every upload gets a unique id).
 - An interrupted upload fails safely at finalize ("part N missing — retry the upload"); incomplete runs leave no broken entries, and orphan chunk rows are purged on delete.
-- **Sheets boolean coercion:** Sheets stores appended `"TRUE"`/`"FALSE"` text as **booleans**, so the Active filter compares case-insensitively and excludes only explicit FALSE (v3.20 hotfix — the original strict `"TRUE"` string check made every uploaded entry invisible on the real backend while passing the string-based simulation).
+- **Sheets USER_ENTERED coercion (two hotfixes):** Sheets parses appended values like typed input. `appendRow("TRUE")` stores a **boolean** (v3.20: Active filter must exclude only explicit FALSE), and base64 chunk cells **starting with `+`, `-` or `=`** are parsed as **formulas** and stored as `#NAME?` errors, corrupting the reassembled base64 (v3.21: every chunk cell is stored with a leading `#` — not in the base64 alphabet, so the reader strips it unambiguously; legacy unprefixed rows are still read raw, but rows already mangled by Sheets must be deleted and re-uploaded).
 - Honest limits (mirror SOP-25): screenshots/phone photos remain impossible to truly block; chunk data lives in the sheet, so very large libraries grow the spreadsheet (10M-cell limit is far away).
 
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
@@ -716,6 +716,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.18 | 2026-11-30 | CPREC Nepal | New study resource: **One Liners Note 1** (30-page rapid-revision facts: acids/bases, dosage forms, Nepal health system, drug–ADR pairs, immunization schedule, mixing equipment); 11th PDF in `pdfs/` + registry; SOP-25 table |
 | 3.19 | 2026-11-30 | CPREC Nepal | **Admin PDF uploads (SOP-26):** Admin Panel → Study Library Uploads — PDFs (≤10 MB) chunked into 500k-char base64 parts, stored in-sheet (`PdfLibrary` + `PdfChunks`, auto-created), served via authenticated `getPdfLibrary`/`getPdfChunk` into the secure viewer; no public URL, no Drive; SOP-25 repo-workflow note + API table |
 | 3.20 | 2026-11-30 | CPREC Nepal | Hotfix: uploaded PDFs "in sheet but not published" — Sheets coerces appended `"TRUE"` text to boolean, so `getPdfLibrary`'s strict string filter skipped every entry; now excludes only explicit FALSE (case-insensitive), writes boolean `true`; simulation updated to mirror Sheets coercion |
+| 3.21 | 2026-11-30 | CPREC Nepal | Hotfix: "Failed to execute 'atob'" when opening uploaded PDFs — Sheets parsed base64 chunk cells starting with `+`/`-`/`=` as formulas (`#NAME?`), corrupting the data; chunk cells now stored with a leading `#` (formula-proof, unambiguous on read), legacy rows read raw, client validates base64 with a clear re-upload message; mangled uploads must be re-uploaded |
 
 ---
 

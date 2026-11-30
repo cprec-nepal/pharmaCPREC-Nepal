@@ -662,8 +662,14 @@ function handleRequest(e) {
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
       if (!id || part === undefined || part === null || !pdfData) return sendJSON({ success: false, message: "Missing upload parameters" });
       if (pdfData.length > 500000) return sendJSON({ success: false, message: "Chunk too large" });
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(pdfData)) return sendJSON({ success: false, message: "Invalid base64 payload" });
+      // Each cell is stored with a leading "#" so Sheets' USER_ENTERED parsing
+      // can never mangle it: base64 chunks can START with "+" or "=" and
+      // appendRow would otherwise store them as formulas (#NAME? errors), which
+      // corrupts the reassembled base64 (atob failure). "#" is not in the
+      // base64 alphabet, so the reader can strip it unambiguously.
       const cells = [];
-      for (let i = 0; i < pdfData.length; i += 45000) cells.push(pdfData.substr(i, 45000));
+      for (let i = 0; i < pdfData.length; i += 45000) cells.push("#" + pdfData.substr(i, 45000));
       const row = [id, Number(part)];
       for (let c = 0; c < 12; c++) row.push(cells[c] || "");
       sheets.pdfChunks.appendRow(row);
@@ -711,7 +717,13 @@ function handleRequest(e) {
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(id) && Number(data[i][1]) === Number(part)) {
           let b64 = "";
-          for (let c = 2; c < data[i].length; c++) b64 += data[i][c] || "";
+          for (let c = 2; c < data[i].length; c++) {
+            const v = String(data[i][c] || "");
+            if (!v) continue;
+            // v2 rows carry a "#" prefix per cell (formula-proof storage);
+            // legacy rows (pre-fix) are included raw.
+            b64 += v.charAt(0) === "#" ? v.substring(1) : v;
+          }
           return sendJSON({ success: true, data: b64 });
         }
       }
