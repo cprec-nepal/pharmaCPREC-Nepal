@@ -15,25 +15,9 @@ function doGet(e) {
 }
 function doPost(e) { return handleRequest(e); }
 
-/** AUTHORIZATION FIX — run this ONCE in the editor.
- *  1. Select "testDriveAccess" in the function dropdown → Run ▶
- *  2. "Authorization required" → Review permissions → choose your account
- *  3. "Google hasn't verified this app" → Advanced → Go to … (unsafe) → Allow
- *  4. Expected log: "DRIVE OK — folder reached: <name>"
- *  5. Deploy → Manage deployments → Edit → New version → Deploy
- * This function deliberately calls DriveApp so the consent screen includes
- * the Drive scope (running other functions may not prompt for it). */
-function testDriveAccess() {
-  const DRIVE_FOLDER_ID = "1GTPWmvd2bf2gWCuAd1jVkd2LyybZ5zJl";
-  try {
-    const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
-    Logger.log("DRIVE OK — folder reached: " + folder.getName());
-    Logger.log("Now: Deploy → Manage deployments → Edit → New version → Deploy");
-  } catch (e) {
-    Logger.log("DRIVE STILL BLOCKED: " + e.message);
-    Logger.log("Check: manifest appsscript.json contains the drive scope? Then re-run this function and complete Review permissions.");
-  }
-}
+/* NOTE: Avatars are stored as data URIs directly in the sheet — no DriveApp
+   and no Drive scope required. Any function run + Review permissions only
+   needs Sheets + Gmail, which are already authorized. */
 
 // Bridge for the HtmlService-hosted app: lets index.html call the API
 // through google.script.run instead of fetch, so the deployment URL can
@@ -209,39 +193,24 @@ function handleRequest(e) {
       const fullName = rows[rowIdx - 1][10] || email.split('@')[0];
 
       try {
-        // Trash the previous avatar file (keep Drive clean — one file per user)
-        const oldUrl = String(rows[rowIdx - 1][15] || "");
-        const oldId = (oldUrl.match(/[?&]id=([A-Za-z0-9_-]+)/) || [])[1];
-        if (oldId) { try { DriveApp.getFileById(oldId).setTrashed(true); } catch (e) {} }
+        // Store the image ITSELF in the sheet as a data URI (Col P / Index 15).
+        // No Drive scope is needed at all — the recurring authorization problem
+        // disappears, and avatars are only served to authenticated profile
+        // fetches (more private than public Drive files).
+        // The client resizes to 256×256 JPEG (~15 KB → ~20 KB base64), well
+        // under the 50,000-character cell limit.
+        if (!base64Data) return sendJSON({ success: false, message: "No image data received." });
+        if (base64Data.length > 45000) {
+          return sendJSON({ success: false, message: "Image too large — please choose a smaller photo." });
+        }
+        const mime = mimeType || "image/jpeg";
+        const avatarUrl = "data:" + mime + ";base64," + base64Data;
 
-        // Decode Base64
-        const decoded = Utilities.base64Decode(base64Data);
-        const blob = Utilities.newBlob(decoded, mimeType);
-
-        // Format: NAME_Email_Photo.jpg
-        const cleanEmail = email.replace(/[^a-zA-Z0-9]/g, '_');
-        const cleanName = fullName.replace(/[^a-zA-Z0-9]/g, '_');
-        const fileName = `${cleanName}_${cleanEmail}_Photo.jpg`;
-
-        // Save to Drive
-        const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
-        const file = folder.createFile(blob.setName(fileName));
-        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-
-        const fileId = file.getId();
-        // thumbnail URL renders reliably in <img> tags (uc?export=view is deprecated)
-        const avatarUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
-
-        // Save URL to Sheet (Col P / Index 15)
         sheets.verify.getRange(rowIdx, 16).setValue(avatarUrl);
 
         return sendJSON({ success: true, url: avatarUrl });
       } catch (err) {
-        const s = String(err || "");
-        if (/DriveApp|getFolderById|permission|authorize|Access not approved|अनुमति/i.test(s)) {
-          return sendJSON({ success: false, message: "Drive permission missing. Fix: open the Apps Script editor → run any function once → complete 'Review permissions' (grant Drive access) → Deploy → Manage deployments → Edit → New version → Deploy. Then try again." });
-        }
-        return sendJSON({ success: false, message: "Drive Error: " + s });
+        return sendJSON({ success: false, message: "Avatar Error: " + err });
       }
     }
 

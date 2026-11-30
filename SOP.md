@@ -438,24 +438,16 @@ Deploy it once (*Execute as: Me*, *Who has access: Anyone*). That `/exec` URL **
 
 If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` after pasting the NPC CSV), the paste went into the wrong spreadsheet or was never saved — re-do it on the spreadsheet named in the `diagnose` response.
 
-### SOP-18 — Avatar Upload (Drive)
+### SOP-18 — Avatar Upload (Sheet data URI — no Drive required)
 
-> **Authorization prerequisite:** the project manifest (`appsscript.json`, in this repo) declares the **Drive scope** (`https://www.googleapis.com/auth/drive`). If it is missing, avatar uploads fail with `DriveApp.getFolderById` permission errors.
->
-> **Grant procedure (one-time, manual):**
-> 1. Paste repo `appsscript.json` + `Code.gs` into the project → Save.
-> 2. In the function dropdown select **`testDriveAccess`** → **Run ▶**. It deliberately calls `DriveApp`, so the consent screen includes the Drive scope.
-> 3. "Authorization required" → **Review permissions** → pick your account.
-> 4. *"Google hasn't verified this app"* → **Advanced** → **Go to … (unsafe)** → **Allow** (it's your own script; the warning is standard for personal Apps Script projects).
-> 5. Execution log shows **`DRIVE OK — folder reached: …`**.
-> 6. **Deploy → Manage deployments → ✏️ Edit → New version → Deploy** — the same URL, now with Drive working.
->
-> Running *other* functions may not trigger the Drive prompt (Google only asks for scopes the executed code uses) — always use `testDriveAccess`.
+> **Design change (v3.16):** avatars are stored **inside the `EmailVerifications` sheet itself** (Col P) as `data:image/jpeg;base64,…` — **no DriveApp and no Drive OAuth scope needed**. This removes the recurring "Drive permission missing" authorization problem entirely, and avatars are only served to authenticated profile fetches (more private than shared Drive files). The `drive` scope was removed from `appsscript.json` accordingly.
 
-1. User selects image in Settings (SOP-09) → frontend **validates type (JPG/PNG/WebP)**, **center-crops to a 256×256 square and compresses to JPEG ~85%** (≈15 KB payload) via canvas, then sends Base64 via `uploadAvatar`.
-2. Backend **trashes the user's previous avatar file** (one file per user in Drive), decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo.jpg`. Transport: `uploadAvatar` (and any payload with `base64Data`) is sent as **POST** form data — GET URLs are size-limited and silently drop long base64 (the classic "Network Error" on upload). On Apps Script hosting the call goes through `google.script.run → apiProxy` (no URL, no size limit) — keep `Code.gs` current.
-3. Sets sharing to *Anyone with link (View)* → returns **`https://drive.google.com/thumbnail?id=FILE_ID&sz=w400`** (thumbnail URLs render reliably in `<img>`; the legacy `uc?export=view` format is deprecated and often broken).
-4. URL stored in `EmailVerifications` Col P (Index 15) and returned to frontend; frontend updates header + settings avatars and the profile cache instantly. The file input is cleared so the same file can be re-selected.
+1. User selects an image in Settings (SOP-09) → frontend validates type (JPG/PNG/WebP), **center-crops to 256×256, compresses to JPEG ~85% (≈15 KB → ~20 KB base64)** via canvas, and sends it via `uploadAvatar` (POST form data on static hosting; `google.script.run → apiProxy` on Apps Script hosting — no size limits).
+2. Backend validates the payload (≤45,000 chars), stores the data URI in Col P (Index 15), and returns it.
+3. Frontend updates the header + settings avatars and the profile cache instantly; `getProfile` serves it on future logins. The 256px source keeps each cell well under the 50,000-character sheet limit.
+
+> Legacy note: earlier versions stored Drive links (`…/thumbnail?id=…` or the deprecated `uc?export=view`) — existing rows keep working, new uploads use data URIs.
+
 
 ### SOP-19 — Referral Credit
 
@@ -694,6 +686,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.13 | 2026-11-27 | CPREC Nepal | Avatar uploads use POST transport (fixes "Network Error" from oversized GET URLs); clearer backend-out-of-sync error; "Fetching your data…" overlay during dashboard load; SOP-18/Appendix updated |
 | 3.14 | 2026-11-27 | CPREC Nepal | Drive authorization fix: `appsscript.json` manifest with explicit oauthScopes (Sheets + Drive + Gmail) shipped; uploadAvatar returns step-by-step re-auth instructions on permission errors; SOP-17 troubleshooting row + SOP-18 prerequisite |
 | 3.15 | 2026-11-27 | CPREC Nepal | `testDriveAccess()` helper added — forces the Drive consent prompt and logs DRIVE OK / STILL BLOCKED; SOP-18 grant procedure includes the unverified-app (Advanced → unsafe) step |
+| 3.16 | 2026-11-27 | CPREC Nepal | Avatars decoupled from Drive: stored as data URIs in the sheet (Col P), Drive scope removed from `appsscript.json`, size guard (45 KB), `testDriveAccess` removed; SOP-18 rewritten — no authorization steps needed |
 
 ---
 
