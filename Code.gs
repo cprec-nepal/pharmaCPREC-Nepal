@@ -681,7 +681,7 @@ function handleRequest(e) {
       for (let p = 0; p < nParts; p++) {
         if (!have[p]) return sendJSON({ success: false, message: "Upload incomplete — part " + p + " missing. Please retry the upload." });
       }
-      sheets.pdfLib.appendRow([id, name, category || "Notes", desc || "", Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), "TRUE"]);
+      sheets.pdfLib.appendRow([id, name, category || "Notes", desc || "", Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), true]);
       return sendJSON({ success: true, message: "PDF published to the Study Materials panel" });
     }
 
@@ -691,7 +691,9 @@ function handleRequest(e) {
       const data = sheets.pdfLib.getDataRange().getValues();
       const entries = [];
       for (let i = 1; i < data.length; i++) {
-        if (String(data[i][9]) !== "TRUE") continue;
+        // Sheets auto-converts "TRUE"/"FALSE" text to booleans, so compare
+        // case-insensitively and exclude only explicit FALSE (empty cell = active).
+        if (String(data[i][9]).toUpperCase() === "FALSE") continue;
         entries.push({
           id: String(data[i][0]), name: String(data[i][1]), category: String(data[i][2] || "Notes"),
           desc: String(data[i][3] || ""), sizeKb: Math.round((Number(data[i][4]) || 0) / 1024),
