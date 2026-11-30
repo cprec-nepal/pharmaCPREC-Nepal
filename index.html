@@ -536,8 +536,8 @@
             <!-- Study Library Uploads (PDFs stored in-sheet, served via API) -->
             <div class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-1">Study Library Uploads</h4>
-              <p class="text-xs text-[var(--fg-muted)] mb-3">Publish PDFs (max 10 MB) to the Study Materials panel. Stored in the backend spreadsheet — no Drive needed; readers open them through the secure in-app viewer.</p>
-              <input type="file" id="pdf-upload-file" accept="application/pdf,.pdf" class="input-field" />
+              <p class="text-xs text-[var(--fg-muted)] mb-3">Publish PDFs or PPTX slide decks (max 10 MB) to the Study Materials panel. Stored in the backend spreadsheet — no Drive needed; readers open them through the secure in-app viewer.</p>
+              <input type="file" id="pdf-upload-file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="input-field" />
               <div class="grid sm:grid-cols-2 gap-3 mt-3">
                 <input type="text" id="pdf-upload-title" class="input-field" placeholder="Display title" />
                 <select id="pdf-upload-category" class="input-field">
@@ -641,6 +641,8 @@
       <div id="pdf-stage" class="flex-1 rounded-xl bg-white min-h-0 relative overflow-auto">
         <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
         <canvas id="pdf-canvas" class="block mx-auto"></canvas>
+        <!-- PPTX decks render here (same shield/watermark cover the stage) -->
+        <div id="pptx-stage" class="hidden w-full px-4 pb-6"></div>
         <div class="absolute inset-0 pointer-events-none flex items-center justify-center z-[5]">
           <span id="pdf-wm-text" class="text-3xl font-bold text-black opacity-[0.07] -rotate-12 text-center px-6 break-words"></span>
         </div>
@@ -1575,7 +1577,7 @@ window.STUDY_RESOURCES = [];
     //   * PrintScreen intercepted (clipboard overwritten + warning)
     //   * content shielded when the window loses focus (Snipping Tool etc.)
     //   * every page watermarked with the reader's identity
-    const pdfState = { doc: null, page: 1, numPages: 0, renderTask: null, title: "", zoom: 1 };
+    const pdfState = { doc: null, page: 1, numPages: 0, renderTask: null, title: "", zoom: 1, mode: "pdf" };
     const pdfUrl = (r) => r.url || (window.PDF_BASE || 'pdfs/') + r.file;
     const renderResources = () => {
        const items = (window.STUDY_RESOURCES || []).concat(state.pdfLib || []);
@@ -1643,7 +1645,7 @@ window.STUDY_RESOURCES = [];
        return pdfLibPromise;
     };
     const renderPdfPage = async () => {
-       if (!pdfState.doc) return;
+       if (!pdfState.doc || pdfState.mode === 'pptx') return;
        if (pdfState.renderTask) { try { pdfState.renderTask.cancel(); } catch(e) {} }
        try {
           const page = await pdfState.doc.getPage(pdfState.page);
@@ -1666,6 +1668,12 @@ window.STUDY_RESOURCES = [];
     // --- Zoom controls: buttons, keyboard, Ctrl+wheel; fit-width reset ---
     const setZoom = (z) => {
        pdfState.zoom = Math.min(3, Math.max(0.5, z));
+       // PPTX decks scale as a whole (CSS zoom) instead of re-rendering a canvas
+       if (pdfState.mode === 'pptx') {
+          $('pptx-stage').style.zoom = pdfState.zoom;
+          $('pdf-zoom-ind').textContent = Math.round(pdfState.zoom * 100) + '%';
+          return;
+       }
        renderPdfPage();
     };
     $('pdf-zoom-in').onclick = () => setZoom(pdfState.zoom + 0.2);
@@ -1681,6 +1689,178 @@ window.STUDY_RESOURCES = [];
        const s = $('pdf-shield');
        s.classList.toggle('hidden', !on); s.classList.toggle('flex', on);
     };
+    // --- PPTX decks: admin-uploaded .pptx files render slide-by-slide in the
+    // same secure viewer (shield/watermark/no-selection still apply). The
+    // engine is a minimal OOXML reader: JSZip (vendored like pdf.js, local
+    // first + GitHub fallback) unzips, presentation.xml gives slide order and
+    // size, shapes are placed by percentage, text runs and pictures render
+    // as-is. Charts/SmartArt/animations degrade to their text content — decks
+    // needing pixel fidelity should be exported to PDF first. The file kind
+    // is sniffed from magic bytes (%PDF vs PK), so the sheet needs no type
+    // column and old uploads keep working. ---
+    let jszipPromise = null;
+    const JSZIP_SOURCES = ['vendor/jszip.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/jszip.min.js'];
+    const loadJsZip = () => {
+       if (window.JSZip) return Promise.resolve();
+       if (!jszipPromise) jszipPromise = (async () => {
+          let ok = false;
+          for (const src of JSZIP_SOURCES) { try { await loadScript(src); ok = !!window.JSZip; if (ok) break; } catch(e) {} }
+          if (!ok) throw new Error('Slides engine unavailable — upload the /vendor folder to your host');
+       })();
+       return jszipPromise;
+    };
+    let pptxBlobUrls = [];
+    let pptxMediaCache = {};
+    const descLocal = (el, name) => Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
+    const kidLocal = (el, names) => Array.from(el.children).filter(c => names.includes(c.localName));
+    const fillHex = (el) => {
+       const c = el && descLocal(el, 'srgbClr')[0];
+       return c && c.getAttribute('val') ? '#' + c.getAttribute('val') : '';
+    };
+    const normZipPath = (baseDir, target) => {
+       const out = [];
+       (baseDir.replace(/[^/]*$/, '') + target).split('/').forEach(p => {
+          if (p === '..') out.pop(); else if (p && p !== '.') out.push(p);
+       });
+       return out.join('/');
+    };
+    const parseSlideRels = async (zip, slidePath) => {
+       const map = {};
+       const f = zip.file(slidePath.replace(/([^/]+)$/, '_rels/$1.rels'));
+       if (!f) return map;
+       const doc = new DOMParser().parseFromString(await f.async('string'), 'text/xml');
+       descLocal(doc, 'Relationship').forEach(r => {
+          const id = r.getAttribute('Id'), t = r.getAttribute('Target');
+          if (id && t) map[id] = normZipPath(slidePath.replace(/[^/]+$/, ''), t);
+       });
+       return map;
+    };
+    const pptxMediaUrl = async (zip, path) => {
+       if (pptxMediaCache[path]) return pptxMediaCache[path];
+       const f = zip.file(path);
+       if (!f) return '';
+       const u = URL.createObjectURL(new Blob([await f.async('arraybuffer')]));
+       pptxMediaCache[path] = u; pptxBlobUrls.push(u);
+       return u;
+    };
+    // Position/size helper shared by shapes and pictures (EMU → % of slide)
+    const placePptx = (el, xfrm, slideW, slideH, fallbackCss) => {
+       const off = xfrm && descLocal(xfrm, 'off')[0];
+       const ext = xfrm && descLocal(xfrm, 'ext')[0];
+       if (off && ext) {
+          el.style.position = 'absolute';
+          el.style.left = ((+off.getAttribute('x') || 0) / slideW * 100) + '%';
+          el.style.top = ((+off.getAttribute('y') || 0) / slideH * 100) + '%';
+          if (ext.getAttribute('cx')) el.style.width = ((+ext.getAttribute('cx')) / slideW * 100) + '%';
+       } else if (fallbackCss) {
+          el.style.cssText += ';' + fallbackCss;
+       }
+    };
+    const buildPptxShape = (sp, slideW, slideH) => {
+       const box = document.createElement('div');
+       const spPr = descLocal(sp, 'spPr')[0];
+       const fill = fillHex(spPr);
+       if (fill) { box.style.background = fill; box.style.borderRadius = '4px'; }
+       placePptx(box, descLocal(sp, 'xfrm')[0], slideW, slideH, 'position:relative;margin:1.5% 4%;width:92%;');
+       const tb = descLocal(sp, 'txBody')[0];
+       if (!tb) return box;
+       // Logical slide width 960px: EMU→px factor makes pt sizes land at true scale
+       const pxPerEmu = 960 / slideW;
+       kidLocal(tb, ['p']).forEach(par => {
+          const text = descLocal(par, 't').map(t => t.textContent || '').join('');
+          if (!text.trim()) return;
+          const line = document.createElement('div');
+          line.textContent = text;
+          let sz = 1800, bold = false, color = '';
+          for (const rPr of descLocal(par, 'rPr').concat(descLocal(par, 'endParaRPr'))) {
+             if (rPr.getAttribute('sz')) sz = +rPr.getAttribute('sz');
+             if (rPr.getAttribute('b') === '1') bold = true;
+             const c = fillHex(rPr); if (c) color = c;
+             break;
+          }
+          line.style.fontSize = Math.max(9, Math.round(sz / 100 * 12700 * pxPerEmu)) + 'px';
+          line.style.fontWeight = bold ? '700' : '400';
+          if (color) line.style.color = color;
+          line.style.lineHeight = '1.3';
+          const pPr = descLocal(par, 'pPr')[0];
+          if (pPr && pPr.getAttribute('algn') === 'ctr') line.style.textAlign = 'center';
+          box.appendChild(line);
+       });
+       return box;
+    };
+    const buildPptxPic = async (pic, rels, zip, slideW, slideH) => {
+       const blip = descLocal(pic, 'blip')[0];
+       let rid = '';
+       if (blip) Array.from(blip.attributes).forEach(a => { if (a.localName === 'embed') rid = a.value; });
+       const path = rels[rid];
+       if (!path) return null;
+       const img = document.createElement('img');
+       img.alt = ''; img.draggable = false;
+       img.style.maxWidth = '100%';
+       placePptx(img, descLocal(pic, 'xfrm')[0], slideW, slideH, 'position:relative;display:block;margin:2% auto;');
+       img.src = await pptxMediaUrl(zip, path);
+       return img;
+    };
+    const renderPptxDeck = async (bytes) => {
+       await loadJsZip();
+       const zip = await JSZip.loadAsync(bytes);
+       const parse = async (path) => {
+          const f = zip.file(path);
+          if (!f) throw new Error('Invalid PPTX — missing ' + path);
+          return new DOMParser().parseFromString(await f.async('string'), 'text/xml');
+       };
+       const pres = await parse('ppt/presentation.xml');
+       const relsDoc = await parse('ppt/_rels/presentation.xml.rels');
+       const prels = {};
+       descLocal(relsDoc, 'Relationship').forEach(r => { prels[r.getAttribute('Id')] = r.getAttribute('Target'); });
+       const sldSz = descLocal(pres, 'sldSz')[0];
+       const slideW = +(sldSz && sldSz.getAttribute('cx')) || 12192000;
+       const slideH = +(sldSz && sldSz.getAttribute('cy')) || 6858000;
+       const stage = $('pptx-stage');
+       stage.innerHTML = '';
+       let count = 0;
+       for (const sid of descLocal(pres, 'sldId')) {
+          let rid = '';
+          Array.from(sid.attributes).forEach(a => { if (a.localName === 'id') rid = a.value; });
+          const target = prels[rid];
+          if (!target) continue;
+          const slidePath = normZipPath('ppt/', target);
+          const sf = zip.file(slidePath);
+          if (!sf) continue;
+          const sdoc = new DOMParser().parseFromString(await sf.async('string'), 'text/xml');
+          const rels = await parseSlideRels(zip, slidePath);
+          const box = document.createElement('div');
+          box.className = 'pptx-slide relative bg-white rounded-lg overflow-hidden mx-auto select-none';
+          box.style.width = '100%';
+          box.style.aspectRatio = slideW + ' / ' + slideH;
+          box.style.marginBottom = '14px';
+          const spTree = descLocal(sdoc, 'spTree')[0];
+          if (spTree) {
+             for (const shape of kidLocal(spTree, ['sp', 'pic', 'graphicFrame'])) {
+                if (shape.localName === 'pic') {
+                   const el = await buildPptxPic(shape, rels, zip, slideW, slideH);
+                   if (el) box.appendChild(el);
+                } else if (shape.localName === 'sp') {
+                   box.appendChild(buildPptxShape(shape, slideW, slideH));
+                } else {
+                   // Tables/charts/SmartArt: surface their text so content is never lost
+                   const txt = descLocal(shape, 't').map(t => t.textContent).filter(x => x && x.trim()).join(' ');
+                   if (txt) {
+                      const d = document.createElement('div');
+                      d.style.cssText = 'position:relative;margin:1.5% 4%;color:#1a1a1a;font-size:14px;white-space:pre-wrap;';
+                      d.textContent = txt;
+                      box.appendChild(d);
+                   }
+                }
+             }
+          }
+          stage.appendChild(box);
+          count++;
+          $('pdf-loading').textContent = 'Preparing slides… ' + count;
+       }
+       return count;
+    };
+
     window.openResource = async (id) => {
        const r = (window.STUDY_RESOURCES || []).concat(state.pdfLib || []).find(x => x.id === id);
        if (!r) return toast("Resource not found", "error");
@@ -1691,10 +1871,9 @@ window.STUDY_RESOURCES = [];
        const modal = $('pdf-modal');
        modal.classList.remove('hidden'); modal.classList.add('flex');
        try {
-          await loadPdfLib();
           let data;
           if (r.uploadId) {
-             // Admin-uploaded PDF → reassemble base64 parts via the
+             // Admin-uploaded file → reassemble base64 parts via the
              // authenticated API (stored in-sheet, never a public URL).
              const chunks = [];
              for (let p = 0; p < (r.parts || 1); p++) {
@@ -1709,11 +1888,28 @@ window.STUDY_RESOURCES = [];
              if (!res.ok) throw new Error(res.status === 404 ? 'File not found — upload the /pdfs folder to your host' : 'HTTP ' + res.status);
              data = await res.arrayBuffer();
           }
-          pdfState.doc = await pdfjsLib.getDocument({ data }).promise;
-          pdfState.page = 1; pdfState.numPages = pdfState.doc.numPages; pdfState.zoom = 1;
+          // Kind sniff from magic bytes: %PDF → PDF.js, PK (zip) → PPTX deck.
+          // No type column needed in the sheet; old uploads keep working.
+          const head = new Uint8Array(data.slice(0, 4));
+          const isDeck = head[0] === 0x50 && head[1] === 0x4B;
+          $('pdf-canvas').classList.toggle('hidden', isDeck);
+          $('pptx-stage').classList.toggle('hidden', !isDeck);
+          pdfState.mode = isDeck ? 'pptx' : 'pdf';
           pdfState.title = r.title;
           $('pdf-wm-text').textContent = (state.profile && (state.profile.fullName || state.profile.email)) || "CPREC Nepal";
-          await renderPdfPage();
+          if (isDeck) {
+             $('pdf-loading').textContent = 'Preparing slides…';
+             const n = await renderPptxDeck(data);
+             pdfState.doc = null; pdfState.page = 1; pdfState.numPages = n; pdfState.zoom = 1;
+             $('pptx-stage').style.zoom = 1;
+             $('pdf-page-ind').textContent = '1 / ' + n;
+             $('pdf-zoom-ind').textContent = '100%';
+          } else {
+             await loadPdfLib();
+             pdfState.doc = await pdfjsLib.getDocument({ data }).promise;
+             pdfState.page = 1; pdfState.numPages = pdfState.doc.numPages; pdfState.zoom = 1;
+             await renderPdfPage();
+          }
        } catch (e) {
           toast("Couldn't open document: " + e.message, "error");
           window.closeResource();
@@ -1725,19 +1921,40 @@ window.STUDY_RESOURCES = [];
        if (pdfState.doc) { try { pdfState.doc.destroy(); } catch(e) {} }
        pdfState.doc = null; pdfState.renderTask = null;
        $('pdf-canvas').width = 0; $('pdf-canvas').height = 0;
+       // PPTX: drop the slide DOM and revoke media blob URLs (pdf mode unaffected)
+       $('pptx-stage').innerHTML = '';
+       $('pptx-stage').classList.add('hidden');
+       $('pptx-stage').style.zoom = '';
+       $('pdf-canvas').classList.remove('hidden');
+       pptxBlobUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch(e) {} });
+       pptxBlobUrls = []; pptxMediaCache = {};
+       pdfState.mode = 'pdf';
        showShield(false);
        const modal = $('pdf-modal');
        modal.classList.add('hidden'); modal.classList.remove('flex');
     };
     $('btn-pdf-close').onclick = window.closeResource;
-    $('pdf-prev').onclick = () => { if (pdfState.page > 1) { pdfState.page--; renderPdfPage(); } };
-    $('pdf-next').onclick = () => { if (pdfState.page < pdfState.numPages) { pdfState.page++; renderPdfPage(); } };
+    // Unified page/slide navigation (canvas re-render vs scroll-to-slide)
+    const navPdf = (dir) => {
+       const target = pdfState.page + dir;
+       if (target < 1 || target > pdfState.numPages) return;
+       pdfState.page = target;
+       if (pdfState.mode === 'pptx') {
+          const el = document.querySelectorAll('#pptx-stage .pptx-slide')[pdfState.page - 1];
+          if (el) el.scrollIntoView({ block: 'start' });
+          $('pdf-page-ind').textContent = pdfState.page + ' / ' + pdfState.numPages;
+       } else {
+          renderPdfPage();
+       }
+    };
+    $('pdf-prev').onclick = () => navPdf(-1);
+    $('pdf-next').onclick = () => navPdf(1);
     $('pdf-modal').addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('keydown', e => {
        if (!pdfModalOpen()) return;
        if (e.key === 'Escape') window.closeResource();
-       else if (e.key === 'ArrowLeft' && pdfState.page > 1) { pdfState.page--; renderPdfPage(); }
-       else if (e.key === 'ArrowRight' && pdfState.page < pdfState.numPages) { pdfState.page++; renderPdfPage(); }
+       else if (e.key === 'ArrowLeft' && pdfState.page > 1) navPdf(-1);
+       else if (e.key === 'ArrowRight' && pdfState.page < pdfState.numPages) navPdf(1);
        else if ((e.key === '+' || e.key === '=') && !e.ctrlKey) { e.preventDefault(); setZoom(pdfState.zoom + 0.2); }
        else if (e.key === '-' && !e.ctrlKey) { e.preventDefault(); setZoom(pdfState.zoom - 0.2); }
        else if (e.key === '0' && !e.ctrlKey) { e.preventDefault(); setZoom(1); }
@@ -2293,8 +2510,10 @@ window.STUDY_RESOURCES = [];
        if (!f) return toast('Choose a PDF file first', 'error');
        if (!title) return toast('Give the document a title', 'error');
        if (state.demo || !state.isAdmin) return toast('Admin account required', 'error');
-       if (f.size > PDF_MAX_BYTES) return toast('PDF too large — maximum is 10 MB', 'error');
-       if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) return toast('Only PDF files are allowed', 'error');
+       if (f.size > PDF_MAX_BYTES) return toast('File too large — maximum is 10 MB', 'error');
+       const isPdfFile = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+       const isPptxFile = /\.pptx$/i.test(f.name) || f.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+       if (!isPdfFile && !isPptxFile) return toast('Only PDF or PPTX files are allowed', 'error');
        $('btn-upload-pdf').disabled = true;
        $('pdf-upload-progress').classList.remove('hidden');
        try {
@@ -2323,7 +2542,7 @@ window.STUDY_RESOURCES = [];
     $('btn-upload-pdf').onclick = uploadAdminPdf;
     $('pdf-upload-file').addEventListener('change', () => {
        const f = $('pdf-upload-file').files[0];
-       if (f && !$('pdf-upload-title').value.trim()) $('pdf-upload-title').value = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+       if (f && !$('pdf-upload-title').value.trim()) $('pdf-upload-title').value = f.name.replace(/\.p(?:df|ptx)$/i, '').replace(/[_-]+/g, ' ');
     });
 
     $('btn-add-mcq').onclick = async () => {
