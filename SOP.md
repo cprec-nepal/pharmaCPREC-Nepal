@@ -378,6 +378,14 @@ After successful login, the Dashboard (`step-dashboard`) is displayed.
 > **Sheet mapping (MCQs):** Col A=Subject/Faculty, B=College/Set, C=QNumber/ID, D=Question, E–H=Options A–D, I=Answer, J=Image, K=Explanation, L=CorrectText, M–P=Feedback A–D.
 > Frontend “Set” filter maps to `college` (Col B) in live mode; demo data uses `level`.
 
+### SOP-16A — Hosting the Frontend (Static vs Google Apps Script HtmlService)
+
+**`index.html` is fully self-contained** (Tailwind, logo data-URI, NPC + study-set bundles, and the resources registry are INLINED — see `tools/inline-assets.py`). This is required because **Google Apps Script HtmlService serves only the single HTML file** — external `.js`/`.css`/`.pdf` files referenced by the page will not load there, which silently empties the quiz bank ("No questions found").
+
+- **Apps Script hosting:** paste `index.html` as an HTML file in the project and serve via `HtmlService.createHtmlOutputFromFile('index').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)` — nothing else to upload. PDFs and the PDF.js engine load from the GitHub repo over CORS (`raw.githubusercontent.com`), so the secure viewer works here too.
+- **Static hosting (GitHub Pages / any web server):** upload `index.html` + `logo.png` + `tailwind.css` + `vendor/` + `pdfs/` + the three data `.js` files; the local copies are tried first and GitHub is the fallback.
+- **After editing data/CSS files:** run `python3 tools/inline-assets.py` to refresh the inline blocks in `index.html`, then redeploy/re-upload. The quiz MCQ cache key was bumped to `mcqs_v2` when the bundles moved inline, so old caches cannot hide the new sets.
+
 ### SOP-17 — Backend Deployment (Google Apps Script)
 
 1. Open the Apps Script project linked to the spreadsheet (`SS_ID` in `Code.gs`).
@@ -643,6 +651,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.4 | 2026-11-27 | CPREC Nepal | Study Materials panel: sidebar entry, resource cards with category filters, in-app PDF viewer (blob modal) + downloads, `resources-data.js` registry, `pdfs/` folder (NPC booklet seeded); SOP-25 |
 | 3.5 | 2026-11-27 | CPREC Nepal | Full resource library: 10 PDFs hosted (syllabus, model sets, notes, law); 4 new quiz sets bundled in `study-sets-data.js` — Social Pharmacy 52 (explicit keys), Model Questions 275, Final Hour Revision 204, UV Spectroscopy 15 (inferred keys); SOP-25 resource table |
 | 3.6 | 2026-11-27 | CPREC Nepal | Secure viewer: PDF.js canvas rendering (no downloads/toolbar), print + PrintScreen + context-menu blocking, focus-loss shield, per-user watermark; vendor/ added; SOP-25 protection model + limitations |
+| 3.7 | 2026-11-27 | CPREC Nepal | Self-contained `index.html` (inlined Tailwind, logo data-URI, NPC + study-set bundles, resources registry) for Apps Script HtmlService hosting; remote PDF/PDF.js loading from GitHub with local-first fallback; cache key `mcqs_v2`; `tools/inline-assets.py`; SOP-16A |
 
 ---
 
