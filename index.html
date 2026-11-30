@@ -2039,36 +2039,49 @@ window.STUDY_RESOURCES = [
 
     // --- Profile Logic ---
     
-    // Avatar Upload
+    // Avatar Upload (client-side square-crop resize to 256px JPEG ~15KB, then upload)
     $('avatar-upload').onchange = async (e) => {
        const file = e.target.files[0];
        if(!file) return;
-       
-       // Resize logic (simple compression)
-       const reader = new FileReader();
-       reader.onload = async (ev) => {
-          toast("Uploading...", "info");
-          const base64 = ev.target.result.split(',')[1];
-          const mime = file.type;
-          
-          const res = await api({ 
-             type: 'uploadAvatar', 
-             email: state.email, 
-             token: state.token, 
-             base64Data: base64, 
-             mimeType: mime 
+       e.target.value = ''; // allow re-selecting the same file later
+       if(!/^image\/(jpeg|jpg|png|webp)$/.test(file.type)) return toast("Please choose a JPG or PNG image", "error");
+       try {
+          toast("Processing photo…", "info");
+          const dataUrl = await new Promise((res, rej) => {
+             const r = new FileReader();
+             r.onload = ev => res(ev.target.result);
+             r.onerror = () => rej(new Error("Couldn't read the file"));
+             r.readAsDataURL(file);
           });
-          
-          if(res.success) {
+          const img = new Image();
+          await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("Unsupported image")); img.src = dataUrl; });
+          // Center-crop to square, downscale to 256×256, JPEG 85% — small payload, fast upload
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size; canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const min = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - min) / 2, (img.height - min) / 2, min, min, 0, 0, size, size);
+          const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+          toast("Uploading…", "info");
+          const res = await api({
+             type: 'uploadAvatar',
+             email: state.email,
+             token: state.token,
+             base64Data: base64,
+             mimeType: 'image/jpeg'
+          });
+          if(res && res.success) {
              state.profile.avatar = res.url;
              saveProfileCache(state.profile);
              updateUI();
              toast("Photo updated!", "success");
           } else {
-             toast(res.message, "error");
+             toast((res && res.message) || "Upload failed", "error");
           }
-       };
-       reader.readAsDataURL(file);
+       } catch(err) {
+          toast("Photo error: " + err.message, "error");
+       }
     };
 
     // Save Profile

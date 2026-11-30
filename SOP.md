@@ -439,10 +439,10 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 ### SOP-18 — Avatar Upload (Drive)
 
-1. User selects image in Settings (SOP-09) → frontend sends Base64 via `uploadAvatar`.
-2. Backend decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo`.
-3. Sets sharing to *Anyone with link (View)* → returns `https://drive.google.com/uc?export=view&id=FILE_ID`.
-4. URL stored in `EmailVerifications` Col P (Index 15) and returned to frontend.
+1. User selects image in Settings (SOP-09) → frontend **validates type (JPG/PNG/WebP)**, **center-crops to a 256×256 square and compresses to JPEG ~85%** (≈15 KB payload) via canvas, then sends Base64 via `uploadAvatar`.
+2. Backend **trashes the user's previous avatar file** (one file per user in Drive), decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo.jpg`.
+3. Sets sharing to *Anyone with link (View)* → returns **`https://drive.google.com/thumbnail?id=FILE_ID&sz=w400`** (thumbnail URLs render reliably in `<img>`; the legacy `uc?export=view` format is deprecated and often broken).
+4. URL stored in `EmailVerifications` Col P (Index 15) and returned to frontend; frontend updates header + settings avatars and the profile cache instantly. The file input is cleared so the same file can be re-selected.
 
 ### SOP-19 — Referral Credit
 
@@ -676,6 +676,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.9 | 2026-11-27 | CPREC Nepal | Instant user badge (profile cached at login, hydrated pre-paint); secure PDF viewer made adjustable: zoom buttons, Ctrl+wheel, keyboard shortcuts, fit-width reset, scrollable canvas; SOP-25 |
 | 3.10 | 2026-11-27 | CPREC Nepal | Quiz submitting state: results screen shows a "Submitting your results…" spinner while `saveScore` runs; Finish disabled during save; failure toast on save error; SOP-08 updated |
 | 3.11 | 2026-11-27 | CPREC Nepal | New quiz set **Final Touch** (59 MCQs from the preparation book Ch.1, inferred answers + written explanations); bank now 705 questions; Final Touch card quiz-linked; SOP-25 pipeline note |
+| 3.12 | 2026-11-27 | CPREC Nepal | Avatar fix: real client-side square-crop resize (256px JPEG ≈15 KB), Drive thumbnail URL (uc?export=view deprecated/broken), previous avatar trashed on re-upload, input cleared + type validation; SOP-18 rewritten |
 
 ---
 
