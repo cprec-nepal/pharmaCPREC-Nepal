@@ -1362,7 +1362,7 @@ window.STUDY_RESOURCES = [
   </script>
   <!-- /INLINE-ASSETS:RESOURCES --><!-- /INLINE-ASSETS:RESOURCES -->
   <script>
-    const API = "https://script.google.com/macros/s/AKfycbxXNrJYFf-tCpKFh3Db0rPrlRR0Jx2PNgxvxVAriLtmUGhtKGVFVS7T4MFOtrpe5FVF/exec";
+    const API = "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
     
     const $ = id => document.getElementById(id);
     const state = {
@@ -1420,6 +1420,16 @@ window.STUDY_RESOURCES = [
     };
 
     const api = async (params) => {
+       // Apps Script hosting: call the server DIRECTLY via google.script.run —
+       // no URL involved, so redeployments/new URLs can never break the app.
+       if (window.google && google.script && google.script.run) {
+          return new Promise((resolve) => {
+             google.script.run
+                .withSuccessHandler((txt) => { try { resolve(JSON.parse(txt)); } catch(e) { resolve({ success: false, message: "Bad server response" }); } })
+                .withFailureHandler(() => resolve({ success: false, message: "Network Error" }))
+                .apiProxy(params);
+          });
+       }
        try {
           const url = new URL(API);
           Object.keys(params).forEach(k => url.searchParams.append(k, params[k]));
