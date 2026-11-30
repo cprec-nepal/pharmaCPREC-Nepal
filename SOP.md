@@ -441,6 +441,8 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 ### SOP-18 — Avatar Upload (Sheet data URI — no Drive required)
 
 > **Design change (v3.16):** avatars are stored **inside the `EmailVerifications` sheet itself** (Col P) as `data:image/jpeg;base64,…` — **no DriveApp and no Drive OAuth scope needed**. This removes the recurring "Drive permission missing" authorization problem entirely, and avatars are only served to authenticated profile fetches (more private than shared Drive files). The `drive` scope was removed from `appsscript.json` accordingly.
+>
+> **Manifest note (v3.17):** `appsscript.json` intentionally contains **no `oauthScopes` key** — Google **auto-detects** scopes from the code (Sheets + GmailApp; no Drive). Do **not** add `oauthScopes` manually: `https://mail.google.com` is on Google's restricted list and is **rejected** when declared in a manifest (`Invalid "oauthScopes" value`), and pinning other scopes can silently block newly needed ones. If the manifest ever causes validation errors, delete `appsscript.json` from the project (⋮ menu next to the file) — auto-detection takes over.
 
 1. User selects an image in Settings (SOP-09) → frontend validates type (JPG/PNG/WebP), **center-crops to 256×256, compresses to JPEG ~85% (≈15 KB → ~20 KB base64)** via canvas, and sends it via `uploadAvatar` (POST form data on static hosting; `google.script.run → apiProxy` on Apps Script hosting — no size limits).
 2. Backend validates the payload (≤45,000 chars), stores the data URI in Col P (Index 15), and returns it.
@@ -687,6 +689,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.14 | 2026-11-27 | CPREC Nepal | Drive authorization fix: `appsscript.json` manifest with explicit oauthScopes (Sheets + Drive + Gmail) shipped; uploadAvatar returns step-by-step re-auth instructions on permission errors; SOP-17 troubleshooting row + SOP-18 prerequisite |
 | 3.15 | 2026-11-27 | CPREC Nepal | `testDriveAccess()` helper added — forces the Drive consent prompt and logs DRIVE OK / STILL BLOCKED; SOP-18 grant procedure includes the unverified-app (Advanced → unsafe) step |
 | 3.16 | 2026-11-27 | CPREC Nepal | Avatars decoupled from Drive: stored as data URIs in the sheet (Col P), Drive scope removed from `appsscript.json`, size guard (45 KB), `testDriveAccess` removed; SOP-18 rewritten — no authorization steps needed |
+| 3.17 | 2026-11-27 | CPREC Nepal | Manifest: `oauthScopes` key removed entirely — `https://mail.google.com` is restricted and cannot be declared in appsscript.json; Google auto-detects scopes from code; SOP-18 note |
 
 ---
 
