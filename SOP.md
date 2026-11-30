@@ -440,7 +440,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 ### SOP-18 — Avatar Upload (Drive)
 
 1. User selects image in Settings (SOP-09) → frontend **validates type (JPG/PNG/WebP)**, **center-crops to a 256×256 square and compresses to JPEG ~85%** (≈15 KB payload) via canvas, then sends Base64 via `uploadAvatar`.
-2. Backend **trashes the user's previous avatar file** (one file per user in Drive), decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo.jpg`.
+2. Backend **trashes the user's previous avatar file** (one file per user in Drive), decodes Base64 → creates Blob → saves to Drive folder (`DRIVE_FOLDER_ID`) as `NAME_Email_Photo.jpg`. Transport: `uploadAvatar` (and any payload with `base64Data`) is sent as **POST** form data — GET URLs are size-limited and silently drop long base64 (the classic "Network Error" on upload). On Apps Script hosting the call goes through `google.script.run → apiProxy` (no URL, no size limit) — keep `Code.gs` current.
 3. Sets sharing to *Anyone with link (View)* → returns **`https://drive.google.com/thumbnail?id=FILE_ID&sz=w400`** (thumbnail URLs render reliably in `<img>`; the legacy `uc?export=view` format is deprecated and often broken).
 4. URL stored in `EmailVerifications` Col P (Index 15) and returned to frontend; frontend updates header + settings avatars and the profile cache instantly. The file input is cleared so the same file can be re-selected.
 
@@ -615,6 +615,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 **Files:** `index.html` + `tailwind.css` (pre-compiled) + `logo.png` (256px optimized) + `mcqs-npc-data.js` (bundled NPC model set, auto-generated from `mcqs-npc.json`)
 **Tailwind rebuild (after editing classes in `index.html`):** `npx tailwindcss -i input.css -o tailwind.css --minify` (config in `tailwind.config.js`)
 **Performance (instant load):**
+0. **Fetching display:** while the dashboard revalidates (profile/history/MCQs), a centered "Fetching your data…" spinner overlay is shown (non-blocking — the bundled sets keep the quiz startable); it disappears when fresh data lands.
 1. **Bundled model exam set** — `mcqs-npc-data.js` (Pharmacy/NPC, 100 MCQs) ships with the page; the quiz is startable before any backend call.
 2. **Pre-auth prefetch** — `getMCQs` + `getFilters` are fetched while the user is still on the login screen (public endpoints).
 3. **Stale-while-revalidate cache** — `localStorage` (`mcq_cache_mcqs`/`mcq_cache_filters`) seeds the dashboard instantly (24 h "fresh" window; stale data still renders, then revalidates). Dashboard loads profile/MCQs/filters/history in parallel (`Promise.all`).
@@ -677,6 +678,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.10 | 2026-11-27 | CPREC Nepal | Quiz submitting state: results screen shows a "Submitting your results…" spinner while `saveScore` runs; Finish disabled during save; failure toast on save error; SOP-08 updated |
 | 3.11 | 2026-11-27 | CPREC Nepal | New quiz set **Final Touch** (59 MCQs from the preparation book Ch.1, inferred answers + written explanations); bank now 705 questions; Final Touch card quiz-linked; SOP-25 pipeline note |
 | 3.12 | 2026-11-27 | CPREC Nepal | Avatar fix: real client-side square-crop resize (256px JPEG ≈15 KB), Drive thumbnail URL (uc?export=view deprecated/broken), previous avatar trashed on re-upload, input cleared + type validation; SOP-18 rewritten |
+| 3.13 | 2026-11-27 | CPREC Nepal | Avatar uploads use POST transport (fixes "Network Error" from oversized GET URLs); clearer backend-out-of-sync error; "Fetching your data…" overlay during dashboard load; SOP-18/Appendix updated |
 
 ---
 
