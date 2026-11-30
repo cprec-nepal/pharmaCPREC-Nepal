@@ -15,6 +15,26 @@ function doGet(e) {
 }
 function doPost(e) { return handleRequest(e); }
 
+/** AUTHORIZATION FIX — run this ONCE in the editor.
+ *  1. Select "testDriveAccess" in the function dropdown → Run ▶
+ *  2. "Authorization required" → Review permissions → choose your account
+ *  3. "Google hasn't verified this app" → Advanced → Go to … (unsafe) → Allow
+ *  4. Expected log: "DRIVE OK — folder reached: <name>"
+ *  5. Deploy → Manage deployments → Edit → New version → Deploy
+ * This function deliberately calls DriveApp so the consent screen includes
+ * the Drive scope (running other functions may not prompt for it). */
+function testDriveAccess() {
+  const DRIVE_FOLDER_ID = "1GTPWmvd2bf2gWCuAd1jVkd2LyybZ5zJl";
+  try {
+    const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
+    Logger.log("DRIVE OK — folder reached: " + folder.getName());
+    Logger.log("Now: Deploy → Manage deployments → Edit → New version → Deploy");
+  } catch (e) {
+    Logger.log("DRIVE STILL BLOCKED: " + e.message);
+    Logger.log("Check: manifest appsscript.json contains the drive scope? Then re-run this function and complete Review permissions.");
+  }
+}
+
 // Bridge for the HtmlService-hosted app: lets index.html call the API
 // through google.script.run instead of fetch, so the deployment URL can
 // change freely without breaking anything. params: plain object → JSON string.
