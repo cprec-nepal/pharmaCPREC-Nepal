@@ -88,6 +88,9 @@
     .btn-danger { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
 
+    /* Study material protection: block printing of the whole app */
+    @media print { body { display: none !important; } }
+
     /* Toast */
     .toast-container { position: fixed; top: 1.5rem; right: 1.5rem; z-index: 200; display: flex; flex-direction: column; gap: 0.75rem; }
     .toast { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: var(--bg-elevated); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); animation: slideUp 0.4s ease; max-width: 320px; border-left: 4px solid var(--accent); }
@@ -555,20 +558,31 @@
      </div>
   </div>
 
-  <!-- PDF Viewer Modal -->
+  <!-- Secure PDF Viewer (canvas-rendered: no downloads, screenshot deterrents) -->
   <div id="pdf-modal" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm z-50 hidden">
-    <div class="w-full h-full flex flex-col p-3 sm:p-6">
+    <div class="w-full h-full flex flex-col p-3 sm:p-6 select-none">
       <div class="flex items-center justify-between mb-3 gap-3">
         <h3 id="pdf-title" class="font-display font-semibold text-lg text-white truncate"></h3>
-        <div class="flex gap-2 shrink-0">
-          <a id="pdf-download" href="#" target="_blank" rel="noopener" class="btn btn-secondary py-2 px-3 text-xs">Download</a>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="hidden sm:flex items-center gap-1 text-xs text-gray-300">
+            <button id="pdf-prev" class="btn btn-secondary py-1.5 px-2.5 text-xs">‹</button>
+            <span id="pdf-page-ind" class="px-2 font-medium">– / –</span>
+            <button id="pdf-next" class="btn btn-secondary py-1.5 px-2.5 text-xs">›</button>
+          </span>
           <button id="btn-pdf-close" class="btn btn-secondary py-2 px-3 text-xs">Close</button>
         </div>
       </div>
-      <div class="flex-1 rounded-xl overflow-hidden bg-white min-h-0 relative">
+      <div id="pdf-stage" class="flex-1 rounded-xl overflow-hidden bg-white min-h-0 relative flex items-start justify-center">
         <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
-        <iframe id="pdf-frame" class="w-full h-full border-0" title="PDF viewer"></iframe>
+        <canvas id="pdf-canvas" class="max-w-full"></canvas>
+        <div class="absolute inset-0 pointer-events-none flex items-center justify-center z-[5]">
+          <span id="pdf-wm-text" class="text-3xl font-bold text-black opacity-[0.07] -rotate-12 text-center px-6 break-words"></span>
+        </div>
+        <div id="pdf-shield" class="absolute inset-0 bg-gray-900 z-20 hidden items-center justify-center">
+          <span class="text-white text-sm">Content hidden — screenshots are disabled for this material</span>
+        </div>
       </div>
+      <p class="text-[11px] text-gray-400 mt-2 text-center">Downloading, printing and screenshots are disabled. Material is watermarked and for personal study within CPREC Nepal only.</p>
     </div>
   </div>
 
@@ -698,67 +712,108 @@
        if (id === 'panel-resources') renderResources();
     };
 
-    // --- Study Materials: cards + in-app PDF viewer (fetch -> blob so the
-    // PDF opens INSIDE the app; falls back to direct link if CORS blocks) ---
+    // --- Study Materials: cards + SECURE in-app PDF viewer.
+    // Protection model (best-effort, browser-enforceable):
+    //   * rendered page-by-page to <canvas> via PDF.js — no PDF file URL,
+    //     no download button, no viewer toolbar
+    //   * right-click / text selection disabled, printing blocked (CSS)
+    //   * PrintScreen intercepted (clipboard overwritten + warning)
+    //   * content shielded when the window loses focus (Snipping Tool etc.)
+    //   * every page watermarked with the reader's identity
+    const pdfState = { doc: null, page: 1, numPages: 0, renderTask: null, title: "" };
     const pdfUrl = (r) => r.url || (window.PDF_BASE || 'pdfs/') + r.file;
-    const renderResources = () => {
-       const items = window.STUDY_RESOURCES || [];
-       $('resources-count').textContent = `${items.length} file${items.length === 1 ? '' : 's'}`;
-       const cats = [...new Set(items.map(r => r.category).filter(Boolean))];
-       $('resources-filters').innerHTML = ['All', ...cats].map(c =>
-          `<button class="btn btn-secondary py-1.5 px-3 text-xs res-filter" data-cat="${c}">${c}</button>`).join('');
-       const draw = (cat) => {
-          const list = (cat === 'All') ? items : items.filter(r => r.category === cat);
-          $('resources-grid').innerHTML = list.map(r => `
-             <div class="glass-card p-4 flex flex-col gap-2">
-               <div class="flex items-start gap-3">
-                 <span class="w-9 h-9 rounded-lg bg-[var(--accent-glow)] flex items-center justify-center shrink-0 text-[var(--accent)]">
-                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                 </span>
-                 <div class="min-w-0">
-                   <div class="font-semibold text-sm leading-snug">${r.title}</div>
-                   <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${r.category || 'Resource'}${r.pages ? ' · ' + r.pages + ' pages' : ''}${r.quiz ? ' · quiz-ready' : ''}</div>
-                 </div>
-               </div>
-               <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${r.desc || ''}</p>
-               <div class="flex gap-2 mt-auto pt-1">
-                 <button onclick="openResource('${r.id}')" class="btn btn-primary flex-1 py-2 text-xs">Open</button>
-                 <a href="${pdfUrl(r)}" download target="_blank" rel="noopener" class="btn btn-secondary py-2 px-3 text-xs">Download</a>
-               </div>
-             </div>`).join('');
-       };
-       draw('All');
-       document.querySelectorAll('.res-filter').forEach(b => b.onclick = () => draw(b.dataset.cat));
+    let pdfLibPromise = null;
+    const loadPdfLib = () => {
+       if (window.pdfjsLib) return Promise.resolve();
+       if (!pdfLibPromise) pdfLibPromise = new Promise((res, rej) => {
+          const s = document.createElement('script');
+          s.src = 'vendor/pdf.min.js';
+          s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; res(); };
+          s.onerror = () => rej(new Error('PDF.js failed to load'));
+          document.head.appendChild(s);
+       });
+       return pdfLibPromise;
+    };
+    const renderPdfPage = async () => {
+       if (!pdfState.doc) return;
+       if (pdfState.renderTask) { try { pdfState.renderTask.cancel(); } catch(e) {} }
+       try {
+          const page = await pdfState.doc.getPage(pdfState.page);
+          const stage = $('pdf-stage');
+          const targetW = Math.min(stage.clientWidth - 16, 900);
+          const vp1 = page.getViewport({ scale: 1 });
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const vp = page.getViewport({ scale: Math.max(0.4, targetW / vp1.width) * dpr });
+          const canvas = $('pdf-canvas');
+          canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+          canvas.style.width = Math.round(vp.width / dpr) + 'px';
+          canvas.style.height = Math.round(vp.height / dpr) + 'px';
+          $('pdf-page-ind').textContent = `${pdfState.page} / ${pdfState.numPages}`;
+          const task = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+          pdfState.renderTask = task;
+          await task.promise;
+       } catch(e) { /* render cancelled */ }
+    };
+    const pdfModalOpen = () => !$('pdf-modal').classList.contains('hidden');
+    const showShield = (on) => {
+       const s = $('pdf-shield');
+       s.classList.toggle('hidden', !on); s.classList.toggle('flex', on);
     };
     window.openResource = async (id) => {
        const r = (window.STUDY_RESOURCES || []).find(x => x.id === id);
        if (!r) return toast("Resource not found", "error");
-       const url = pdfUrl(r);
        $('pdf-title').textContent = r.title;
-       $('pdf-download').href = url;
-       $('pdf-frame').src = 'about:blank';
        $('pdf-loading').classList.remove('hidden');
+       $('pdf-page-ind').textContent = "– / –";
        const modal = $('pdf-modal');
        modal.classList.remove('hidden'); modal.classList.add('flex');
        try {
-          const res = await fetch(url);
+          await loadPdfLib();
+          const res = await fetch(pdfUrl(r));
           if (!res.ok) throw new Error('HTTP ' + res.status);
-          const blob = await res.blob();
-          if (blob.type && !blob.type.includes('pdf') && !url.toLowerCase().endsWith('.pdf')) throw new Error('not a pdf');
-          $('pdf-frame').src = URL.createObjectURL(blob.type.includes('pdf') ? blob : new Blob([blob], { type: 'application/pdf' }));
+          const data = await res.arrayBuffer();
+          pdfState.doc = await pdfjsLib.getDocument({ data }).promise;
+          pdfState.page = 1; pdfState.numPages = pdfState.doc.numPages;
+          pdfState.title = r.title;
+          $('pdf-wm-text').textContent = (state.profile && (state.profile.fullName || state.profile.email)) || "CPREC Nepal";
+          await renderPdfPage();
        } catch (e) {
-          $('pdf-frame').src = url; // fallback: browser may open or download directly
+          toast("Couldn't open document: " + e.message, "error");
+          window.closeResource();
        }
        $('pdf-loading').classList.add('hidden');
     };
     window.closeResource = () => {
-       const f = $('pdf-frame');
-       if (f.src.startsWith('blob:')) URL.revokeObjectURL(f.src);
-       f.src = 'about:blank';
+       if (pdfState.renderTask) { try { pdfState.renderTask.cancel(); } catch(e) {} }
+       if (pdfState.doc) { try { pdfState.doc.destroy(); } catch(e) {} }
+       pdfState.doc = null; pdfState.renderTask = null;
+       $('pdf-canvas').width = 0; $('pdf-canvas').height = 0;
+       showShield(false);
        const modal = $('pdf-modal');
        modal.classList.add('hidden'); modal.classList.remove('flex');
     };
     $('btn-pdf-close').onclick = window.closeResource;
+    $('pdf-prev').onclick = () => { if (pdfState.page > 1) { pdfState.page--; renderPdfPage(); } };
+    $('pdf-next').onclick = () => { if (pdfState.page < pdfState.numPages) { pdfState.page++; renderPdfPage(); } };
+    $('pdf-modal').addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('keydown', e => {
+       if (!pdfModalOpen()) return;
+       if (e.key === 'Escape') window.closeResource();
+       else if (e.key === 'ArrowLeft' && pdfState.page > 1) { pdfState.page--; renderPdfPage(); }
+       else if (e.key === 'ArrowRight' && pdfState.page < pdfState.numPages) { pdfState.page++; renderPdfPage(); }
+    });
+    // PrintScreen: clobber clipboard + warn (key fires on keyup in most OSes)
+    document.addEventListener('keyup', e => {
+       if (e.key === 'PrintScreen' && pdfModalOpen()) {
+          try { navigator.clipboard && navigator.clipboard.writeText('Screenshots are disabled for CPREC Nepal study materials.'); } catch(err) {}
+          toast("Screenshots are disabled for this material", "error");
+          showShield(true); setTimeout(() => showShield(false), 1200);
+       }
+    });
+    // Shield content whenever the window/app loses focus (snipping tools, tab switch)
+    window.addEventListener('blur', () => { if (pdfModalOpen()) showShield(true); });
+    window.addEventListener('focus', () => showShield(false));
+    document.addEventListener('visibilitychange', () => showShield(document.hidden ? true : false));
 
     // --- Auth UI Logic ---
     
