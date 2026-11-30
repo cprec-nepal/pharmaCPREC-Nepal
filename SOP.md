@@ -532,6 +532,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 - **PrintScreen interception**: clipboard is overwritten with a notice and a warning toast + brief shield is shown.
 - **Focus-loss shield**: whenever the window/app loses focus or the tab is hidden (Snipping Tool, tab switch, screen-record start), a full-cover "content hidden" overlay is shown until focus returns.
 - **Watermark**: every page displays the reader's name/email at low opacity, deterring re-sharing of captured images.
+- **Adjustable viewing**: zoom in/out buttons (+/−, 50–300%), fit-width reset (↺), **Ctrl+scroll** wheel zoom, keyboard `+`/`-`/`0`; zoomed pages scroll inside the viewer; zoom resets to fit-width on each new document.
 
 **Honest limitations (state these to stakeholders):** browsers cannot truly block screenshots — a phone photo of the screen always works, and a determined user with DevTools can extract the bytes fetched over the network. On static hosting the raw `pdfs/*.pdf` files are also directly reachable by URL. For hardened protection, serve PDFs through a token-validated backend endpoint (Drive + Apps Script) so files are only reachable while logged in — planned enhancement.
 
@@ -668,6 +669,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.6 | 2026-11-27 | CPREC Nepal | Secure viewer: PDF.js canvas rendering (no downloads/toolbar), print + PrintScreen + context-menu blocking, focus-loss shield, per-user watermark; vendor/ added; SOP-25 protection model + limitations |
 | 3.7 | 2026-11-27 | CPREC Nepal | Self-contained `index.html` (inlined Tailwind, logo data-URI, NPC + study-set bundles, resources registry) for Apps Script HtmlService hosting; remote PDF/PDF.js loading from GitHub with local-first fallback; cache key `mcqs_v2`; `tools/inline-assets.py`; SOP-16A |
 | 3.8 | 2026-11-27 | CPREC Nepal | Unified single-URL hosting: `doGet` serves app + API from one deployment, `apiProxy` + `google.script.run` makes API calls URL-independent; `const API` → AKfycbyE4k4Q… deployment; SOP-16A rewritten |
+| 3.9 | 2026-11-27 | CPREC Nepal | Instant user badge (profile cached at login, hydrated pre-paint); secure PDF viewer made adjustable: zoom buttons, Ctrl+wheel, keyboard shortcuts, fit-width reset, scrollable canvas; SOP-25 |
 
 ---
 
