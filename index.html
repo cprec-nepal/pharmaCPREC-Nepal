@@ -1460,6 +1460,15 @@ window.STUDY_RESOURCES = [
        ['mcqs_v2', 'filters'].forEach(k => localStorage.removeItem('mcq_cache_' + k));
     };
 
+    // --- Instant user identity: profile cached at login, hydrated before the
+    // dashboard paints (no more generic "User" badge while getProfile runs) ---
+    const saveProfileCache = (p) => {
+       try { localStorage.setItem('mcq_profile', JSON.stringify(p)); } catch(e) {}
+    };
+    const loadProfileCache = () => {
+       try { return JSON.parse(localStorage.getItem('mcq_profile') || 'null'); } catch(e) { return null; }
+    };
+
     // Merge backend questions over the bundled NPC set; dedupe by subject|college|qnumber
     const mergeMcqs = (backend, bundled) => {
        const seen = new Map();
@@ -1717,6 +1726,9 @@ window.STUDY_RESOURCES = [
                 localStorage.setItem('mcq_token', res.token);
                 localStorage.setItem('mcq_email', res.email);
                 localStorage.setItem('mcq_role', state.role);
+                // Identity is in the login response — badge is correct instantly
+                state.profile = { email: res.email || email, fullName: res.fullName || email.split('@')[0], avatar: res.avatar || '' };
+                saveProfileCache(state.profile);
                 initDashboard();
                 toast("Welcome back!", "success");
              } else {
@@ -1752,6 +1764,8 @@ window.STUDY_RESOURCES = [
           localStorage.setItem('mcq_token', res.token);
           localStorage.setItem('mcq_email', res.email);
           localStorage.setItem('mcq_role', state.role);
+          state.profile = { email: res.email || state.email, fullName: res.fullName || state.email.split('@')[0], avatar: res.avatar || '' };
+          saveProfileCache(state.profile);
           $('modal-back').classList.add('hidden');
           initDashboard();
           toast("Welcome back!", "success");
@@ -1825,6 +1839,7 @@ window.STUDY_RESOURCES = [
 
        if(pRes.success) {
           state.profile = pRes.profile;
+          saveProfileCache(state.profile);
        } else {
           state.profile = { email: state.email, fullName: state.email.split('@')[0] };
        }
@@ -1952,6 +1967,7 @@ window.STUDY_RESOURCES = [
           
           if(res.success) {
              state.profile.avatar = res.url;
+             saveProfileCache(state.profile);
              updateUI();
              toast("Photo updated!", "success");
           } else {
@@ -1982,6 +1998,7 @@ window.STUDY_RESOURCES = [
           state.profile.fullName = name;
           state.profile.phone = phone;
           state.profile.college = college;
+          saveProfileCache(state.profile);
           updateUI();
           $('pass-new').value = '';
           toast("Profile saved!", "success");
@@ -2006,7 +2023,7 @@ window.STUDY_RESOURCES = [
        if (res.success) {
           $('apply-referral-code').value = '';
           const pRes = await api({ type: 'getProfile', email: state.email, token: state.token });
-          if (pRes.success) { state.profile = pRes.profile; updateUI(); }
+          if (pRes.success) { state.profile = pRes.profile; saveProfileCache(state.profile); updateUI(); }
        }
     };
 
@@ -2245,6 +2262,8 @@ window.STUDY_RESOURCES = [
        state.email = email;
        state.role = savedRole || 'User';
        state.isAdmin = state.role === 'Admin';
+       const cachedProfile = loadProfileCache();
+       if (cachedProfile && cachedProfile.email === email) state.profile = cachedProfile; // badge correct before any API call
        initDashboard();
     } else {
        showStep('step-auth');
