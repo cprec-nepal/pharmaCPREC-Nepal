@@ -70,8 +70,9 @@ window.STUDY_RESOURCES = [
     category: "Notes",
     file: "pharmacy-final-touch-b-pharmacy.pdf",
     url: "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/pdfs/pharmacy-final-touch-b-pharmacy.pdf",
-    desc: "Full preparation book by Nabin Bista (Pharma Info Nepal) for DPH CTEVT / B.Pharm IOM / Pharmacist exams.",
-    pages: 156
+    desc: "Full preparation book by Nabin Bista (Pharma Info Nepal). Chapter 1 (59 MCQs) is playable as a quiz: Set Final Touch; more chapters coming.",
+    pages: 156,
+    quiz: "Final Touch"
   },
   {
     id: "last-minute-pharmacist",
