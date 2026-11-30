@@ -378,7 +378,22 @@ After successful login, the Dashboard (`step-dashboard`) is displayed.
 > **Sheet mapping (MCQs):** Col A=Subject/Faculty, B=College/Set, C=QNumber/ID, D=Question, E–H=Options A–D, I=Answer, J=Image, K=Explanation, L=CorrectText, M–P=Feedback A–D.
 > Frontend “Set” filter maps to `college` (Col B) in live mode; demo data uses `level`.
 
-### SOP-16A — Hosting the Frontend (Static vs Google Apps Script HtmlService)
+### SOP-16A — Hosting: ONE Apps Script deployment = whole app (recommended)
+
+**Unified setup (preferred):** a single Apps Script project contains BOTH files —
+1. `Code.gs` (repo version — its `doGet` serves the JSON API when `?type=…` is present, and the app page itself otherwise) and
+2. an HTML file named **`index`** (paste the repo `index.html`).
+
+Deploy it once (*Execute as: Me*, *Who has access: Anyone*). That `/exec` URL **is the complete app**:
+- opening it shows the app,
+- the app's API calls go through `google.script.run → apiProxy()` — **no URL configuration at all**, so creating new deployments or new URLs can never break it again,
+- `?type=getFilters` / `?type=diagnose` still work for the isolation tests (SOP-17).
+
+**Static hosting (alternative):** upload the full repo set (index.html + data .js + vendor/ + pdfs/ + tailwind.css + logo.png); the app then calls the backend via `const API` (keep it pointed at the backend deployment — currently the `AKfycbyE4k4Q…` URL).
+
+**Update checklist (either mode):** paste new `Code.gs` + new `index.html` → Save → run once for permissions → *Manage deployments → Edit → New version → Deploy*.
+
+### SOP-16B — Legacy: Static vs Google Apps Script HtmlService (file-by-file)
 
 **`index.html` is fully self-contained** (Tailwind, logo data-URI, NPC + study-set bundles, and the resources registry are INLINED — see `tools/inline-assets.py`). This is required because **Google Apps Script HtmlService serves only the single HTML file** — external `.js`/`.css`/`.pdf` files referenced by the page will not load there, which silently empties the quiz bank ("No questions found").
 
@@ -652,6 +667,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.5 | 2026-11-27 | CPREC Nepal | Full resource library: 10 PDFs hosted (syllabus, model sets, notes, law); 4 new quiz sets bundled in `study-sets-data.js` — Social Pharmacy 52 (explicit keys), Model Questions 275, Final Hour Revision 204, UV Spectroscopy 15 (inferred keys); SOP-25 resource table |
 | 3.6 | 2026-11-27 | CPREC Nepal | Secure viewer: PDF.js canvas rendering (no downloads/toolbar), print + PrintScreen + context-menu blocking, focus-loss shield, per-user watermark; vendor/ added; SOP-25 protection model + limitations |
 | 3.7 | 2026-11-27 | CPREC Nepal | Self-contained `index.html` (inlined Tailwind, logo data-URI, NPC + study-set bundles, resources registry) for Apps Script HtmlService hosting; remote PDF/PDF.js loading from GitHub with local-first fallback; cache key `mcqs_v2`; `tools/inline-assets.py`; SOP-16A |
+| 3.8 | 2026-11-27 | CPREC Nepal | Unified single-URL hosting: `doGet` serves app + API from one deployment, `apiProxy` + `google.script.run` makes API calls URL-independent; `const API` → AKfycbyE4k4Q… deployment; SOP-16A rewritten |
 
 ---
 

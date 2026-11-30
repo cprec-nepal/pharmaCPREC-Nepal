@@ -1,9 +1,30 @@
 /**
  * CPREC MCQ System - COMPLETE PROFESSIONAL BUILD
  * Features: Auth, Profile, Drive Upload, Referrals, Quiz, Admin, Password Mgmt
+ * Hosting: ONE deployment serves BOTH the app (HtmlService) and the JSON API.
+ *   - /exec?type=…          → JSON API (all endpoints, as before)
+ *   - /exec (no type)       → the app itself (index.html file in this project)
+ * The frontend detects Apps Script hosting and calls apiProxy() directly
+ * (google.script.run) — no URL config, redeploy-proof.
  */
-function doGet(e) { return handleRequest(e); }
+function doGet(e) {
+  if (e && e.parameter && e.parameter.type) return handleRequest(e);
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('MCQ Master — CPREC Nepal')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
 function doPost(e) { return handleRequest(e); }
+
+// Bridge for the HtmlService-hosted app: lets index.html call the API
+// through google.script.run instead of fetch, so the deployment URL can
+// change freely without breaking anything. params: plain object → JSON string.
+function apiProxy(params) {
+  try {
+    return handleRequest({ parameter: params }).getContent();
+  } catch (err) {
+    return JSON.stringify({ success: false, message: 'Server error: ' + err });
+  }
+}
 
 function handleRequest(e) {
   const lock = LockService.getScriptLock();
