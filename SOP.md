@@ -268,10 +268,11 @@ After successful login, the Dashboard (`step-dashboard`) is displayed.
 2. If not all questions answered:
    - Confirmation dialog: “You've answered X of Y questions. Finish anyway?”
    - Click **OK** to submit, **Cancel** to continue.
-3. System calculates: `Score`, `Total`, `Percentage = (Score/Total) × 100`.
-4. If **not** in demo mode: calls `saveScore` with email, subject (selected Faculty or “General”), score, total, percentage.
-5. **Results screen** (`step-results`) displays: `Score/Total (Percentage%)`.
-6. Click **“Back to Dashboard”** to return to Overview and start another quiz.
+3. **Submitting state:** the results screen appears immediately with a spinner ("Submitting your results…") while the score is saved via `saveScore`; Finish is disabled to prevent double submits. The score card replaces the spinner when saving completes (a failure toast shows if the connection drops — the score is still displayed locally).
+4. System calculates: `Score`, `Total`, `Percentage = (Score/Total) × 100`.
+5. If **not** in demo mode: `saveScore` runs during the submitting state (step 3); demo mode skips straight to the score card.
+6. **Results screen** (`step-results`) displays: `Score/Total (Percentage%)`.
+7. Click **“Back to Dashboard”** to return to Overview and start another quiz.
 
 ---
 
@@ -670,6 +671,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.7 | 2026-11-27 | CPREC Nepal | Self-contained `index.html` (inlined Tailwind, logo data-URI, NPC + study-set bundles, resources registry) for Apps Script HtmlService hosting; remote PDF/PDF.js loading from GitHub with local-first fallback; cache key `mcqs_v2`; `tools/inline-assets.py`; SOP-16A |
 | 3.8 | 2026-11-27 | CPREC Nepal | Unified single-URL hosting: `doGet` serves app + API from one deployment, `apiProxy` + `google.script.run` makes API calls URL-independent; `const API` → AKfycbyE4k4Q… deployment; SOP-16A rewritten |
 | 3.9 | 2026-11-27 | CPREC Nepal | Instant user badge (profile cached at login, hydrated pre-paint); secure PDF viewer made adjustable: zoom buttons, Ctrl+wheel, keyboard shortcuts, fit-width reset, scrollable canvas; SOP-25 |
+| 3.10 | 2026-11-27 | CPREC Nepal | Quiz submitting state: results screen shows a "Submitting your results…" spinner while `saveScore` runs; Finish disabled during save; failure toast on save error; SOP-08 updated |
 
 ---
 
