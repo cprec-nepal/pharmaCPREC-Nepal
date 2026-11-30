@@ -324,10 +324,11 @@ After successful login, the Dashboard (`step-dashboard`) is displayed.
 
 ### SOP-12 — Logout & Session Management
 
-1. Click **Logout** (`btn-logout`) in sidebar.
-2. System clears `localStorage` and reloads the page (`location.reload()`).
-3. User returns to Auth screen; token is removed.
-4. **Auto-login:** On page load, if `mcq_token` + `mcq_email` exist in `localStorage`, the app skips Auth and goes directly to Dashboard (`initDashboard()`).
+1. Click **Logout** — sidebar (`btn-logout`) **or the header icon (`btn-logout-top`), which is available on every step (dashboard/quiz/results)**.
+2. Both exits go through `hardResetSession()`: `mcq_token` / `mcq_email` / `mcq_role` / `mcq_profile` and the question/filter caches are removed, `state` is reset (role, admin flag, profile, bank, quiz, pdfLib), and the app returns to the Auth screen — caches/roles can never leak between accounts. The sidebar exit additionally reloads for a pristine boot.
+3. **Expired/invalid session (v3.26):** if `getProfile` or `saveScore` returns an auth error (`isAuthError` — message matches unauthorized / user not found / invalid token / session; plain network failures do NOT match), `hardResetSession()` runs automatically: the user lands on Auth with a "Session expired — please sign in again" toast, including mid-quiz (Finish routes to sign-out instead of a dead results board). No more silent dashboards stuck as "User".
+4. **Auto-login:** On page load, if `mcq_token` + `mcq_email` exist in `localStorage`, the app skips Auth and goes directly to Dashboard (`initDashboard()`); a dead token is now caught by step 3 within one round-trip.
+5. **`#dash-status` (aria-live="polite"):** shows "Loading questions…", "No questions available — check your connection", or "No questions in this set — change filters" — Start Quiz is never disabled/quiet without a visible explanation.
 
 > **Security note:** Always logout on shared/public computers. Tokens are stored in browser local storage — do not share devices without logging out.
 
@@ -708,6 +709,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.23 | 2026-11-30 | CPREC Nepal | **Built-in study library removed at owner's request:** `pdfs/` (11 PDFs) deleted and `STUDY_RESOURCES` emptied; Study Materials panel shows only admin-uploaded PDFs (SOP-26); quiz banks unaffected (bundled); restore-PR #38 closed unmerged; recoverable from git history |
 | 3.24 | 2026-11-30 | CPREC Nepal | Quiz Setup cascade: **Set dropdown disabled until a Faculty is selected**, then lists only sets derived from the loaded bank for that faculty (`updateSetOptions()`); changing faculty resets the Set choice; Reset restores the disabled state; SOP-06 rewritten |
 | 3.25 | 2026-11-30 | CPREC Nepal | **Question-count selector** in Quiz Setup (10 / 25 / 50 / All available) — attempts no longer capped at 10; shuffle + slice happen after faculty/set filtering; fewer-than-requested banks serve all available; progress/counter/scoring follow the actual length; SOP-06 step 4 |
+| 3.26 | 2026-11-30 | CPREC Nepal | **Session guard (W2):** `isAuthError` + `hardResetSession()` — dead/expired tokens now land on Auth with a "Session expired" toast instead of a silent broken dashboard; profile fallbacks crash-proofed (`(email||'').split('@') || 'User'`); header logout on every step reusing `hardResetSession()`; mid-quiz session death routes to sign-out; `#dash-status` aria-live explains Loading/No-questions states; SOP-12 rewritten. Size: 419,247→422,743 raw, 132,477→157,164 gzip (LZ77 window artifact from the third inlined logo losing cross-blob references — follow-up: dedupe logo data-URIs ≈ −22 KB gzip) |
 
 ---
 
