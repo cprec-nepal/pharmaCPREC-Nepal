@@ -1493,6 +1493,43 @@ window.STUDY_RESOURCES = [
     //   * every page watermarked with the reader's identity
     const pdfState = { doc: null, page: 1, numPages: 0, renderTask: null, title: "" };
     const pdfUrl = (r) => r.url || (window.PDF_BASE || 'pdfs/') + r.file;
+    const renderResources = () => {
+       const items = window.STUDY_RESOURCES || [];
+       $('resources-count').textContent = `${items.length} file${items.length === 1 ? '' : 's'}`;
+       const cats = [...new Set(items.map(r => r.category).filter(Boolean))];
+       $('resources-filters').innerHTML = ['All', ...cats].map(c =>
+          `<button class="btn btn-secondary py-1.5 px-3 text-xs res-filter" data-cat="${c}">${c}</button>`).join('');
+       const draw = (cat) => {
+          const list = (cat === 'All') ? items : items.filter(r => r.category === cat);
+          if (!list.length) {
+             $('resources-grid').innerHTML = `<p class="text-sm text-[var(--fg-muted)] col-span-full">No study materials available yet.</p>`;
+             return;
+          }
+          $('resources-grid').innerHTML = list.map(r => `
+             <div class="glass-card p-4 flex flex-col gap-2">
+               <div class="flex items-start gap-3">
+                 <span class="w-9 h-9 rounded-lg bg-[var(--accent-glow)] flex items-center justify-center shrink-0 text-[var(--accent)]">
+                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                 </span>
+                 <div class="min-w-0">
+                   <div class="font-semibold text-sm leading-snug">${r.title}</div>
+                   <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${r.category || 'Resource'}${r.pages ? ' · ' + r.pages + ' pages' : ''}${r.quiz ? ' · quiz-ready' : ''}</div>
+                 </div>
+               </div>
+               <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${r.desc || ''}</p>
+               <div class="flex gap-2 mt-auto pt-1">
+                 <button onclick="openResource('${r.id}')" class="btn btn-primary w-full py-2 text-xs">Open</button>
+               </div>
+             </div>`).join('');
+       };
+       draw('All');
+       document.querySelectorAll('.res-filter').forEach(b => b.onclick = () => {
+          document.querySelectorAll('.res-filter').forEach(x => x.classList.remove('btn-primary'));
+          b.classList.add('btn-primary');
+          draw(b.dataset.cat);
+       });
+       document.querySelector('.res-filter').classList.add('btn-primary');
+    };
     let pdfLibPromise = null;
     const loadScript = (src) => new Promise((res, rej) => {
        const s = document.createElement('script');
