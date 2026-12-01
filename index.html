@@ -1719,9 +1719,48 @@ window.STUDY_RESOURCES = [];
     let pptxMediaCache = {};
     const descLocal = (el, name) => Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
     const kidLocal = (el, names) => Array.from(el.children).filter(c => names.includes(c.localName));
-    const fillHex = (el) => {
-       const c = el && descLocal(el, 'srgbClr')[0];
-       return c && c.getAttribute('val') ? '#' + c.getAttribute('val') : '';
+    // Color resolution v2: srgbClr / sysClr / schemeClr (theme) + gradFill
+    // first stop + lumMod/lumOff/tint/shade modifiers. Real decks color
+    // almost everything through the theme, so this is where fidelity lives.
+    const hexToRgb = (h) => { const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+    const rgbToCss = (r, g, b) => 'rgb(' + Math.round(Math.max(0, Math.min(255, r))) + ',' + Math.round(Math.max(0, Math.min(255, g))) + ',' + Math.round(Math.max(0, Math.min(255, b))) + ')';
+    const lumApply = (rgb, mods) => {
+       let [r, g, b] = rgb;
+       for (const m of mods) {
+          const f = (+m.getAttribute('val') || 100000) / 100000;
+          if (m.localName === 'lumMod') { r *= f; g *= f; b *= f; }
+          else if (m.localName === 'lumOff') { const o = f * 255; r += o; g += o; b += o; }
+          else if (m.localName === 'shade') { r *= f; g *= f; b *= f; }
+          else if (m.localName === 'tint') { r = r * (1 - f) + 255 * f; g = g * (1 - f) + 255 * f; b = b * (1 - f) + 255 * f; }
+       }
+       return rgb;
+    };
+    const resolveColor = (parent, theme) => {
+       if (!parent) return '';
+       const probe = descLocal(parent, 'solidFill')[0] || parent;
+       let rgb = null;
+       const srgb = descLocal(probe, 'srgbClr')[0];
+       const scheme = descLocal(probe, 'schemeClr')[0];
+       const sys = descLocal(probe, 'sysClr')[0];
+       if (srgb && srgb.getAttribute('val')) rgb = hexToRgb(srgb.getAttribute('val'));
+       else if (sys) rgb = hexToRgb(sys.getAttribute('lastClr') || '000000');
+       else if (scheme) {
+          const v = scheme.getAttribute('val');
+          const key = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }[v] || v;
+          const base = (theme && theme[key]) || (theme && theme.dk1) || '000000';
+          rgb = lumApply(hexToRgb(base), Array.from(scheme.children).filter(c => ['lumMod', 'lumOff', 'tint', 'shade'].includes(c.localName)));
+       } else {
+          const grad = descLocal(probe, 'gradFill')[0];
+          if (grad) {
+             const gs = descLocal(grad, 'gs')[0];
+             if (gs) return resolveColor(gs, theme);
+          }
+       }
+       return rgb ? rgbToCss(rgb[0], rgb[1], rgb[2]) : '';
+    };
+    const cssLum = (css) => {
+       const m = /rgb\((\d+),(\d+),(\d+)\)/.exec(css);
+       return m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) / 255 : 1;
     };
     const normZipPath = (baseDir, target) => {
        const out = [];
@@ -1749,29 +1788,57 @@ window.STUDY_RESOURCES = [];
        pptxMediaCache[path] = u; pptxBlobUrls.push(u);
        return u;
     };
-    // Position/size helper shared by shapes and pictures (EMU → % of slide)
-    const placePptx = (el, xfrm, slideW, slideH, fallbackCss) => {
+    // Coordinate contexts: top-level maps EMU→% of slide; a group maps its
+    // child-space (chOff/chExt) → % of the group box, so nested cards lay
+    // out exactly like PowerPoint placed them.
+    const slideCtx = (slideW, slideH) => ({
+       X: (v) => (v / slideW * 100) + '%',
+       Y: (v) => (v / slideH * 100) + '%',
+       W: (v) => (v / slideW * 100) + '%',
+       fs: (sz) => Math.max(9, Math.round(sz / 100 * 12700 * (960 / slideW))) + 'px',
+    });
+    const groupCtx = (xfrm, ctx) => {
+       const off = descLocal(xfrm, 'off')[0], ext = descLocal(xfrm, 'ext')[0];
+       const chOff = descLocal(xfrm, 'chOff')[0], chExt = descLocal(xfrm, 'chExt')[0];
+       const cox = +(chOff && chOff.getAttribute('x')) || 0, coy = +(chOff && chOff.getAttribute('y')) || 0;
+       const ccx = +(chExt && chExt.getAttribute('cx')) || 1, ccy = +(chExt && chExt.getAttribute('cy')) || 1;
+       return {
+          X: (v) => (((v - cox) / ccx) * 100) + '%',
+          Y: (v) => (((v - coy) / ccy) * 100) + '%',
+          W: (v) => ((v / ccx) * 100) + '%',
+          fs: ctx.fs, // font sizes stay in absolute slide scale inside groups
+       };
+    };
+    // Position/size helper shared by shapes, groups and pictures
+    const placePptx = (el, xfrm, ctx, fallbackCss) => {
        const off = xfrm && descLocal(xfrm, 'off')[0];
        const ext = xfrm && descLocal(xfrm, 'ext')[0];
-       if (off && ext) {
+       if (off && ext && ctx) {
           el.style.position = 'absolute';
-          el.style.left = ((+off.getAttribute('x') || 0) / slideW * 100) + '%';
-          el.style.top = ((+off.getAttribute('y') || 0) / slideH * 100) + '%';
-          if (ext.getAttribute('cx')) el.style.width = ((+ext.getAttribute('cx')) / slideW * 100) + '%';
+          el.style.left = ctx.X(+off.getAttribute('x') || 0);
+          el.style.top = ctx.Y(+off.getAttribute('y') || 0);
+          if (ext.getAttribute('cx')) el.style.width = ctx.W(+ext.getAttribute('cx'));
        } else if (fallbackCss) {
           el.style.cssText += ';' + fallbackCss;
        }
     };
-    const buildPptxShape = (sp, slideW, slideH) => {
+    const buildPptxShape = (sp, ctx, theme) => {
        const box = document.createElement('div');
        const spPr = descLocal(sp, 'spPr')[0];
-       const fill = fillHex(spPr);
-       if (fill) { box.style.background = fill; box.style.borderRadius = '4px'; }
-       placePptx(box, descLocal(sp, 'xfrm')[0], slideW, slideH, 'position:relative;margin:1.5% 4%;width:92%;');
+       const fill = resolveColor(spPr, theme);
+       if (fill) box.style.background = fill;
+       const geom = descLocal(spPr, 'prstGeom')[0];
+       if (geom && /round/i.test(geom.getAttribute('prst') || '')) box.style.borderRadius = '8px';
+       const ln = descLocal(spPr, 'ln')[0];
+       if (ln && !descLocal(ln, 'noFill')[0]) {
+          const stroke = resolveColor(ln, theme);
+          if (stroke) box.style.border = Math.round((+ln.getAttribute('w') || 12700) / 12700) + 'px solid ' + stroke;
+       }
+       placePptx(box, descLocal(sp, 'xfrm')[0], ctx, 'position:relative;margin:1.5% 4%;width:92%;');
        const tb = descLocal(sp, 'txBody')[0];
        if (!tb) return box;
-       // Logical slide width 960px: EMU→px factor makes pt sizes land at true scale
-       const pxPerEmu = 960 / slideW;
+       const bodyPr = descLocal(tb, 'bodyPr')[0];
+       if (bodyPr && bodyPr.getAttribute('anchor') === 'ctr') { box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.justifyContent = 'center'; }
        kidLocal(tb, ['p']).forEach(par => {
           const text = descLocal(par, 't').map(t => t.textContent || '').join('');
           if (!text.trim()) return;
@@ -1781,10 +1848,18 @@ window.STUDY_RESOURCES = [];
           for (const rPr of descLocal(par, 'rPr').concat(descLocal(par, 'endParaRPr'))) {
              if (rPr.getAttribute('sz')) sz = +rPr.getAttribute('sz');
              if (rPr.getAttribute('b') === '1') bold = true;
-             const c = fillHex(rPr); if (c) color = c;
+             color = resolveColor(rPr, theme);
              break;
           }
-          line.style.fontSize = Math.max(9, Math.round(sz / 100 * 12700 * pxPerEmu)) + 'px';
+          // Style-based text color: shapes carry fontRef in p:style; when a
+          // dark fill has no explicit text color, PowerPoint paints the text
+          // light — replicate so titles on colored bars stay readable.
+          if (!color) {
+             const st = descLocal(sp, 'style')[0];
+             if (st) color = resolveColor(descLocal(st, 'fontRef')[0], theme);
+          }
+          if (!color && fill && cssLum(fill) < 0.5) color = (theme && theme.lt1) ? rgbToCss(...hexToRgb(theme.lt1)) : '#fff';
+          line.style.fontSize = ctx.fs(sz);
           line.style.fontWeight = bold ? '700' : '400';
           if (color) line.style.color = color;
           line.style.lineHeight = '1.3';
@@ -1794,7 +1869,7 @@ window.STUDY_RESOURCES = [];
        });
        return box;
     };
-    const buildPptxPic = async (pic, rels, zip, slideW, slideH) => {
+    const buildPptxPic = async (pic, rels, zip, ctx) => {
        const blip = descLocal(pic, 'blip')[0];
        let rid = '';
        if (blip) Array.from(blip.attributes).forEach(a => { if (a.localName === 'embed') rid = a.value; });
@@ -1803,9 +1878,35 @@ window.STUDY_RESOURCES = [];
        const img = document.createElement('img');
        img.alt = ''; img.draggable = false;
        img.style.maxWidth = '100%';
-       placePptx(img, descLocal(pic, 'xfrm')[0], slideW, slideH, 'position:relative;display:block;margin:2% auto;');
+       placePptx(img, descLocal(pic, 'xfrm')[0], ctx, 'position:relative;display:block;margin:2% auto;');
        img.src = await pptxMediaUrl(zip, path);
        return img;
+    };
+    // Grouped shapes (grpSp) are how real decks build cards/banners: a colored
+    // rect + title + body wrapped as one unit. Children are laid out in the
+    // group's child coordinate space (chOff/chExt), mapped onto the group box.
+    const buildPptxGroup = async (grpSp, ctx, theme, rels, zip) => {
+       const box = document.createElement('div');
+       const gPr = descLocal(grpSp, 'grpSpPr')[0];
+       const xfrm = gPr && descLocal(gPr, 'xfrm')[0];
+       placePptx(box, xfrm, ctx, '');
+       const childCtx = xfrm ? groupCtx(xfrm, ctx) : ctx;
+       for (const child of kidLocal(grpSp, ['sp', 'pic', 'grpSp', 'graphicFrame'])) {
+          let el = null;
+          if (child.localName === 'pic') el = await buildPptxPic(child, rels, zip, childCtx);
+          else if (child.localName === 'sp') el = buildPptxShape(child, childCtx, theme);
+          else if (child.localName === 'grpSp') el = await buildPptxGroup(child, childCtx, theme, rels, zip);
+          else {
+             const txt = descLocal(child, 't').map(t => t.textContent).filter(x => x && x.trim()).join(' ');
+             if (txt) {
+                el = document.createElement('div');
+                el.style.cssText = 'position:relative;margin:1.5% 4%;color:#1a1a1a;font-size:14px;white-space:pre-wrap;';
+                el.textContent = txt;
+             }
+          }
+          if (el) box.appendChild(el);
+       }
+       return box;
     };
     const renderPptxDeck = async (bytes) => {
        await loadJsZip();
@@ -1822,6 +1923,21 @@ window.STUDY_RESOURCES = [];
        const sldSz = descLocal(pres, 'sldSz')[0];
        const slideW = +(sldSz && sldSz.getAttribute('cx')) || 12192000;
        const slideH = +(sldSz && sldSz.getAttribute('cy')) || 6858000;
+       // Theme colors: deck-wide palette that schemeClr references resolve to
+       let theme = { dk1: '000000', lt1: 'FFFFFF', dk2: '44546A', lt2: 'E7E6E6' };
+       const themeFile = zip.file('ppt/theme/theme1.xml');
+       if (themeFile) {
+          const tdoc = new DOMParser().parseFromString(await themeFile.async('string'), 'text/xml');
+          const clrScheme = descLocal(tdoc, 'clrScheme')[0];
+          if (clrScheme) {
+             for (const c of Array.from(clrScheme.children)) {
+                const s = descLocal(c, 'srgbClr')[0];
+                const sys = descLocal(c, 'sysClr')[0];
+                theme[c.localName] = s ? s.getAttribute('val') : (sys ? (sys.getAttribute('lastClr') || '000000') : theme[c.localName] || '000000');
+             }
+          }
+       }
+       const sctx = slideCtx(slideW, slideH);
        const stage = $('pptx-stage');
        stage.innerHTML = '';
        let count = 0;
@@ -1840,24 +1956,25 @@ window.STUDY_RESOURCES = [];
           box.style.width = '100%';
           box.style.aspectRatio = slideW + ' / ' + slideH;
           box.style.marginBottom = '14px';
+          const bgCol = resolveColor(descLocal(sdoc, 'bg')[0], theme);
+          if (bgCol) box.style.background = bgCol;
           const spTree = descLocal(sdoc, 'spTree')[0];
           if (spTree) {
-             for (const shape of kidLocal(spTree, ['sp', 'pic', 'graphicFrame'])) {
-                if (shape.localName === 'pic') {
-                   const el = await buildPptxPic(shape, rels, zip, slideW, slideH);
-                   if (el) box.appendChild(el);
-                } else if (shape.localName === 'sp') {
-                   box.appendChild(buildPptxShape(shape, slideW, slideH));
-                } else {
+             for (const shape of kidLocal(spTree, ['sp', 'pic', 'grpSp', 'graphicFrame'])) {
+                let el = null;
+                if (shape.localName === 'pic') el = await buildPptxPic(shape, rels, zip, sctx);
+                else if (shape.localName === 'sp') el = buildPptxShape(shape, sctx, theme);
+                else if (shape.localName === 'grpSp') el = await buildPptxGroup(shape, sctx, theme, rels, zip);
+                else {
                    // Tables/charts/SmartArt: surface their text so content is never lost
                    const txt = descLocal(shape, 't').map(t => t.textContent).filter(x => x && x.trim()).join(' ');
                    if (txt) {
-                      const d = document.createElement('div');
-                      d.style.cssText = 'position:relative;margin:1.5% 4%;color:#1a1a1a;font-size:14px;white-space:pre-wrap;';
-                      d.textContent = txt;
-                      box.appendChild(d);
+                      el = document.createElement('div');
+                      el.style.cssText = 'position:relative;margin:1.5% 4%;color:#1a1a1a;font-size:14px;white-space:pre-wrap;';
+                      el.textContent = txt;
                    }
                 }
+                if (el) box.appendChild(el);
              }
           }
           stage.appendChild(box);
