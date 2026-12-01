@@ -610,8 +610,11 @@
        <div id="res-card" class="max-w-xl mx-auto glass-card p-8 text-center">
           <h2 class="font-display text-3xl font-bold mb-2">Quiz Complete</h2>
           <p class="text-[var(--fg-muted)] mb-6">Score: <span id="res-score">0/0</span></p>
+          <button id="btn-review-toggle" class="btn btn-secondary w-full mb-3">Review answers</button>
           <button onclick="initDashboard()" class="btn btn-primary">Back to Dashboard</button>
        </div>
+       <!-- Full answer review (v3.33): picks, correct answers, feedback, explanations -->
+       <div id="res-review" class="max-w-xl mx-auto mt-4 hidden text-left"></div>
     </section>
 
   </main>
@@ -2855,6 +2858,8 @@ window.STUDY_RESOURCES = [];
        $('dash-status').textContent = '';
        
        state.quiz = { index: 0, data: list, answers: {}, score: 0 };
+       $('res-review').classList.add('hidden');
+       $('res-review').innerHTML = '';
        showStep('step-quiz');
        renderQ();
     };
@@ -2888,9 +2893,17 @@ window.STUDY_RESOURCES = [];
           const sel = ans === l;
           const cor = q.answer === l;
           let cls = "option-card";
-          if(isAns) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
+          if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
+          else if(isAns) { cls += " disabled"; } // no valid key in the sheet → neutral, never mark wrong
           html += `<div class="${cls}" data-val="${l}"><div class="option-marker">${l}</div><div>${opt}</div></div>`;
        });
+       // Teaching content (v3.33): the sheet's per-option feedback for the
+       // picked answer + its explanation, shown once the question is answered.
+       if (isAns) {
+          const fb = q.feedback && q.feedback[ans];
+          if (fb) html += `<div class="p-3 mt-4 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Feedback:</span> ${fb}</div>`;
+          if (q.explanation) html += `<div class="p-3 mt-2 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${q.explanation}</div>`;
+       }
        html += `</div>`;
        
        $('quiz-area').innerHTML = html;
@@ -2941,7 +2954,25 @@ window.STUDY_RESOURCES = [];
        $('res-loading').classList.add('hidden');
        $('res-card').classList.remove('hidden');
        finishBtn.disabled = false;
+       // Answer review (v3.33): every question with your pick, the correct
+       // answer, the sheet's per-option feedback and its explanation —
+       // "showing all" the columns the study sheet provides.
+       $('res-review').innerHTML = state.quiz.data.map((q, i) => {
+          const ans = state.quiz.answers[i];
+          const rows = ['A','B','C','D'].map(l => {
+             const opt = q.options ? q.options[['A','B','C','D'].indexOf(l)] : '';
+             if (opt === undefined || opt === '') return '';
+             let cls = '', tag = '';
+             if (q.answer && l === q.answer) { cls = 'font-semibold text-[var(--accent)]'; tag = ' ✓ correct'; }
+             else if (q.answer && ans === l) { cls = 'text-red-400'; tag = ' ✗ your answer'; } // no valid key → never brand the pick wrong
+             const fb = q.feedback && q.feedback[l];
+             return `<div class="mt-1 ${cls}">${l}. ${opt}${tag}</div>` + (fb ? `<div class="text-xs text-[var(--fg-muted)] px-4 break-words">${fb}</div>` : '');
+          }).join('');
+          const exp = q.explanation ? `<div class="mt-2 p-3 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${q.explanation}</div>` : '';
+          return `<div class="glass-card p-4 mb-3 break-words"><div class="font-semibold mb-2">${i + 1}. ${q.q}</div>${rows}${exp}</div>`;
+       }).join('');
     };
+    $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
 
     // Both exits reuse hardResetSession so caches/roles can never leak (W2);
     // the sidebar one additionally reloads for a pristine boot.

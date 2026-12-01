@@ -529,21 +529,94 @@ function handleRequest(e) {
     // 3. QUIZ & USER ENDPOINTS
     // =========================================
     if (type === "getFilters") {
-      const data = sheets.mcq.getDataRange().getValues();
-      data.shift();
-      const subjects = [...new Set(data.map(r => r[0]).filter(Boolean))].sort();
-      const colleges = [...new Set(data.map(r => r[1]).filter(Boolean))].sort();
+      // v3.33: derive filters through the header-aware parser so owner-formatted
+      // sheets (label column A, renamed headers) list their real subjects/colleges.
+      const mcqs = parseMcqSheet_(sheets.mcq.getDataRange().getValues());
+      const subjects = [...new Set(mcqs.map(q => q.subject).filter(Boolean))].sort();
+      const colleges = [...new Set(mcqs.map(q => q.college).filter(Boolean))].sort();
       return sendJSON({ success: true, subjects, colleges });
     }
 
+    // ── MCQ sheet parsing (v3.33): HEADER-NAME based, so owner-formatted
+    // sheets work as-is — e.g. an "MCQs" banner in column A, headers like
+    // Subject / College Name / QNumber / Question / Option A..D / Correct
+    // Answer / Feedback A..D / Explanation in any order. The legacy
+    // positional schema (Subject..FeedbackD) still parses because its
+    // headers match the same aliases. ──
+    function mcqCols_(data) {
+      const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z]/g, "");
+      const ALIAS = {
+        subject: "subject", collegename: "college", college: "college",
+        qnumber: "qnumber", qno: "qnumber", qnum: "qnumber", no: "qnumber",
+        question: "question",
+        optiona: "optA", optionb: "optB", optionc: "optC", optiond: "optD",
+        answer: "answer", correctanswer: "answer", correct: "answer", key: "answer",
+        image: "image", explanation: "explanation", correcttext: "correctText",
+        feedbacka: "fbA", feedbackb: "fbB", feedbackc: "fbC", feedbackd: "fbD"
+      };
+      // Header row = first of the top 5 rows with ≥3 known headers (tolerates
+      // banner/title rows above the real header row).
+      for (let i = 0; i < Math.min(5, data.length); i++) {
+        const c = {}; let hits = 0;
+        for (let j = 0; j < data[i].length; j++) {
+          const k = ALIAS[norm(data[i][j])];
+          if (k && c[k] === undefined) { c[k] = j; hits++; }
+        }
+        if (hits >= 3) {
+          // Owner sheets sometimes leave the Option D header blank — if exactly
+          // one unnamed column sits between Option C and the answer column, it
+          // is Option D.
+          if (c.optA !== undefined && c.optC !== undefined && c.answer !== undefined && c.optD === undefined) {
+            for (let j = c.optC + 1; j < c.answer; j++) {
+              if (!String(data[i][j] || "").trim()) { c.optD = j; break; }
+            }
+          }
+          return { cols: c, headerIdx: i };
+        }
+      }
+      return null;
+    }
+
+    function parseMcqSheet_(data) {
+      const info = mcqCols_(data);
+      if (!info) return [];
+      const cols = info.cols;
+      const pick = (r, k) => (cols[k] !== undefined ? r[cols[k]] : "");
+      const mcqs = [];
+      for (let i = info.headerIdx + 1; i < data.length; i++) {
+        const r = data[i];
+        const q = String(pick(r, "question") || "").trim();
+        if (!q) continue;
+        // Guardrail: the quiz must never teach a wrong answer. Accept a clean
+        // A–D letter or an exact option-text match; anything else → "" so no
+        // option is ever marked correct and no score is awarded for it.
+        const rawAns = String(pick(r, "answer") || "").trim();
+        const opts = ["optA", "optB", "optC", "optD"].map(k => String(pick(r, k) === undefined ? "" : pick(r, k)).trim());
+        let ans = rawAns.toUpperCase();
+        if (!/^[A-D]$/.test(ans)) {
+          // Tolerant letter forms: "Option C", "C)", "(C)", "C.", "c:"
+          const lm = rawAns.toUpperCase().match(/^(?:OPTION\s*)?\(?([A-D])[\).:\]]?$/) || rawAns.toUpperCase().match(/^\(?([A-D])[\).:\]]/);
+          if (lm) ans = lm[1].toUpperCase();
+          else {
+            const idx = opts.findIndex(o => o && o === rawAns);
+            ans = idx >= 0 ? ["A", "B", "C", "D"][idx] : "";
+          }
+        }
+        mcqs.push({
+          id: pick(r, "qnumber") || i, subject: String(pick(r, "subject") || "").trim(),
+          college: String(pick(r, "college") || "").trim(), qnumber: pick(r, "qnumber") || i,
+          q: q, options: opts, answer: ans,
+          image: String(pick(r, "image") || "").trim(),
+          explanation: String(pick(r, "explanation") || "").trim(),
+          correctText: String(pick(r, "correctText") || "").trim(),
+          feedback: { A: String(pick(r, "fbA") || "").trim(), B: String(pick(r, "fbB") || "").trim(), C: String(pick(r, "fbC") || "").trim(), D: String(pick(r, "fbD") || "").trim() }
+        });
+      }
+      return mcqs;
+    }
+
     if (type === "getMCQs") {
-      const data = sheets.mcq.getDataRange().getValues();
-      const mcqs = data.slice(1).map(r => ({
-        id: r[2], subject: r[0], college: r[1], qnumber: r[2], q: r[3],
-        options: [r[4], r[5], r[6], r[7]], answer: r[8], image: r[9], explanation: r[10],
-        correctText: r[11], feedback: { A: r[12], B: r[13], C: r[14], D: r[15] } 
-      }));
-      return sendJSON({ success: true, mcqs });
+      return sendJSON({ success: true, mcqs: parseMcqSheet_(sheets.mcq.getDataRange().getValues()) });
     }
 
     if (type === "saveScore") {
@@ -626,16 +699,28 @@ function handleRequest(e) {
     if (type === "addMCQ") {
       const { email, token, subject, college, qnumber, question, optionA, optionB, optionC, optionD, answer, image, explanation, correctText, fbA, fbB, fbC, fbD } = e.parameter;
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
-      sheets.mcq.appendRow([subject, college, qnumber, question, optionA, optionB, optionC, optionD, answer, image || "", explanation || "", correctText || "", fbA || "", fbB || "", fbC || "", fbD || ""]);
+      // Header-aware append (v3.33): values land under the sheet's OWN
+      // headings — legacy (Subject..FeedbackD) or owner-formatted alike.
+      const info = mcqCols_(sheets.mcq.getDataRange().getValues());
+      if (!info) return sendJSON({ success: false, message: "MCQ sheet has no recognizable header row" });
+      const vals = { subject, college, qnumber, question, optA: optionA, optB: optionB, optC: optionC, optD: optionD, answer, image: image || "", explanation: explanation || "", correctText: correctText || "", fbA: fbA || "", fbB: fbB || "", fbC: fbC || "", fbD: fbD || "" };
+      let width = 0;
+      for (const k in vals) if (info.cols[k] !== undefined) width = Math.max(width, info.cols[k] + 1);
+      const row = new Array(width).fill("");
+      for (const k in vals) if (info.cols[k] !== undefined) row[info.cols[k]] = vals[k];
+      sheets.mcq.appendRow(row);
       return sendJSON({ success: true, message: "MCQ Added" });
     }
 
     if (type === "deleteMCQ") {
       const { email, token, qnumber } = e.parameter;
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      // Header-aware match (v3.33): QNumber is found by its heading, not position.
       const data = sheets.mcq.getDataRange().getValues();
-      for (let i = 1; i < data.length; i++) {
-        if (data[i][2] == qnumber) { sheets.mcq.deleteRow(i + 1); return sendJSON({ success: true, message: "MCQ Deleted" }); }
+      const info = mcqCols_(data);
+      const qCol = info && info.cols.qnumber !== undefined ? info.cols.qnumber : 2;
+      for (let i = (info ? info.headerIdx + 1 : 1); i < data.length; i++) {
+        if (String(data[i][qCol]) == String(qnumber)) { sheets.mcq.deleteRow(i + 1); return sendJSON({ success: true, message: "MCQ Deleted" }); }
       }
       return sendJSON({ success: false, message: "MCQ not found" });
     }
