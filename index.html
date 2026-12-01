@@ -2015,6 +2015,12 @@ window.STUDY_RESOURCES = [];
              if (!res.ok) throw new Error(res.status === 404 ? 'File not found — upload the /pdfs folder to your host' : 'HTTP ' + res.status);
              data = await res.arrayBuffer();
           }
+          // "As uploaded" guarantee (v3.30): the reassembled bytes must hash
+          // to the fingerprint captured at upload time, else refuse to show.
+          if (r.hash && /^[0-9a-f]{64}$/.test(r.hash)) {
+             const got = await sha256Hex(data);
+             if (got !== r.hash) throw new Error('Stored copy does not match the original upload — ask the admin to delete and re-upload this file');
+          }
           // Kind sniff from magic bytes: %PDF → PDF.js, PK (zip) → PPTX deck.
           // No type column needed in the sheet; old uploads keep working.
           const head = new Uint8Array(data.slice(0, 4));
@@ -2607,6 +2613,16 @@ window.STUDY_RESOURCES = [];
        for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
        return btoa(s);
     };
+    // SHA-256 of the ORIGINAL file bytes — the "as uploaded" fingerprint.
+    // Computed before chunking, verified at publish (server) and at open
+    // (client), so a stored copy provably matches the uploaded file.
+    const sha256Hex = async (buf) => {
+       try {
+          if (!(window.crypto && crypto.subtle)) return '';
+          const h = await crypto.subtle.digest('SHA-256', new Uint8Array(buf));
+          return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+       } catch (e) { return ''; }
+    };
     const b64ToBytes = (b64) => {
        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new Error('Stored PDF data is corrupted — the admin should delete and re-upload this file');
        const s = atob(b64); const u8 = new Uint8Array(s.length);
@@ -2618,7 +2634,7 @@ window.STUDY_RESOURCES = [];
        const res = await api({ type: 'getPdfLibrary', email: state.email, token: state.token });
        if (res.success) state.pdfLib = (res.entries || []).map(e => ({
           id: 'up_' + e.id, uploadId: e.id, title: e.name, category: e.category || 'Notes',
-          desc: e.desc, sizeKb: e.sizeKb, parts: e.parts, uploaded: true
+          desc: e.desc, sizeKb: e.sizeKb, parts: e.parts, hash: e.hash || '', uploaded: true
        }));
     };
     const loadPdfLibraryAdmin = async () => {
@@ -2655,7 +2671,9 @@ window.STUDY_RESOURCES = [];
        $('btn-upload-pdf').disabled = true;
        $('pdf-upload-progress').classList.remove('hidden');
        try {
-          const b64 = bytesToB64(await f.arrayBuffer());
+          const rawBytes = await f.arrayBuffer();
+          const fileHash = await sha256Hex(rawBytes);
+          const b64 = bytesToB64(rawBytes);
           const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
           const parts = [];
           for (let i = 0; i < b64.length; i += PDF_PART_CHARS) parts.push(b64.substr(i, PDF_PART_CHARS));
@@ -2665,7 +2683,7 @@ window.STUDY_RESOURCES = [];
              if (!res.success) throw new Error(res.message || 'Upload failed');
           }
           setPdfUploadProgress(96, 'Publishing…');
-          const fin = await api({ type: 'uploadPdfFinalize', email: state.email, token: state.token, id: id, name: title, category: $('pdf-upload-category').value, desc: $('pdf-upload-desc').value.trim(), sizeBytes: String(f.size), parts: String(parts.length), partChars: String(PDF_PART_CHARS) });
+          const fin = await api({ type: 'uploadPdfFinalize', email: state.email, token: state.token, id: id, name: title, category: $('pdf-upload-category').value, desc: $('pdf-upload-desc').value.trim(), sizeBytes: String(f.size), parts: String(parts.length), partChars: String(PDF_PART_CHARS), hash: fileHash });
           if (!fin.success) throw new Error(fin.message || 'Publish failed');
           setPdfUploadProgress(100, 'Done ✓');
           toast('PDF published to Study Materials', 'success');

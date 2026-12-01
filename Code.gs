@@ -67,7 +67,9 @@ function handleRequest(e) {
     if (sheets.mcq.getLastRow() === 0) sheets.mcq.appendRow(["Subject", "College", "QNumber", "Question", "OptionA", "OptionB", "OptionC", "OptionD", "Answer", "Image", "Explanation", "CorrectText", "FeedbackA", "FeedbackB", "FeedbackC", "FeedbackD"]);
     if (sheets.verify.getLastRow() === 0) sheets.verify.appendRow(["Email", "Code", "Status", "Date", "Token", "Count", "Blocked", "Online", "Activity", "Role", "Name", "LoginTime", "LastActive", "Duration", "Password", "Avatar", "Phone", "College", "RefCode", "RefCount"]);
     if (sheets.history.getLastRow() === 0) sheets.history.appendRow(["Date", "Email", "Subject", "College", "Score", "Total", "Percentage"]);
-    if (sheets.pdfLib.getLastRow() === 0) sheets.pdfLib.appendRow(["Id", "Name", "Category", "Desc", "SizeBytes", "Parts", "PartChars", "UploadedBy", "UploadedAt", "Active"]);
+    if (sheets.pdfLib.getLastRow() === 0) sheets.pdfLib.appendRow(["Id", "Name", "Category", "Desc", "SizeBytes", "Parts", "PartChars", "UploadedBy", "UploadedAt", "Active", "Hash"]);
+    // Sheets created before v3.30 lack the Hash column — add the header lazily
+    if (sheets.pdfLib.getLastRow() > 0 && String(sheets.pdfLib.getRange(1, 11).getValue() || "") !== "Hash") sheets.pdfLib.getRange(1, 11).setValue("Hash");
     if (sheets.pdfChunks.getLastRow() === 0) sheets.pdfChunks.appendRow(["Id", "Part", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]);
     if (sheets.pending.getLastRow() === 0) sheets.pending.appendRow(["Date", "Email", "IP", "Location", "Status", "ReferralCode"]);
     if (sheets.admin.getLastRow() === 0) sheets.admin.appendRow(["Email", "FullName", "Status", "Role", "Token", "Password", "CreatedOn"]);
@@ -677,17 +679,47 @@ function handleRequest(e) {
     }
 
     if (type === "uploadPdfFinalize") {
-      const { email, token, id, name, category, desc, sizeBytes, parts, partChars } = e.parameter;
+      const { email, token, id, name, category, desc, sizeBytes, parts, partChars, hash } = e.parameter;
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
       if (!id || !name) return sendJSON({ success: false, message: "Missing parameters" });
       const data = sheets.pdfChunks.getDataRange().getValues();
       const have = {};
-      for (let i = 1; i < data.length; i++) if (data[i][0] === id) have[data[i][1]] = true;
+      const partsB64 = {};
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(id)) {
+          have[data[i][1]] = true;
+          let b64 = "";
+          for (let c = 2; c < data[i].length; c++) {
+            const v = String(data[i][c] || "");
+            if (!v) continue;
+            b64 += v.charAt(0) === "#" ? v.substring(1) : v;
+          }
+          partsB64[Number(data[i][1])] = b64;
+        }
+      }
       const nParts = Number(parts) || 1;
       for (let p = 0; p < nParts; p++) {
         if (!have[p]) return sendJSON({ success: false, message: "Upload incomplete — part " + p + " missing. Please retry the upload." });
       }
-      sheets.pdfLib.appendRow([id, name, category || "Notes", desc || "", Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), true]);
+      // INTEGRITY GATE (v3.30): the client sends the SHA-256 of the ORIGINAL
+      // file bytes. If the bytes reassembled from the sheet do not hash to
+      // the same value, Sheets mangled something (the #NAME? class of bugs) —
+      // refuse to publish so students can never receive a corrupted copy.
+      const expected = String(hash || "").toLowerCase();
+      if (/^[0-9a-f]{64}$/.test(expected)) {
+        let match = false;
+        try {
+          const all = [];
+          for (let p = 0; p < nParts; p++) all.push(partsB64[p] || "");
+          const bytes = Utilities.base64Decode(all.join(""));
+          const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes);
+          let hex = "";
+          for (let i = 0; i < digest.length; i++) { const b = digest[i] & 0xff; hex += (b < 16 ? "0" : "") + b.toString(16); }
+          match = hex === expected;
+        } catch (e) { match = false; }
+        if (!match) return sendJSON({ success: false, message: "Stored data does not match the original file — the upload was corrupted. Please retry the upload." });
+      }
+      sheets.pdfLib.appendRow([id, name, category || "Notes", desc || "", Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), true, expected]);
       return sendJSON({ success: true, message: "PDF published to the Study Materials panel" });
     }
 
@@ -704,7 +736,8 @@ function handleRequest(e) {
           id: String(data[i][0]), name: String(data[i][1]), category: String(data[i][2] || "Notes"),
           desc: String(data[i][3] || ""), sizeKb: Math.round((Number(data[i][4]) || 0) / 1024),
           parts: Number(data[i][5]) || 1, partChars: Number(data[i][6]) || 500000,
-          uploadedAt: data[i][8] ? new Date(data[i][8]).toLocaleString() : "", by: String(data[i][7] || "")
+          uploadedAt: data[i][8] ? new Date(data[i][8]).toLocaleString() : "", by: String(data[i][7] || ""),
+          hash: String(data[i][10] || "")
         });
       }
       return sendJSON({ success: true, entries: entries });
