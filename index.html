@@ -625,9 +625,9 @@
       <div class="flex items-center justify-between mb-3 gap-3">
         <h3 id="pdf-title" class="font-display font-semibold text-lg text-white truncate"></h3>
         <div class="flex items-center gap-2 shrink-0">
-          <span class="hidden sm:flex items-center gap-1 text-xs text-gray-300">
+          <span class="flex flex-wrap items-center justify-end gap-1 text-xs text-gray-300">
             <button id="pdf-prev" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Previous page">‹</button>
-            <span id="pdf-page-ind" class="px-2 font-medium">– / –</span>
+            <span id="pdf-page-ind" class="px-1 sm:px-2 font-medium">– / –</span>
             <button id="pdf-next" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Next page">›</button>
             <span class="w-px h-5 bg-white bg-opacity-30 mx-1"></span>
             <button id="pdf-zoom-out" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom out (or Ctrl+scroll)">−</button>
@@ -638,11 +638,11 @@
           <button id="btn-pdf-close" class="btn btn-secondary py-2 px-3 text-xs">Close</button>
         </div>
       </div>
-      <div id="pdf-stage" class="flex-1 rounded-xl bg-white min-h-0 relative overflow-auto">
+      <div id="pdf-stage" class="flex-1 rounded-xl bg-white min-h-0 relative overflow-auto flex">
         <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
-        <canvas id="pdf-canvas" class="block mx-auto"></canvas>
+        <canvas id="pdf-canvas" class="block m-auto shrink-0"></canvas>
         <!-- PPTX decks render here (same shield/watermark cover the stage) -->
-        <div id="pptx-stage" class="hidden w-full px-4 pb-6"></div>
+        <div id="pptx-stage" class="hidden w-full px-4 pb-6 m-auto shrink-0"></div>
         <div class="absolute inset-0 pointer-events-none flex items-center justify-center z-[5]">
           <span id="pdf-wm-text" class="text-3xl font-bold text-black opacity-[0.07] -rotate-12 text-center px-6 break-words"></span>
         </div>
@@ -1661,9 +1661,22 @@ window.STUDY_RESOURCES = [];
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           const vp = page.getViewport({ scale: Math.max(0.3, (fitW / vp1.width) * pdfState.zoom) * dpr });
           const canvas = $('pdf-canvas');
+          // Alignment on zoom: remember which content point sat at the viewport
+          // center and keep it centered after the re-render (when the page is
+          // smaller than the stage, flex + margin:auto centers it instead).
+          const oldW = canvas.offsetWidth || 0, oldH = canvas.offsetHeight || 0;
+          const oldSL = stage.scrollLeft, oldST = stage.scrollTop;
+          const vw = stage.clientWidth, vh = stage.clientHeight;
           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
-          canvas.style.width = Math.round(vp.width / dpr) + 'px';
-          canvas.style.height = Math.round(vp.height / dpr) + 'px';
+          const cssW = Math.round(vp.width / dpr), cssH = Math.round(vp.height / dpr);
+          canvas.style.width = cssW + 'px';
+          canvas.style.height = cssH + 'px';
+          pdfState.cssW = cssW; pdfState.cssH = cssH;
+          if (oldW > 0 && oldH > 0) {
+             const cx = (oldSL + vw / 2) / oldW, cy = (oldST + vh / 2) / oldH;
+             stage.scrollLeft = Math.max(0, Math.min(cx * cssW - vw / 2, Math.max(0, cssW - vw)));
+             stage.scrollTop = Math.max(0, Math.min(cy * cssH - vh / 2, Math.max(0, cssH - vh)));
+          }
           $('pdf-page-ind').textContent = `${pdfState.page} / ${pdfState.numPages}`;
           $('pdf-zoom-ind').textContent = Math.round(pdfState.zoom * 100) + '%';
           const task = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
@@ -1671,12 +1684,15 @@ window.STUDY_RESOURCES = [];
           await task.promise;
        } catch(e) { /* render cancelled */ }
     };
-    // --- Zoom controls: buttons, keyboard, Ctrl+wheel; fit-width reset ---
+    // --- Zoom controls: buttons, keyboard, Ctrl+wheel, pinch (mobile); fit-width reset ---
     const setZoom = (z) => {
        pdfState.zoom = Math.min(3, Math.max(0.5, z));
-       // PPTX decks scale as a whole (CSS zoom) instead of re-rendering a canvas
+       // PPTX decks scale as a whole (CSS zoom) instead of re-rendering a canvas;
+       // slide boxes are narrowed to (100/zoom)% so the slide ALWAYS fills the
+       // stage width exactly — zoom scales the content, never clips an edge.
        if (pdfState.mode === 'pptx') {
           $('pptx-stage').style.zoom = pdfState.zoom;
+          document.querySelectorAll('#pptx-stage .pptx-slide').forEach(b => { b.style.width = (100 / pdfState.zoom) + '%'; });
           $('pdf-zoom-ind').textContent = Math.round(pdfState.zoom * 100) + '%';
           return;
        }
@@ -1690,6 +1706,55 @@ window.STUDY_RESOURCES = [];
        e.preventDefault();
        setZoom(pdfState.zoom + (e.deltaY < 0 ? 0.15 : -0.15));
     }, { passive: false });
+    // --- Pinch-to-zoom (mobile/tablet): two fingers scale the document live
+    // (cheap CSS sizing), one crisp re-render when the gesture ends. Works
+    // for PDF canvases and PPTX decks alike; browser page-zoom stays locked
+    // so the watermark always covers the material. ---
+    let pinch = null;
+    const liveZoom = (nz) => {
+       nz = Math.min(3, Math.max(0.5, nz));
+       if (pdfState.mode === 'pptx') {
+          $('pptx-stage').style.zoom = nz;
+          document.querySelectorAll('#pptx-stage .pptx-slide').forEach(b => { b.style.width = (100 / nz) + '%'; });
+       } else if (pdfState.cssW) {
+          const c = $('pdf-canvas'), k = nz / pdfState.zoom;
+          c.style.width = Math.round(pdfState.cssW * k) + 'px';
+          c.style.height = Math.round((pdfState.cssH || pdfState.cssW) * k) + 'px';
+       }
+       $('pdf-zoom-ind').textContent = Math.round(nz * 100) + '%';
+       return nz;
+    };
+    $('pdf-stage').addEventListener('touchstart', (e) => {
+       if (e.touches.length !== 2) return;
+       const [a, b] = e.touches;
+       const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+       if (d > 0) pinch = { d: d, z: pdfState.zoom, last: pdfState.zoom };
+    }, { passive: true });
+    $('pdf-stage').addEventListener('touchmove', (e) => {
+       if (!pinch || e.touches.length !== 2) return;
+       e.preventDefault();
+       const [a, b] = e.touches;
+       const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+       if (d > 0) pinch.last = liveZoom(pinch.z * (d / pinch.d));
+    }, { passive: false });
+    const endPinch = () => {
+       if (!pinch) return;
+       const z = pinch.last;
+       pinch = null;
+       setZoom(z); // snap to the final scale and re-render crisply
+    };
+    $('pdf-stage').addEventListener('touchend', endPinch);
+    $('pdf-stage').addEventListener('touchcancel', endPinch);
+    // Rotate / window resize → re-fit the page to the new stage width (PDF).
+    // Decks are percentage-based and reflow on their own.
+    let rsT = null;
+    const refitOnResize = () => {
+       if (!pdfModalOpen() || pdfState.mode !== 'pdf' || !pdfState.doc) return;
+       clearTimeout(rsT);
+       rsT = setTimeout(() => renderPdfPage(), 250);
+    };
+    window.addEventListener('resize', refitOnResize);
+    window.addEventListener('orientationchange', refitOnResize);
     const pdfModalOpen = () => !$('pdf-modal').classList.contains('hidden');
     const showShield = (on) => {
        const s = $('pdf-shield');
