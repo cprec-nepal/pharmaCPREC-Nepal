@@ -650,6 +650,12 @@
           <span class="text-white text-sm">Content hidden — screenshots are disabled for this material</span>
         </div>
       </div>
+      <!-- Deck controls: PowerPoint-style slide turns (hidden for PDFs) -->
+      <div id="deck-nav" class="hidden items-center justify-center gap-4 mt-2">
+        <button id="deck-prev" class="btn btn-secondary py-2 px-5 text-xs">‹ Previous</button>
+        <span id="deck-ind" class="text-sm text-gray-200 font-medium px-2">Slide 1</span>
+        <button id="deck-next" class="btn btn-primary py-2 px-5 text-xs">Next ›</button>
+      </div>
       <p class="text-[11px] text-gray-400 mt-2 text-center">Downloading, printing and screenshots are disabled. Material is watermarked and for personal study within CPREC Nepal only.</p>
     </div>
   </div>
@@ -1858,6 +1864,10 @@ window.STUDY_RESOURCES = [];
           count++;
           $('pdf-loading').textContent = 'Preparing slides… ' + count;
        }
+       // Slide-turn mode: all slides are built up-front but only ONE is ever
+       // visible — showPptxSlide()/navPdf drive the turns (PowerPoint-style),
+       // unlike the PDF's continuous scroll.
+       stage.querySelectorAll('.pptx-slide').forEach((b, i) => { b.style.display = i === 0 ? 'block' : 'none'; });
        return count;
     };
 
@@ -1900,11 +1910,14 @@ window.STUDY_RESOURCES = [];
           if (isDeck) {
              $('pdf-loading').textContent = 'Preparing slides…';
              const n = await renderPptxDeck(data);
+             if (!n) throw new Error('No slides found in this deck');
              pdfState.doc = null; pdfState.page = 1; pdfState.numPages = n; pdfState.zoom = 1;
              $('pptx-stage').style.zoom = 1;
-             $('pdf-page-ind').textContent = '1 / ' + n;
              $('pdf-zoom-ind').textContent = '100%';
+             $('deck-nav').classList.remove('hidden'); $('deck-nav').classList.add('flex');
+             showPptxSlide(1);
           } else {
+             $('deck-nav').classList.add('hidden'); $('deck-nav').classList.remove('flex');
              await loadPdfLib();
              pdfState.doc = await pdfjsLib.getDocument({ data }).promise;
              pdfState.page = 1; pdfState.numPages = pdfState.doc.numPages; pdfState.zoom = 1;
@@ -1926,6 +1939,7 @@ window.STUDY_RESOURCES = [];
        $('pptx-stage').classList.add('hidden');
        $('pptx-stage').style.zoom = '';
        $('pdf-canvas').classList.remove('hidden');
+       $('deck-nav').classList.add('hidden'); $('deck-nav').classList.remove('flex');
        pptxBlobUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch(e) {} });
        pptxBlobUrls = []; pptxMediaCache = {};
        pdfState.mode = 'pdf';
@@ -1934,21 +1948,28 @@ window.STUDY_RESOURCES = [];
        modal.classList.add('hidden'); modal.classList.remove('flex');
     };
     $('btn-pdf-close').onclick = window.closeResource;
-    // Unified page/slide navigation (canvas re-render vs scroll-to-slide)
+    // One visible deck slide + indicator + bound-aware Previous/Next (v3.28)
+    const showPptxSlide = (n) => {
+       const boxes = document.querySelectorAll('#pptx-stage .pptx-slide');
+       if (!boxes.length) return;
+       pdfState.page = Math.min(Math.max(1, n), boxes.length);
+       boxes.forEach((b, i) => { b.style.display = i === pdfState.page - 1 ? 'block' : 'none'; });
+       $('pdf-page-ind').textContent = pdfState.page + ' / ' + boxes.length;
+       $('deck-ind').textContent = 'Slide ' + pdfState.page + ' of ' + boxes.length;
+       $('deck-prev').disabled = pdfState.page <= 1;
+       $('deck-next').disabled = pdfState.page >= boxes.length;
+    };
+    // Unified page/slide navigation (canvas re-render vs slide turn)
     const navPdf = (dir) => {
        const target = pdfState.page + dir;
        if (target < 1 || target > pdfState.numPages) return;
-       pdfState.page = target;
-       if (pdfState.mode === 'pptx') {
-          const el = document.querySelectorAll('#pptx-stage .pptx-slide')[pdfState.page - 1];
-          if (el) el.scrollIntoView({ block: 'start' });
-          $('pdf-page-ind').textContent = pdfState.page + ' / ' + pdfState.numPages;
-       } else {
-          renderPdfPage();
-       }
+       if (pdfState.mode === 'pptx') showPptxSlide(target);
+       else { pdfState.page = target; renderPdfPage(); }
     };
     $('pdf-prev').onclick = () => navPdf(-1);
     $('pdf-next').onclick = () => navPdf(1);
+    $('deck-prev').onclick = () => navPdf(-1);
+    $('deck-next').onclick = () => navPdf(1);
     $('pdf-modal').addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('keydown', e => {
        if (!pdfModalOpen()) return;
