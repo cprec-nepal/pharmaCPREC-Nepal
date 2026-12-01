@@ -87,6 +87,12 @@
     .btn-primary { background: linear-gradient(135deg, var(--accent) 0%, #059669 100%); color: white; box-shadow: 0 4px 14px var(--accent-glow); }
     .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 25px var(--accent-glow); }
     .btn-secondary { background: var(--bg-elevated); color: var(--fg); border: 2px solid var(--card-border); }
+/* Compat utilities missing from the precompiled Tailwind bundle (v3.31):
+   the inline CSS only contains classes used at build time — any NEW utility
+   must be added here (or used inline) or it silently does nothing. */
+.pb-6 { padding-bottom: 1.5rem; }
+.px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+.text-gray-200 { color: rgb(229 231 235); }
     .btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
     .btn-danger { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
@@ -627,7 +633,7 @@
         <div class="flex items-center gap-2 shrink-0">
           <span class="flex flex-wrap items-center justify-end gap-1 text-xs text-gray-300">
             <button id="pdf-prev" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Previous page">‹</button>
-            <span id="pdf-page-ind" class="px-1 sm:px-2 font-medium">– / –</span>
+            <span id="pdf-page-ind" class="px-2 font-medium">– / –</span>
             <button id="pdf-next" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Next page">›</button>
             <span class="w-px h-5 bg-white bg-opacity-30 mx-1"></span>
             <button id="pdf-zoom-out" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom out (or Ctrl+scroll)">−</button>
@@ -640,9 +646,9 @@
       </div>
       <div id="pdf-stage" class="flex-1 rounded-xl bg-white min-h-0 relative overflow-auto flex">
         <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
-        <canvas id="pdf-canvas" class="block m-auto shrink-0"></canvas>
+        <canvas id="pdf-canvas" class="block shrink-0" style="margin:auto;"></canvas>
         <!-- PPTX decks render here (same shield/watermark cover the stage) -->
-        <div id="pptx-stage" class="hidden w-full px-4 pb-6 m-auto shrink-0"></div>
+        <div id="pptx-stage" class="hidden w-full px-4 pb-6 shrink-0" style="margin:auto;"></div>
         <div class="absolute inset-0 pointer-events-none flex items-center justify-center z-[5]">
           <span id="pdf-wm-text" class="text-3xl font-bold text-black opacity-[0.07] -rotate-12 text-center px-6 break-words"></span>
         </div>
