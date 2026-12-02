@@ -10,7 +10,7 @@
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return handleRequest(e);
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('MCQ Master — CPREC Nepal')
+    .setTitle('Aushadhi License Hub — CPREC Nepal')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 function doPost(e) { return handleRequest(e); }
@@ -349,9 +349,9 @@ function handleRequest(e) {
       // Send Email
       const senderEmail = "no-reply@mcqs.cprecnepal.org.np";
       try {
-        GmailApp.sendEmail(targetEmail, "Account Approved - CPREC Nepal", "", {
+        GmailApp.sendEmail(targetEmail, "Account Approved – Aushadhi License Hub", "", {
           from: senderEmail,
-          name: "MCQS Study Portal - CPREC Nepal",
+          name: "Aushadhi License Hub — CPREC Nepal",
           replyTo: senderEmail,
           htmlBody: `
             <div style="font-family:Arial,Helvetica,sans-serif; max-width:600px; margin:auto; padding:24px; border:1px solid #e5e7eb; border-radius:12px; background:#ffffff; color:#111827;">
@@ -442,8 +442,8 @@ function handleRequest(e) {
 
       const senderEmail = "no-reply@mcqs.cprecnepal.org.np";
       try {
-        GmailApp.sendEmail(email, "Your Login Code – CPREC Nepal", "", {
-          from: senderEmail, name: "MCQS Study Portal - CPREC Nepal", replyTo: senderEmail,
+        GmailApp.sendEmail(email, "Your Login Code – Aushadhi License Hub", "", {
+          from: senderEmail, name: "Aushadhi License Hub — CPREC Nepal", replyTo: senderEmail,
           htmlBody: `<div style="font-family:Arial,sans-serif; text-align:center;"><h2>Login Code</h2><p style="font-size:24px; font-weight:bold;">${code}</p></div>`
         });
       } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
