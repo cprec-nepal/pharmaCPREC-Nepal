@@ -74,6 +74,12 @@ Receiving and sending are independent — this step is optional.
 - **Never delete the MX/TXT records** Cloudflare created — the domain stops
   receiving mail without them.
 
+## Signature for the support mailbox
+
+A paste-ready HTML signature lives at **`docs/mail-signature.html`** — open it,
+copy the block, and paste into Gmail → Settings → General → Signature. Pairs
+with the app's built-in "Warm regards, The Aushadhi License Hub Team" sign-off.
+
 ## Cost
 
 ₨0. Cloudflare Email Routing is free (forwarding only, ~200 rules); Gmail
