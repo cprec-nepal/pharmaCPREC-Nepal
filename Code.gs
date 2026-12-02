@@ -130,7 +130,7 @@ function handleRequest(e) {
           </div>
           <div style="padding:28px 28px 12px;">${inner}</div>
           <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;text-align:center;">
-            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal · aushadhi.cprecnepal.org.np<br>Support: <a href="mailto:support-aushadhi@cprecnepal.org.np" style="color:#6b7280;text-decoration:underline;">support-aushadhi@cprecnepal.org.np</a><br>This is an automated message.</p>
+            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal<br>Support: <a href="mailto:support-aushadhi@cprecnepal.org.np" style="color:#6b7280;text-decoration:underline;">support-aushadhi@cprecnepal.org.np</a><br>This is an automated message.</p>
           </div>
         </div>
       </div>`;
@@ -157,7 +157,7 @@ function handleRequest(e) {
     // Sign-off for every automated mail (v3.38) — matches the support
     // mailbox's Gmail signature (docs/mail-signature.html).
     function brandSignOff_() {
-      return `<div style="margin:6px 0 0;font-size:13px;color:#4b5563;">Warm regards,<br><b style="color:#059669;">The Aushadhi License Hub Team</b><br><span style="font-size:11px;color:#9ca3af;">CPREC Nepal · aushadhi.cprecnepal.org.np</span></div>`;
+      return `<div style="margin:6px 0 0;font-size:13px;color:#4b5563;">Warm regards,<br><b style="color:#059669;">The Aushadhi License Hub Team</b><br><span style="font-size:11px;color:#9ca3af;">CPREC Nepal</span></div>`;
     }
 
     function generatePassword() {
