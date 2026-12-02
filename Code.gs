@@ -130,7 +130,7 @@ function handleRequest(e) {
           </div>
           <div style="padding:28px 28px 12px;">${inner}</div>
           <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;text-align:center;">
-            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal · aushadhi.cprecnepal.org.np<br>This is an automated message.</p>
+            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal · aushadhi.cprecnepal.org.np<br>Support: <a href="mailto:support-aushadhi@cprecnepal.org.np" style="color:#6b7280;text-decoration:underline;">support-aushadhi@cprecnepal.org.np</a><br>This is an automated message.</p>
           </div>
         </div>
       </div>`;

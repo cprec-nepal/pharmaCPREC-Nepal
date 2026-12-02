@@ -24,6 +24,13 @@ the Worker build integration runs from it).
 2. Enter your Gmail address → Cloudflare sends a verification email →
    click **Confirm** in that email. Forwarding stays disabled until this is done.
 
+## Chosen address (owner decision, 2026-11-27)
+
+**`support-aushadhi@cprecnepal.org.np`** — apex zone + hyphenated local part.
+This sidesteps the subdomain-routing limitation entirely: Email Routing on the
+apex zone handles it, and the `aushadhi` part lives in the local-part, not the
+domain. Create it as a normal routing rule in Step 3, Option B style.
+
 ## Step 3 — Decide WHERE the inbox lives (important)
 
 | Option | Address | How | Notes |
