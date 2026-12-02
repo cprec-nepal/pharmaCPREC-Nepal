@@ -118,6 +118,42 @@ function handleRequest(e) {
       return supers.includes(email);
     }
 
+    // ── Branded email shell (v3.35): single-column 560px card that renders
+    // well in Gmail/Outlook/mobile. All styling is inline (email clients
+    // strip <style> blocks); no external images. ──
+    function brandMailShell_(inner) {
+      return `<div style="margin:0;padding:24px 12px;background:#f3f4f6;">
+        <div style="max-width:560px;margin:auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+          <div style="background:#059669;padding:20px 24px;text-align:center;">
+            <div style="color:#ffffff;font-size:20px;font-weight:bold;">Aushadhi License Hub</div>
+            <div style="color:#d1fae5;font-size:12px;margin-top:4px;letter-spacing:2px;">CPREC NEPAL</div>
+          </div>
+          <div style="padding:28px 28px 12px;">${inner}</div>
+          <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;text-align:center;">
+            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal · aushadhi.cprecnepal.org.np<br>This is an automated message.</p>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    // Prominent dashed code box — large spaced monospace digits so the code
+    // is easy to read and transcribe from a phone lock-screen to a laptop.
+    function brandCodeBox_(code, label) {
+      return `<div style="text-align:center;margin:24px 0;">
+        <div style="display:inline-block;background:#ecfdf5;border:2px dashed #059669;border-radius:12px;padding:16px 28px;">
+          <div style="font-size:12px;color:#047857;letter-spacing:1px;margin-bottom:6px;">${label}</div>
+          <span style="font-size:38px;font-weight:bold;letter-spacing:10px;color:#065f46;font-family:'Courier New',monospace;">${code}</span>
+        </div>
+      </div>`;
+    }
+
+    // Amber security note shared by all credential emails.
+    function brandSecurityNote_(what) {
+      return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;margin:0 0 20px;font-size:13px;color:#92400e;">
+        🔒 Never share ${what} — the Aushadhi License Hub team will never ask for them.
+      </div>`;
+    }
+
     function generatePassword() {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let pass = "";
@@ -349,27 +385,26 @@ function handleRequest(e) {
       // Send Email
       const senderEmail = "no-reply@mcqs.cprecnepal.org.np";
       try {
-        GmailApp.sendEmail(targetEmail, "Account Approved – Aushadhi License Hub", "", {
+        // v3.35 branded approval mail: same shell/code-box as the OTP mail.
+        const inner = `
+          <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">You're approved! 🎉</h2>
+          <p style="margin:0 0 20px;font-size:14px;color:#4b5563;text-align:center;">Your <b>Aushadhi License Hub</b> account is ready — here are your sign-in details:</p>
+          <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px;margin:0 0 20px;">
+            <p style="margin:0;font-size:12px;color:#6b7280;">EMAIL</p>
+            <p style="margin:0 0 12px;font-size:14px;font-weight:bold;color:#111827;">${targetEmail}</p>
+            <p style="margin:0;font-size:12px;color:#6b7280;">TEMPORARY PASSWORD (OPTIONAL)</p>
+            <p style="margin:0;font-size:16px;font-weight:bold;color:#065f46;font-family:'Courier New',monospace;letter-spacing:1px;">${password}</p>
+          </div>
+          <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Verify your email with this code, then set your own password:</p>
+          ${brandCodeBox_(code, "VERIFY WITH THIS CODE")}
+          ${brandSecurityNote_("this code or password")}
+          <p style="margin:0;font-size:13px;color:#6b7280;">The password above is optional — you can always sign in with a code (OTP) and change it later in Settings.</p>`;
+        const plain = `Your Aushadhi License Hub account has been approved!\n\nEmail: ${targetEmail}\nTemporary password (optional): ${password}\n\nVerify your email with this code: ${code}\n\nNever share these details — the Aushadhi License Hub team will never ask for them.\n\nAushadhi License Hub — CPREC Nepal`;
+        GmailApp.sendEmail(targetEmail, "You're approved — welcome to Aushadhi License Hub", plain, {
           from: senderEmail,
           name: "Aushadhi License Hub — CPREC Nepal",
           replyTo: senderEmail,
-          htmlBody: `
-            <div style="font-family:Arial,Helvetica,sans-serif; max-width:600px; margin:auto; padding:24px; border:1px solid #e5e7eb; border-radius:12px; background:#ffffff; color:#111827;">
-              <h2 style="color:#2563eb; text-align:center;">Account Approved!</h2>
-              <p>Your request has been approved. Here are your login details:</p>
-              <div style="background:#f3f4f6; padding:15px; border-radius:8px; margin: 20px 0;">
-                <p style="margin:0; font-weight:bold;">Email:</p>
-                <p style="margin:0 0 15px 0; color:#4b5563;">${targetEmail}</p>
-                <p style="margin:0; font-weight:bold;">Generated Password:</p>
-                <p style="margin:0 0 15px 0; color:#ef4444; font-size:1.2em; font-family:monospace;">${password}</p>
-              </div>
-              <p>Use the temporary code below to verify your email and set a new password:</p>
-              <div style="text-align:center; margin:30px 0;">
-                <span style="font-size:28px; font-weight:bold; background:#e0f2fe; padding:14px 28px; border-radius:10px; color:#111;">${code}</span>
-              </div>
-              <p style="font-size:13px; color:#6b7280;">This password is optional. You can always login via OTP or change it in settings.</p>
-            </div>
-          `
+          htmlBody: brandMailShell_(inner)
         });
         return sendJSON({ success: true, message: "User approved and credentials sent." });
       } catch (err) { return sendJSON({ success: false, message: "Email failed: " + err.toString() }); }
@@ -442,9 +477,20 @@ function handleRequest(e) {
 
       const senderEmail = "no-reply@mcqs.cprecnepal.org.np";
       try {
-        GmailApp.sendEmail(email, "Your Login Code – Aushadhi License Hub", "", {
+        // v3.35 branded code mail: code in the subject (visible on the
+        // lock screen), prominent copy-friendly box, security note, plain-
+        // text fallback for clients that block HTML.
+        const inner = `
+          <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Your sign-in code</h2>
+          <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Use this 6-digit code to sign in to <b>Aushadhi License Hub</b> as<br><b>${email}</b></p>
+          ${brandCodeBox_(code, "ENTER THIS CODE")}
+          <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">Requesting a new code replaces this one.</p>
+          ${brandSecurityNote_("this code")}
+          <p style="margin:0;font-size:13px;color:#6b7280;">Didn't request a code? You can safely ignore this email — your account stays protected.</p>`;
+        const plain = `Your Aushadhi License Hub sign-in code: ${code}\n\nEnter this code on the sign-in screen. Requesting a new code replaces this one.\n\nNever share this code — the Aushadhi License Hub team will never ask for it.\n\nAushadhi License Hub — CPREC Nepal`;
+        GmailApp.sendEmail(email, code + " is your Aushadhi License Hub sign-in code", plain, {
           from: senderEmail, name: "Aushadhi License Hub — CPREC Nepal", replyTo: senderEmail,
-          htmlBody: `<div style="font-family:Arial,sans-serif; text-align:center;"><h2>Login Code</h2><p style="font-size:24px; font-weight:bold;">${code}</p></div>`
+          htmlBody: brandMailShell_(inner)
         });
       } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
 
