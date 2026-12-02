@@ -1,15 +1,15 @@
 # Standard Operating Procedure (SOP)
-## MCQ Master — CPREC Nepal
+## Aushadhi License Hub — CPREC Nepal
 ### User Workflow: Authentication → Dashboard → Quiz → Results
 
 | Field | Detail |
 |---|---|
-| **System** | MCQ Master \| CPREC Nepal (`index.html` + `Code.gs`) |
+| **System** | Aushadhi License Hub \| CPREC Nepal — hosted at `aushadhi.cprecnepal.org.np` (`index.html` + `Code.gs`) |
 | **Document Title** | SOP for End-User Workflow |
 | **Version** | 3.0 |
 | **Effective Date** | 27 November 2026 |
 | **Owner** | CPREC Nepal |
-| **Applies To** | Students, Faculty, and Administrators using the MCQ Master web application |
+| **Applies To** | Students, Faculty, and Administrators using the Aushadhi License Hub web application |
 | **Backend** | Google Apps Script Web App — `Code.gs` (`doGet`/`doPost` → `handleRequest`) |
 | **Frontend** | Single-page application — `index.html` (HTML + Tailwind CSS + Vanilla JS) — includes Admin UI (SOP-14–16) |
 | **Data Store** | Google Sheets (9 sheets) + Google Drive (avatar folder) + GmailApp (OTP/approval emails) |
@@ -18,7 +18,7 @@
 
 ## 1. Purpose
 
-This SOP defines the standard, step-by-step procedure for completing the core workflow in MCQ Master:
+This SOP defines the standard, step-by-step procedure for completing the core workflow in Aushadhi License Hub:
 
 > **Authenticate → Configure Quiz → Attempt Quiz → View Results → Manage Profile**
 
@@ -718,6 +718,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.31 | 2026-11-27 | CPREC Nepal | **Viewer zoom + alignment for web & mobile:** toolbar (pages/zoom) no longer `hidden sm:flex` — visible and wrapping on phones too; pinch-to-zoom (two fingers) added for both PDF canvases and PPTX decks — live CSS scaling during the gesture, one crisp re-render on release (0.5×–3× clamp shared with buttons/Ctrl+wheel/±/0 keys); `#pdf-stage` is now flex with `margin:auto` canvas — content centers on both axes when smaller than the stage and scrolls cleanly from the top-left when larger; PDF zoom re-anchors (content point at viewport center stays centered after re-render); deck zoom fixed — slide boxes narrowed to (100/zoom)% so `zoom` scales content without ever clipping the slide edges; window resize/orientation change re-fits the page (debounced 250 ms). e2e extended to 46 checks (deck width compensation, deck+PDF pinch live & finalize, 300% clamp, fit-width reset, mobile toolbar presence, flex centering, resize re-fit, full v3.27–3.30 regression). Size: 446,920 raw / 163,862 gzip (Δ +3,584 raw / +991 gzip vs 3.30) |
 | 3.32 | 2026-11-27 | CPREC Nepal | **Hotfix: viewer pinned top-left instead of centered (user-reported screenshot at 50% zoom).** Root cause: the inlined Tailwind bundle is PRECOMPILED — it contains only classes used at build time, so the new `m-auto` utility (and `sm:px-2`) silently did nothing, and the canvas lost even the old `mx-auto` centering once the stage became flex. Fix: centering now uses an inline `style="margin:auto"` (immune to the CSS bundle) on `#pdf-canvas` and `#pptx-stage`; compat utilities missing since 3.27/3.28 added to the custom style block (`pb-6`, `px-5`, `text-gray-200`); page indicator back to `px-2`. Permanent guard added: e2e now includes a **static CSS-coverage check** — every class in the viewer markup must exist in the inlined stylesheet (jsdom cannot catch this; 48 checks total). Lesson: any new Tailwind utility must be added to the custom style block or used inline. Size: 447,299 raw / 164,059 gzip |
 | 3.33 | 2026-11-27 | CPREC Nepal | **Quiz works with owner-formatted MCQ sheets + shows all teaching fields (user request: "quiz section based on the above picture showing all").** `getMCQs` rewritten from positional to HEADER-NAME parsing (`parseMcqSheet_`): tolerates the "MCQs" banner label in col A, `College Name`/`Option A`/`Correct Answer`/`Feedback A..D`/`Explanation` headings in any order, banner rows above the header row, and a blank Option-D header (unnamed col between "Option C" and the answer column); answers accepted as A–D letter, `Option C`/`C)`/`(C)`/`C.` forms, or exact option text — anything else parses to "" and the question is served with NO correct marking (guardrail: never teach a wrong answer). `getFilters`, `addMCQ`, `deleteMCQ` made header-aware too (`mcqCols_`) so the faculty cascade lists real subjects and admin add/delete land under the sheet's own headings. Quiz UI now shows the sheet's **per-option feedback + explanation** instantly after answering, and the results screen gains a **Review answers** section (every question: options tagged ✓ correct / ✗ your answer, all non-empty feedback lines, explanation block; neutral for keyless questions). Sim: 22 checks (owner layout, legacy layout, banner row, answer forms, filters/add/delete mapping); e2e: 68 checks incl. full quiz flow (instant feedback, neutral-key guardrail, review contents, computed-style probe). ⚠️ **Deployment requires pasting BOTH Code.gs and index.html** + New version deploy. Size: 449,939 raw / 164,720 gzip |
+| 3.34 | 2026-11-27 | CPREC Nepal | **Platform renamed: Aushadhi License Hub** (hosted at `aushadhi.cprecnepal.org.np`, owner request). User-facing brand strings updated — page `<title>` and header H1 ("Aushadhi License Hub | CPREC Nepal"), secure-viewer footnote ("for personal study on Aushadhi License Hub only"), watermark fallback text, PrintScreen clipboard-clobber text; `doGet` web-app `.setTitle('Aushadhi License Hub — CPREC Nepal')`; transactional emails rebranded (subject "Account Approved – Aushadhi License Hub" / "Your Login Code – Aushadhi License Hub", From name "Aushadhi License Hub — CPREC Nepal"). Org identity unchanged: CPREC Nepal stays in the sidebar tagline, demo data, super-admin emails, `no-reply@mcqs.cprecnepal.org.np` sender, and all repository/API URLs. e2e 68/68 unchanged. ⚠️ Deployment requires pasting BOTH Code.gs and index.html + New version deploy; the aushadhi subdomain itself is DNS/hosting-side (Apps Script serves any embedding URL) |
 
 ---
 
