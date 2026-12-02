@@ -51,6 +51,34 @@
     </table>
   </div>
 
+  <h2 style="font-size:15px;margin:32px 0 6px;">Variant B — hosted banner image (richer look)</h2>
+  <p style="font-size:13px;color:#4b5563;margin:0 0 10px;">
+    A branded banner PNG is hosted in this repo and served from GitHub — the same
+    reliable pattern the app already uses for its vendor libraries:
+    <code>assets/mail-signature-banner.png</code> →
+    <code>https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/assets/mail-signature-banner.png</code>
+    (23 KB, renders at 600×130 in mail). Gmail hides remote images until "display images" is
+    allowed — the text line below the banner carries the essentials, so the signature still
+    works when images are blocked. To serve it from your own domain instead, upload the PNG
+    to Cloudflare Pages / R2 and swap the URL.
+  </p>
+  <!-- ░░ VARIANT B — copy from here ░░ -->
+  <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;">
+    <tr>
+      <td style="border-left:3px solid #059669;padding:2px 0 2px 14px;">
+        <img src="https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/assets/mail-signature-banner.png" alt="Aushadhi License Hub — B.Pharmacy License Exam Preparation · CPREC Nepal" width="600" height="130" style="display:block;width:600px;max-width:100%;height:auto;border-radius:8px;margin-bottom:8px;" />
+        <div style="font-size:13px;font-weight:bold;color:#059669;line-height:1.4;">Aushadhi License Hub · CPREC Nepal</div>
+        <div style="font-size:11px;line-height:1.7;">
+          <a href="https://aushadhi.cprecnepal.org.np" style="color:#059669;text-decoration:none;font-weight:bold;">aushadhi.cprecnepal.org.np</a>
+          <span style="color:#d1d5db;">&nbsp;·&nbsp;</span>
+          <a href="mailto:support-aushadhi@cprecnepal.org.np" style="color:#6b7280;text-decoration:none;">support-aushadhi@cprecnepal.org.np</a>
+        </div>
+      </td>
+    </tr>
+  </table>
+  <!-- ░░ …copy up to here ░░ -->
+  <p style="font-size:12px;color:#9ca3af;margin:8px 0 0;">Because the banner lives in this repo, updating it = regenerate the PNG and push; every sent signature updates automatically (cache may lag a few minutes).</p>
+
   <h2 style="font-size:15px;margin:32px 0 6px;">Notes</h2>
   <ul style="font-size:13px;color:#4b5563;line-height:1.7;padding-left:20px;margin:0;">
     <li>To <b>send as</b> this address (so the signature applies to real replies), first add it in
