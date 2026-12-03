@@ -4,6 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Aushadhi License Hub | CPREC Nepal</title>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <!-- Security policy (v3.48, QA F-09). Static hosting cannot send headers, so
+       the CSP is applied as a <meta> on our own domain; inside Apps Script
+       (google/googleusercontent hosts) Google's sandbox policy applies and
+       ours is skipped so google.script.run keeps working. The frame check
+       stands in for X-Frame-Options (blocks clickjacking by other sites). -->
+  <script>
+  (function () {
+     var h = location.hostname;
+     if (/(^|\.)(google|googleusercontent)\.com$/.test(h)) return;
+     // Framed: only our own origin may frame us (Worker-proxied Apps Script
+     // wrapper); that path keeps Google's sandbox rules, so no CSP is added.
+     if (window.top !== window.self) {
+        try { if (window.top.location.hostname !== h) throw 0; }
+        catch (e) { document.documentElement.style.display = 'none'; try { window.top.location = location.href; } catch (e2) {} }
+        return;
+     }
+     var m = document.createElement('meta');
+     m.httpEquiv = 'Content-Security-Policy';
+     m.content = "default-src 'self'; script-src 'self' 'unsafe-inline' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://raw.githubusercontent.com; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+     document.head.appendChild(m);
+  })();
+  </script>
   <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX////+///+/v/8/v39/f/7/f37/P74+vzt9/W12dqlvt1iwKYVonoLnXUKnHQHm3MCl20Bk2o4fqosbKwdXqkYWqcVW6UXWacWWKYVWaUVWKYGWZkUVqYPU6QLUKIFTaCwAm7vAAABqklEQVR42u2V2W7DIBBFsd0kLAMMcb3EtZv//8sOuE1tJEuAqj75vqHRPTALwNipf1LTMMalEqwp9JNdAUAhoG7IbpxWWAYgjwRnUIHjJQC/vbPaKeWAs7rED05rBwIRGlaV+FFbqwUgqvwMmjr4tRPSURbskn8A5bxfcbSmoAkNo43JCReFGqmGVX4C1lrjhHDauPwSXF4J6IDJr2EwIgQOwq3KyuCNifaOHsDFeo7MHlyZfFIByFiDNdYCr+pcwId+JaDzS7gCtO+A8RzeVNkAfwcUAzSeU9BDP0TIwygVzMAKoBGwdk2gLgEYw9cKyvxrFABO+RGw+kNW1yIAiDAC/VOyEoDwzxgdoB8KARIVVdD2c1cKAKBnZJofyYB6q2st0Zh+nh4TAWi5VdoZpOtp+2nygDTHfa929tuTxrmNQgeAz72WMdg9YYlCB4Bu2Gt6KQp0B4BxStR4Ag4BURc2vDGtC0ukX0AcOQC0keYf/xxHDgC3veSzW/10F6JQ2te2BdAyQdVW12oLoOVWqX/j5gT5L9IJOAF/BhjmoKEUsLx/aykBnErXF9MPUxjJis+9AAAAAElFTkSuQmCC" />
   <link rel="apple-touch-icon" href="https://aushadhi.cprecnepal.org.np/assets/logo-512.png" />
   <meta name="theme-color" content="#059669" />
@@ -216,7 +239,7 @@
         <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAAAkFBMVEX////+//7+/v79/v79/f78/v37/P7w+Pfo7ffh6/Ph6vTi5/bU6+in3M5/zLd4n8xQt50co34LnXUKnHUGn3AJnHQOmngHm3QHm3MHm3IHmnMDmG8AlmtYiL8Qj4IBk2sdbp8bXKgaW6gZW6cYWqcXWacWWKYVWaUVWKYUWKUXV6gTV6UVVacMUqMITqEETKDCysrNAAAC+UlEQVR42u2aW2+jMBCFTSghSYE1d+w4IUlDc+ll//+/2zE2qG3CU8qgleY8VKiydD6PZ47d1TJGIpFIJBKJRCL9nmYe/AgiHjJvCnsHXOchF3ExDQB4+lGs6pirgLno9q6j7et1WkSFnAAAth+CfZLUEa9jn83QTz/gYF+Bf1iLeM4c3PLD9hOV5FWq4qAQiiP7e2zOa5FWVSnFktcJAHi4/gtwLasKDiAM6xSOARXAY8tYJVXrz914nScKNQbc3h8agEEpqmqNOYWu41v/UsggUHmVr2EKHbz5m7WbNg3A4nUKheCIBfBY1Ptz843agx4LVdr668IH0nwFaACO60PXGwBofa5hgAQvB78eQMQgAuxReGgTsExEZSdwbouRIqaAx7oJqERgvxGHcObNugK0B6Dy7hMvBm0H2ANox6FEmgGXLTabTWEKoLO3Z0FKIZetPj4/srKremCGEa8FAWB/3WbStp3LTR7BYXg4MQwAh4s5AR1BJgIwZxAu4cOuLYB+/yxsHkIHzJDuIQC4GgBRLPs4yBXaNaAr0LbAlwjATWFoQilMB3YXUtuNLhrA84vMTdd1FxLmLaABdpAC0HWOeQXgHkAP0L8CzAF4DibANit18NoI0E9S3Me4BoCx84t1aS7k3bPjIgPoDOoiINtdlwwbIFVBUOfW/32/QgeAArQRILX/5YAPUIdtBEghdu+nN3wAFbevAJlJ8H+dAiDidSpltj29n85TAMSRyqUw/pMAcOhAXf4z+E8CkMjMbn9UgPmAYAqyrd2+BRhaOk4N/K3cne32DYA/jtGfIZ0u/fa1Ls3gyscAPv/e1+c3e63BlY8B7F/u63j+qePAyv1jAM35UTUEQAAEQAAE8J8DHI4Dur2MBnR48Doe0g3A4MrHADZDai7f7C/N4MpxXkqLw9vrF394ki3GMXq6q/nT6gZgBb+9q7H+ofIGAPfvAgIgAAIgAAIgAAIgAAKYHqB5+64GG2D/U6sJ/iMpiUQikUgkEon0K/oH8rFFGy3Z3hoAAAAASUVORK5CYII=" alt="Aushadhi License Hub" class="w-10 h-10 rounded-full bg-white object-cover border border-[color:var(--card-border)]" />
         <div>
           <h1 class="font-display font-bold text-lg leading-tight">Aushadhi License Hub</h1>
-          <p class="text-xs text-[var(--fg-muted)]">CPREC Nepal · <a href="mailto:support@aushadhi.cprecnepal.org.np" class="hover:text-[var(--accent)]">support@aushadhi.cprecnepal.org.np</a></p>
+          <p class="text-xs text-[var(--fg-muted)]" style="overflow-wrap:anywhere">CPREC Nepal · <a href="mailto:support@aushadhi.cprecnepal.org.np" title="support@aushadhi.cprecnepal.org.np" class="hover:text-[var(--accent)]">support@<wbr>aushadhi.<wbr>cprecnepal.org.np</a></p>
         </div>
       </div>
       <div class="flex items-center gap-3">
@@ -259,6 +282,11 @@
             <!-- Referral Code Input (Only for new users) -->
             <div id="referral-input-group" class="hidden">
                <input type="text" id="auth-referral" class="input-field" placeholder="Referral Code (Optional)" />
+               <p class="text-[11px] text-[var(--fg-muted)] mt-2 text-left">If you enter a referral code, the person who shared it is credited with your sign-up (they see a referral count, not your details). Leave it blank to opt out.</p>
+               <label class="text-xs text-[var(--fg-muted)] mt-3 text-left" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer">
+                  <input type="checkbox" id="auth-accept-terms" style="margin-top:2px;flex-shrink:0" />
+                  <span>I am 18 or older (or have a parent/guardian's consent) and I agree to the <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</span>
+               </label>
             </div>
 
             <button id="btn-auth-action" class="btn btn-primary w-full py-4">
@@ -277,7 +305,8 @@
             </div>
             
             <button id="btn-demo" class="btn btn-secondary w-full">Try Demo Mode</button>
-            <p class="text-xs text-[var(--fg-muted)] mt-4">Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np" class="text-[var(--accent)]">support@aushadhi.cprecnepal.org.np</a></p>
+            <p class="text-xs text-[var(--fg-muted)] mt-4" style="overflow-wrap:anywhere">Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np" class="text-[var(--accent)]">support@<wbr>aushadhi.<wbr>cprecnepal.org.np</a></p>
+            <p class="text-[11px] text-[var(--fg-muted)] mt-2">By continuing you agree to our <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
           </div>
         </div>
       </div>
@@ -351,7 +380,7 @@
                       <option value="10" selected>10 questions</option>
                       <option value="25">25 questions</option>
                       <option value="50">50 questions</option>
-                      <option value="all">All available</option>
+                      <option value="all">All available (max 100)</option>
                    </select>
                 </div>
              </div>
@@ -437,7 +466,7 @@
                   <div class="pt-4 border-t border-[color:var(--card-border)]">
                      <h4 class="font-semibold text-sm mb-4">Update Password (Optional)</h4>
                      <div class="grid sm:grid-cols-2 gap-4">
-                        <input type="password" id="pass-new" class="input-field" placeholder="Set New Password" />
+                        <input type="password" id="pass-new" class="input-field" placeholder="New password (8+ characters, letters &amp; numbers)" autocomplete="new-password" />
                      </div>
                   </div>
 
@@ -586,9 +615,10 @@
                 <select id="newadmin-role" class="input-field">
                   <option value="Admin">Role: Admin</option><option value="User">Role: User</option>
                 </select>
-                <input type="text" id="newadmin-password" class="input-field" placeholder="Password" />
+                <input type="text" id="newadmin-password" class="input-field" placeholder="Password (8+ characters)" />
               </div>
               <button id="btn-add-admin" class="btn btn-primary w-full mt-4">Create Admin</button>
+              <p class="text-[11px] text-[var(--fg-muted)] mt-2">For security, a one-time confirmation code is emailed to you before any account is created or changed. Every change is recorded in the AuditLog sheet.</p>
             </div>
           </div>
 
@@ -633,6 +663,26 @@
     </section>
 
   </main>
+
+  <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
+  <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.48</span></div>
+     <div>
+        <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
+        <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
+        <a href="https://aushadhi.cprecnepal.org.np/CHANGELOG.md" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Changelog</a> ·
+        <a href="mailto:support@aushadhi.cprecnepal.org.np" class="hover:text-[var(--accent)]">support@<wbr>aushadhi.<wbr>cprecnepal.org.np</a>
+     </div>
+     <div id="footer-contact" style="display:none"></div>
+  </footer>
+
+  <!-- Storage notice (v3.48, QA F-03): no cookies/trackers — only local storage -->
+  <div id="storage-notice" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:45;max-width:640px;margin:0 auto">
+     <div class="glass-card text-xs" style="padding:12px 16px;display:flex;gap:12px;align-items:center">
+        <span style="flex:1">We don't use cookies or trackers. Your sign-in session and question cache are kept in your browser's local storage on this device. <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a></span>
+        <button id="btn-storage-ok" class="btn btn-primary py-1.5 px-3 text-xs">OK</button>
+     </div>
+  </div>
 
   <!-- OTP Modal (Only for OTP method) -->
   <div id="modal-back" class="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 hidden items-center justify-center">
@@ -1476,6 +1526,15 @@ window.STUDY_RESOURCES = [];
       ]
     };
 
+    // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
+    // in Code.gs and the newest CHANGELOG.md entry.
+    const APP_VERSION = '3.48';
+    // Public contact details for the footer (QA F-12). Fill in what CPREC
+    // Nepal wants published; empty fields are simply not shown.
+    const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
+    // Quiz integrity (v3.48, QA F-06): hard ceiling per attempt, incl. "All".
+    const QUIZ_MAX = 100;
+
     // --- Utils ---
     // HTML-escape every server/sheet/user value before it touches innerHTML
     // (stored-XSS guard: names, IPs/locations, sheet text all reach admins).
@@ -1560,7 +1619,9 @@ window.STUDY_RESOURCES = [];
     // still on the auth screen, so login shows the set instantly ---
     let prefetchMcqs = null, prefetchFilters = null;
     try {
-       prefetchMcqs = api({ type: 'getMCQs' }).then(r => {
+       // v3.48: getMCQs needs a signed-in session — only prefetch when one is stored.
+       const pfEmail = localStorage.getItem('mcq_email'), pfToken = localStorage.getItem('mcq_token');
+       if (pfEmail && pfToken) prefetchMcqs = api({ type: 'getMCQs', email: pfEmail, token: pfToken }).then(r => {
           if (r.success && Array.isArray(r.mcqs) && r.mcqs.length) cacheSet('mcqs', r.mcqs);
           return r;
        }).catch(() => ({ success: false }));
@@ -1680,6 +1741,40 @@ window.STUDY_RESOURCES = [];
        })();
        return pdfLibPromise;
     };
+    // Per-page forensic watermark (v3.48, QA F-07): the viewer's email + date
+    // is tiled INTO the rendered page pixels (and over every slide), so any
+    // screenshot or photo of any page identifies the account it leaked from.
+    // The stored file itself is never modified.
+    const wmLabel = () => `${(state.profile && state.profile.email) || state.email || 'Aushadhi License Hub'} · ${new Date().toISOString().slice(0, 10)}`;
+    const stampWatermark = (canvas) => {
+       try {
+          const ctx = canvas.getContext('2d');
+          if (!ctx || !ctx.fillText) return;
+          const label = wmLabel();
+          const fs = Math.max(12, Math.round(canvas.width / 40));
+          ctx.save();
+          ctx.globalAlpha = 0.1; ctx.fillStyle = '#000000';
+          ctx.font = `bold ${fs}px sans-serif`;
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(-Math.PI / 7);
+          const stepX = ctx.measureText(label).width + fs * 3, stepY = fs * 5;
+          const R = Math.hypot(canvas.width, canvas.height);
+          let row = 0;
+          for (let y = -R; y < R; y += stepY, row++) {
+             for (let x = -R + (row % 2 ? stepX / 2 : 0); x < R; x += stepX) ctx.fillText(label, x, y);
+          }
+          ctx.restore();
+       } catch(e) {}
+    };
+    const wmOverlay = () => {
+       const o = document.createElement('div');
+       o.className = 'pptx-wm';
+       o.setAttribute('aria-hidden', 'true');
+       o.style.cssText = 'position:absolute;inset:-50%;pointer-events:none;z-index:4;display:flex;flex-wrap:wrap;align-content:space-around;justify-content:space-around;gap:6% 10%;transform:rotate(-24deg);opacity:0.09;color:#000;font:bold 14px sans-serif;';
+       const label = wmLabel();
+       for (let i = 0; i < 40; i++) { const sp = document.createElement('span'); sp.textContent = label; o.appendChild(sp); }
+       return o;
+    };
     const renderPdfPage = async () => {
        if (!pdfState.doc || pdfState.mode === 'pptx') return;
        if (pdfState.renderTask) { try { pdfState.renderTask.cancel(); } catch(e) {} }
@@ -1712,6 +1807,7 @@ window.STUDY_RESOURCES = [];
           const task = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
           pdfState.renderTask = task;
           await task.promise;
+          stampWatermark(canvas);
        } catch(e) { /* render cancelled */ }
     };
     // --- Zoom controls: buttons, keyboard, Ctrl+wheel, pinch (mobile); fit-width reset ---
@@ -2072,6 +2168,7 @@ window.STUDY_RESOURCES = [];
                 if (el) box.appendChild(el);
              }
           }
+          box.appendChild(wmOverlay());
           stage.appendChild(box);
           count++;
           $('pdf-loading').textContent = 'Preparing slides… ' + count;
@@ -2124,7 +2221,7 @@ window.STUDY_RESOURCES = [];
           $('pptx-stage').classList.toggle('hidden', !isDeck);
           pdfState.mode = isDeck ? 'pptx' : 'pdf';
           pdfState.title = r.title;
-          $('pdf-wm-text').textContent = (state.profile && (state.profile.fullName || state.profile.email)) || "Aushadhi License Hub";
+          $('pdf-wm-text').textContent = wmLabel();
           if (isDeck) {
              $('pdf-loading').textContent = 'Preparing slides…';
              const n = await renderPptxDeck(data);
@@ -2232,7 +2329,8 @@ window.STUDY_RESOURCES = [];
        const isLogin = state.mode === 'login';
        state.mode = isLogin ? 'register' : 'login';
        
-       $('referral-input-group').classList.toggle('hidden', isLogin);
+       // Referral + terms block is for registration only (was inverted before v3.48)
+       $('referral-input-group').classList.toggle('hidden', !isLogin);
        $('auth-password-group').classList.add('hidden'); // Always hide password initially on toggle
        state.method = 'otp'; // Default to OTP
        
@@ -2251,7 +2349,8 @@ window.STUDY_RESOURCES = [];
        if(state.mode === 'register') {
           // REGISTER FLOW (request -> admin approval)
           const ref = $('auth-referral').value.trim();
-          const res = await api({ type: 'registerUser', email, referralCode: ref, ip: 'web' });
+          if (!$('auth-accept-terms').checked) return toast("Please accept the Terms of Service and Privacy Policy to register", "error");
+          const res = await api({ type: 'registerUser', email, referralCode: ref, ip: 'web', acceptTerms: 'yes', termsVersion: APP_VERSION });
           toast(res.message, res.success ? 'success' : 'error');
           if (res.success) {
              // Show pending banner and switch back to login mode
@@ -2284,6 +2383,12 @@ window.STUDY_RESOURCES = [];
                 saveProfileCache(state.profile);
                 initDashboard();
                 toast("Welcome back!", "success");
+             } else if (res.otpRequired) {
+                // Admin 2FA (v3.48): password OK → enter the emailed code
+                $('input-otp').value = '';
+                $('modal-back').classList.remove('hidden');
+                $('modal-back').classList.add('flex');
+                toast(res.message || "Enter the code we emailed you", "success");
              } else {
                 toast(res.message, "error");
              }
@@ -2300,6 +2405,8 @@ window.STUDY_RESOURCES = [];
                 if ((res.message || '').includes('pending') || (res.message || '').includes('not found')) {
                    $('auth-pending-msg').classList.remove('hidden');
                 }
+                // Admin accounts: switch straight to the password + code flow
+                if (res.adminPasswordRequired && state.method !== 'password') $('btn-toggle-method').onclick();
                 toast(res.message, 'error');
              }
           }
@@ -2323,6 +2430,10 @@ window.STUDY_RESOURCES = [];
           initDashboard();
           toast("Welcome back!", "success");
        } else {
+          if (res.adminPasswordRequired) {
+             $('modal-back').classList.add('hidden');
+             if (state.method !== 'password') $('btn-toggle-method').onclick();
+          }
           toast(res.message, "error");
        }
     };
@@ -2391,7 +2502,7 @@ window.STUDY_RESOURCES = [];
        const pf = prefetchFilters; prefetchFilters = null;
        const [pRes, mRes, fRes, hRes] = await Promise.all([
           api({ type: 'getProfile', email: state.email, token: state.token }),
-          pm || api({ type: 'getMCQs' }),
+          pm || api({ type: 'getMCQs', email: state.email, token: state.token }),
           pf || api({ type: 'getFilters' }),
           api({ type: 'getHistory', email: state.email, token: state.token })
        ]);
@@ -2838,7 +2949,14 @@ window.STUDY_RESOURCES = [];
        const role = $('newadmin-role').value;
        const password = $('newadmin-password').value.trim();
        if (!newEmail || !password) return toast("Email and password required", "error");
-       const res = await api({ type: 'addAdminUser', email: state.email, token: state.token, newEmail, fullName, role, password });
+       if (password.length < 8) return toast("Password must be at least 8 characters", "error");
+       // v3.48 (QA F-04): confirm with a fresh code emailed to the super admin
+       const sc = await api({ type: 'sendAdminActionCode', email: state.email, token: state.token });
+       if (!sc.success) return toast(sc.message || 'Could not send confirmation code', 'error');
+       toast(sc.message, 'success');
+       const otp = (prompt('Enter the 6-digit confirmation code emailed to ' + state.email) || '').trim();
+       if (!otp) return toast('Cancelled — no account was changed', 'error');
+       const res = await api({ type: 'addAdminUser', email: state.email, token: state.token, newEmail, fullName, role, password, otp });
        toast(res.message, res.success ? 'success' : 'error');
        if (res.success) {
           ['newadmin-email','newadmin-name','newadmin-password'].forEach(id => $(id).value = '');
@@ -2857,6 +2975,9 @@ window.STUDY_RESOURCES = [];
        return a;
     };
 
+    const quizKey = (q) => `${(q.subject||'').trim()}|${(q.college||q.level||'').trim()}|${q.qnumber ?? ''}|${String(q.q||'').slice(0,60)}`;
+    const quizSeenKey = () => 'mcq_seen_' + (state.demo ? 'demo' : (state.email || 'anon'));
+
     $('btn-start-quiz').onclick = () => {
        let list = state.mcqs;
        const f = $('filter-faculty').value;
@@ -2867,16 +2988,28 @@ window.STUDY_RESOURCES = [];
        if(l && state.mcqs.some(q => q.level)) list = list.filter(q => q.level === l);
        else if(l && state.mcqs.some(q => q.college)) list = list.filter(q => q.college === l);
        list = shuffle(list);
+       // Rotation (v3.48, QA F-06/TC-QUIZ-02/03): questions this account has
+       // not seen come first, then the least-recently-seen — repeat attempts
+       // cycle through the pool instead of repeating the same paper.
+       let seen = [];
+       try { seen = JSON.parse(localStorage.getItem(quizSeenKey()) || '[]'); } catch(e) { seen = []; }
+       const rank = new Map(seen.map((k, i) => [k, i]));
+       list = list.filter(q => !rank.has(quizKey(q))).concat(list.filter(q => rank.has(quizKey(q))).sort((a, b) => rank.get(quizKey(a)) - rank.get(quizKey(b))));
        // Question-count selector: 10 / 25 / 50 / All available (v3.25). If the
        // bank has fewer than requested, every available question is served.
+       // "All" is bounded by QUIZ_MAX so one sitting never dumps the bank.
        const n = $('filter-count').value;
-       if(n !== 'all') list = list.slice(0, Number(n));
+       list = list.slice(0, n === 'all' ? QUIZ_MAX : Math.min(Number(n) || 10, QUIZ_MAX));
        
        if(!list.length) {
           $('dash-status').textContent = 'No questions in this set — change filters';
           return toast("No questions found", "error");
        }
        $('dash-status').textContent = '';
+       try {
+          const served = new Set(list.map(quizKey));
+          localStorage.setItem(quizSeenKey(), JSON.stringify(seen.filter(k => !served.has(k)).concat([...served]).slice(-3000)));
+       } catch(e) {}
        
        state.quiz = { index: 0, data: list, answers: {}, score: 0 };
        $('res-review').classList.add('hidden');
@@ -3002,6 +3135,20 @@ window.STUDY_RESOURCES = [];
        hardResetSession('Signed out');
        location.reload();
     };
+
+    // --- Footer / notices (v3.48) ---
+    $('footer-year').textContent = String(new Date().getFullYear());
+    $('footer-version').textContent = 'v' + APP_VERSION;
+    (() => {
+       const c = SITE_CONTACT, parts = [];
+       if (c.address) parts.push(esc(c.address));
+       if (c.phone) parts.push(`<a href="tel:${esc(c.phone.replace(/[^0-9+]/g, ''))}" class="hover:text-[var(--accent)]">${esc(c.phone)}</a>`);
+       if (c.website && /^https:\/\//.test(c.website)) parts.push(`<a href="${esc(c.website)}" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">${esc(c.website.replace(/^https:\/\//, ''))}</a>`);
+       if (c.facebook && /^https:\/\//.test(c.facebook)) parts.push(`<a href="${esc(c.facebook)}" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Facebook</a>`);
+       if (parts.length) { $('footer-contact').innerHTML = parts.join(' · '); $('footer-contact').style.display = 'block'; }
+    })();
+    try { if (!localStorage.getItem('mcq_notice_ok')) $('storage-notice').style.display = 'block'; } catch(e) {}
+    $('btn-storage-ok').onclick = () => { try { localStorage.setItem('mcq_notice_ok', '1'); } catch(e) {} $('storage-notice').style.display = 'none'; };
 
     // --- Init ---
     const token = localStorage.getItem('mcq_token');

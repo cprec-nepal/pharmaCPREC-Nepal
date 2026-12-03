@@ -7,6 +7,9 @@
  * The frontend detects Apps Script hosting and calls apiProxy() directly
  * (google.script.run) — no URL config, redeploy-proof.
  */
+// Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
+// index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
+const APP_VERSION_ = "3.48";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return handleRequest(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -55,7 +58,8 @@ function handleRequest(e) {
       pending: ss.getSheetByName("PendingRequests") || ss.insertSheet("PendingRequests"),
       referrals: ss.getSheetByName("Referrals") || ss.insertSheet("Referrals"),
       pdfLib: ss.getSheetByName("PdfLibrary") || ss.insertSheet("PdfLibrary"),
-      pdfChunks: ss.getSheetByName("PdfChunks") || ss.insertSheet("PdfChunks")
+      pdfChunks: ss.getSheetByName("PdfChunks") || ss.insertSheet("PdfChunks"),
+      audit: ss.getSheetByName("AuditLog") || ss.insertSheet("AuditLog")
     };
 
     // --- ENSURE HEADERS ---
@@ -71,12 +75,15 @@ function handleRequest(e) {
     // Sheets created before v3.30 lack the Hash column — add the header lazily
     if (sheets.pdfLib.getLastRow() > 0 && String(sheets.pdfLib.getRange(1, 11).getValue() || "") !== "Hash") sheets.pdfLib.getRange(1, 11).setValue("Hash");
     if (sheets.pdfChunks.getLastRow() === 0) sheets.pdfChunks.appendRow(["Id", "Part", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]);
-    if (sheets.pending.getLastRow() === 0) sheets.pending.appendRow(["Date", "Email", "IP", "Location", "Status", "ReferralCode"]);
+    if (sheets.pending.getLastRow() === 0) sheets.pending.appendRow(["Date", "Email", "IP", "Location", "Status", "ReferralCode", "TermsAccepted"]);
+    // Sheets created before v3.48 lack the consent column — add the header lazily
+    if (sheets.pending.getLastRow() > 0 && String(sheets.pending.getRange(1, 7).getValue() || "") !== "TermsAccepted") sheets.pending.getRange(1, 7).setValue("TermsAccepted");
     if (sheets.admin.getLastRow() === 0) sheets.admin.appendRow(["Email", "FullName", "Status", "Role", "Token", "Password", "CreatedOn"]);
     if (sheets.deny.getLastRow() === 0) sheets.deny.appendRow(["Date", "IP", "Location", "Reason"]);
     if (sheets.referrals.getLastRow() === 0) sheets.referrals.appendRow(["Date", "Referrer", "ReferredEmail", "Status"]);
     if (sheets.activity.getLastRow() === 0) sheets.activity.appendRow(["Date", "Email", "Action", "IP", "Location", "Token"]);
     if (sheets.backup.getLastRow() === 0) sheets.backup.appendRow(["Email", "Code", "Date", "D", "IP", "Location"]);
+    if (sheets.audit.getLastRow() === 0) sheets.audit.appendRow(["Date", "Admin", "Action", "Target", "Details"]);
 
     const type = e.parameter.type;
     // v3.47: emails are matched case-insensitively and trimmed everywhere, so
@@ -100,6 +107,29 @@ function handleRequest(e) {
     // all-digit passwords turning into numbers that never match at login.
     function txt_(v) { return (v === undefined || v === null || v === "") ? "" : "'" + String(v); }
     const EMAIL_RE_ = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    // Append-only audit trail (v3.48, QA F-15): who changed what, when, with a
+    // JSON snapshot so a deleted/disputed MCQ can be reconstructed exactly.
+    function audit_(who, action, target, details) {
+      try {
+        sheets.audit.appendRow([new Date(), safe_(who), action, safe_(String(target === undefined || target === null ? "" : target).slice(0, 200)), safe_(String(details === undefined || details === null ? "" : details).slice(0, 45000))]);
+      } catch (err) {}
+    }
+    function sixDigit_() { return String(Math.floor(100000 + Math.random() * 900000)); }
+    // Admin second factor (v3.48, QA F-04): an admin account that has a
+    // password must present BOTH the password and an emailed one-time code.
+    function adminAuthInfo_(email, verifyRow) {
+      let adminPass = "", sheetAdmin = false;
+      const adminData = sheets.admin.getDataRange().getValues();
+      for (let j = 1; j < adminData.length; j++) {
+        if (em_(adminData[j][0]) === email) {
+          adminPass = String(adminData[j][5] === undefined || adminData[j][5] === null ? "" : adminData[j][5]);
+          if (adminData[j][3] === "Admin") sheetAdmin = true;
+        }
+      }
+      const userPass = verifyRow ? String(verifyRow[14] === undefined || verifyRow[14] === null ? "" : verifyRow[14]) : "";
+      const admin = sheetAdmin || (verifyRow && verifyRow[9] === "Admin") || isSuperAdmin(email);
+      return { admin: !!admin, adminPass: adminPass, userPass: userPass, hasPassword: adminPass !== "" || userPass !== "" };
+    }
 
     function sendJSON(obj) {
       return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -256,13 +286,18 @@ function handleRequest(e) {
 
       const rows = sheets.verify.getDataRange().getValues();
       if (rows[rowIdx - 1][4] !== token) return sendJSON({ success: false, message: "Unauthorized" });
+      // Password policy (v3.48, QA TC-AUTH-05): weak passwords are rejected
+      // with guidance instead of being silently ignored.
+      if (newPassword && (String(newPassword).length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword) || String(newPassword).toLowerCase() === email)) {
+        return sendJSON({ success: false, message: "Password must be at least 8 characters and include letters and numbers." });
+      }
 
       if (fullName) sheets.verify.getRange(rowIdx, 11).setValue(safe_(String(fullName).slice(0, 100))); // Col K
       if (phone) sheets.verify.getRange(rowIdx, 17).setValue(txt_(String(phone).slice(0, 30)));         // Col Q
       if (college) sheets.verify.getRange(rowIdx, 18).setValue(safe_(String(college).slice(0, 150)));   // Col R
       
       // Update Password if provided (Optional)
-      if (newPassword && newPassword.length >= 4) {
+      if (newPassword) {
         sheets.verify.getRange(rowIdx, 15).setValue(txt_(newPassword)); // Col O
         // Also update in Admin sheet if exists
         const adminRows = sheets.admin.getDataRange().getValues();
@@ -366,6 +401,8 @@ function handleRequest(e) {
 
       const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.(com|org|edu|net|gov|np|org\.np)$/;
       if (!emailRegex.test(email)) return sendJSON({ success: false, message: "Invalid email format" });
+      // v3.48 (QA F-02): Terms of Service + Privacy Policy must be accepted
+      if (e.parameter.acceptTerms !== "yes") return sendJSON({ success: false, message: "Please accept the Terms of Service and Privacy Policy (reload the page if you don't see the checkbox)." });
 
       const rows = sheets.verify.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
@@ -380,7 +417,7 @@ function handleRequest(e) {
       }
 
       // Log to Pending (Col F stores referral code used during registration)
-      sheets.pending.appendRow([new Date(), email, safe_(String(ip || "").slice(0, 60)), safe_(String(location || "").slice(0, 120)), "Pending", safe_(String(referralCode || "").trim().toUpperCase().slice(0, 20))]);
+      sheets.pending.appendRow([new Date(), email, safe_(String(ip || "").slice(0, 60)), safe_(String(location || "").slice(0, 120)), "Pending", safe_(String(referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString()]);
       return sendJSON({ success: true, message: "Request sent to Admin. Please wait for approval email." });
     }
 
@@ -423,6 +460,7 @@ function handleRequest(e) {
 
       // Update Pending Status
       sheets.pending.getRange(pendingRowIdx, 5).setValue("Approved");
+      audit_(email, "approveUser", targetEmail, "");
 
       // Credit Referrer (if referral code was supplied at registration)
       if (pendingReferralCode) {
@@ -512,6 +550,11 @@ function handleRequest(e) {
       }
 
       if (isBlocked) return sendJSON({ success: false, message: "🚫 Account is blocked." });
+      // v3.48 admin 2FA: code-only sign-in is a single factor — admins with
+      // a password are sent to the password + emailed-code flow instead.
+      if (adminAuthInfo_(email, rows[foundRow - 1]).admin && adminAuthInfo_(email, rows[foundRow - 1]).hasPassword) {
+        return sendJSON({ success: false, adminPasswordRequired: true, message: "Admin accounts sign in with password + emailed code. Choose \"Login with Password\"." });
+      }
 
       const lastSent = rows[foundRow - 1][3];
       if (lastSent) {
@@ -527,6 +570,8 @@ function handleRequest(e) {
       sheets.verify.getRange(foundRow, 8).setValue("No");
 
       if (sheets.backup) sheets.backup.appendRow([email, code, new Date(), "", safe_(ip), safe_(location)]);
+      // v3.48: sign-in codes expire 10 minutes after sending (see verifyCode)
+      CacheService.getScriptCache().put("otpsent_" + email, String(Date.now()), 21600);
 
       try {
         // v3.35 branded code mail: code in the subject (visible on the
@@ -536,11 +581,11 @@ function handleRequest(e) {
           <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Your sign-in code</h2>
           <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Use this 6-digit code to sign in to <b>Aushadhi License Hub</b> as<br><b>${email}</b></p>
           ${brandCodeBox_(code, "ENTER THIS CODE")}
-          <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">Requesting a new code replaces this one.</p>
+          <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes. Requesting a new code replaces this one.</p>
           ${brandSecurityNote_("this code")}
           <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't request a code? You can safely ignore this email — your account stays protected.</p>
           ${brandSignOff_()}`;
-        const plain = `Your Aushadhi License Hub sign-in code: ${code}\n\nEnter this code on the sign-in screen. Requesting a new code replaces this one.\n\nNever share this code — the Aushadhi License Hub team will never ask for it.${SIG_PLAIN_}`;
+        const plain = `Your Aushadhi License Hub sign-in code: ${code}\n\nEnter this code on the sign-in screen. It expires in 10 minutes; requesting a new code replaces this one.\n\nNever share this code — the Aushadhi License Hub team will never ask for it.${SIG_PLAIN_}`;
         GmailApp.sendEmail(email, code + " is your Aushadhi License Hub sign-in code", plain, brandMailOpts_(inner));
       } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
 
@@ -588,14 +633,11 @@ function handleRequest(e) {
 
       if (foundRowIdx === -1) return sendJSON({ success: false, message: "User not found" });
 
+      const auth = adminAuthInfo_(email, rows[foundRowIdx - 1]);
+      const pwKey = "pw2fa_" + email;
+
       if (method === 'password') {
-        let adminPass = "";
-        const adminData = sheets.admin.getDataRange().getValues();
-        for (let j = 1; j < adminData.length; j++) {
-          if (em_(adminData[j][0]) === email) adminPass = String(adminData[j][5] === undefined || adminData[j][5] === null ? "" : adminData[j][5]);
-        }
-        const rawUserPass = rows[foundRowIdx - 1][14]; // Col O
-        const userPass = String(rawUserPass === undefined || rawUserPass === null ? "" : rawUserPass);
+        const adminPass = auth.adminPass, userPass = auth.userPass; // Col O
 
         // Empty stored passwords never match (previously "" === "" let anyone in).
         if ((adminPass !== "" && secret === adminPass) || (userPass !== "" && secret === userPass)) {
@@ -604,11 +646,51 @@ function handleRequest(e) {
           noteFail_(foundRowIdx);
           return sendJSON({ success: false, message: "Invalid email or password." });
         }
+        // v3.48 admin 2FA (QA F-04): password alone never opens an admin
+        // session — a one-time code is emailed and must be entered next.
+        if (auth.admin) {
+          cache.remove(failKey);
+          const lastSent = rows[foundRowIdx - 1][3];
+          const recent = rows[foundRowIdx - 1][2] === "Pending2FA" && rows[foundRowIdx - 1][1] && lastSent && (new Date() - new Date(lastSent)) < 60000;
+          if (!recent) {
+            const code2 = sixDigit_();
+            sheets.verify.getRange(foundRowIdx, 2).setValue(code2);
+            sheets.verify.getRange(foundRowIdx, 3).setValue("Pending2FA");
+            sheets.verify.getRange(foundRowIdx, 4).setValue(new Date());
+            cache.put("otpsent_" + email, String(Date.now()), 21600);
+            try {
+              const inner = `
+                <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Admin sign-in confirmation</h2>
+                <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Your password was accepted for the admin account<br><b>${email}</b>. Enter this code to finish signing in:</p>
+                ${brandCodeBox_(code2, "ADMIN SIGN-IN CODE")}
+                <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes.</p>
+                ${brandSecurityNote_("this code")}
+                <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't try to sign in? Someone may know your password — change it in Settings right away.</p>
+                ${brandSignOff_()}`;
+              const plain = `Admin sign-in code for Aushadhi License Hub: ${code2}\n\nYour password was accepted for ${email}. Enter this code to finish signing in. It expires in 10 minutes.\n\nDidn't try to sign in? Change your password right away.${SIG_PLAIN_}`;
+              GmailApp.sendEmail(email, code2 + " is your Aushadhi License Hub admin sign-in code", plain, brandMailOpts_(inner));
+            } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
+          }
+          cache.put(pwKey, "1", 600);
+          return sendJSON({ success: false, otpRequired: true, message: "Password accepted — enter the 6-digit code we emailed you." });
+        }
       } else {
+        // Admins with a password must have passed the password step first.
+        if (auth.admin && auth.hasPassword && !cache.get(pwKey)) {
+          return sendJSON({ success: false, adminPasswordRequired: true, message: "Admin accounts sign in with password + emailed code. Choose \"Login with Password\"." });
+        }
         const stored = String(rows[foundRowIdx - 1][1] === undefined || rows[foundRowIdx - 1][1] === null ? "" : rows[foundRowIdx - 1][1]).trim();
         if (!stored || stored !== secret) {
           noteFail_(foundRowIdx);
           return sendJSON({ success: false, message: stored ? "Invalid Code" : "No active code — please request a new one." });
+        }
+        // Expiry (v3.48): emailed sign-in/2FA codes live 10 minutes; codes
+        // from the approval email (no send stamp) are honoured for 7 days.
+        const sentStamp = Number(cache.get("otpsent_" + email)) || 0;
+        const sheetSent = rows[foundRowIdx - 1][3] ? new Date(rows[foundRowIdx - 1][3]).getTime() : 0;
+        if ((sentStamp && Date.now() - sentStamp > 600000) || (!sentStamp && sheetSent && Date.now() - sheetSent > 7 * 86400000)) {
+          sheets.verify.getRange(foundRowIdx, 2).setValue("");
+          return sendJSON({ success: false, message: "This code has expired — please request a new one." });
         }
         isValid = true;
       }
@@ -618,6 +700,8 @@ function handleRequest(e) {
         const now = new Date();
 
         cache.remove(failKey);
+        cache.remove(pwKey);
+        cache.remove("otpsent_" + email);
         if (method !== 'password') sheets.verify.getRange(foundRowIdx, 2).setValue(""); // one-time code
         sheets.verify.getRange(foundRowIdx, 3).setValue("Verified");
         sheets.verify.getRange(foundRowIdx, 4).setValue(now);
@@ -731,6 +815,9 @@ function handleRequest(e) {
     }
 
     if (type === "getMCQs") {
+      // v3.48 (QA F-06/RBAC): the live question bank is served to signed-in,
+      // approved accounts only — never to anonymous callers.
+      if (!isValidUser(e.parameter.email, e.parameter.token)) return sendJSON({ success: false, message: "Unauthorized" });
       return sendJSON({ success: true, mcqs: parseMcqSheet_(sheets.mcq.getDataRange().getValues()) });
     }
 
@@ -792,6 +879,7 @@ function handleRequest(e) {
         if (em_(rows[i][0]) === targetEmail) {
           const newVal = (rows[i][6] === "Blocked") ? "" : "Blocked";
           sheets.verify.getRange(i + 1, 7).setValue(newVal);
+          audit_(email, newVal ? "blockUser" : "unblockUser", targetEmail, "");
           return sendJSON({ success: true, blocked: newVal });
         }
       }
@@ -825,6 +913,7 @@ function handleRequest(e) {
       const row = new Array(width).fill("");
       for (const k in vals) if (info.cols[k] !== undefined) row[info.cols[k]] = safe_(vals[k]);
       sheets.mcq.appendRow(row);
+      audit_(email, "addMCQ", qnumber, JSON.stringify(vals));
       return sendJSON({ success: true, message: "MCQ Added" });
     }
 
@@ -836,9 +925,43 @@ function handleRequest(e) {
       const info = mcqCols_(data);
       const qCol = info && info.cols.qnumber !== undefined ? info.cols.qnumber : 2;
       for (let i = (info ? info.headerIdx + 1 : 1); i < data.length; i++) {
-        if (String(data[i][qCol]) == String(qnumber)) { sheets.mcq.deleteRow(i + 1); return sendJSON({ success: true, message: "MCQ Deleted" }); }
+        if (String(data[i][qCol]) == String(qnumber)) {
+          // Snapshot the full row (with its headings) BEFORE deleting it.
+          const snap = {};
+          (data[info ? info.headerIdx : 0] || []).forEach((h, c) => { snap[String(h || ("Col" + (c + 1)))] = data[i][c]; });
+          audit_(email, "deleteMCQ", qnumber, JSON.stringify(snap));
+          sheets.mcq.deleteRow(i + 1);
+          return sendJSON({ success: true, message: "MCQ Deleted" });
+        }
       }
       return sendJSON({ success: false, message: "MCQ not found" });
+    }
+
+    // v3.48 (QA F-04 / TC-RBAC-03): Create Admin needs a FRESH one-time
+    // code emailed to the super admin — a stolen session token alone cannot
+    // grant privileges. Code: 10 min, single use, 5 wrong tries burn it.
+    if (type === "sendAdminActionCode") {
+      const { email, token } = e.parameter;
+      if (!isSuperAdmin(email) || !isAdmin(email, token)) return sendJSON({ success: false, message: "Super Admin only." });
+      const ac = CacheService.getScriptCache();
+      if (ac.get("aotpts_" + email)) return sendJSON({ success: true, message: "A confirmation code was sent less than a minute ago — check your inbox." });
+      const code = sixDigit_();
+      ac.put("aotp_" + email, code, 600);
+      ac.remove("aotpf_" + email);
+      ac.put("aotpts_" + email, "1", 60);
+      try {
+        const inner = `
+          <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Confirm admin action</h2>
+          <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Someone signed in as <b>${email}</b> is creating or changing an account in the Admin panel. Enter this code to confirm:</p>
+          ${brandCodeBox_(code, "CONFIRMATION CODE")}
+          <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes and works once.</p>
+          ${brandSecurityNote_("this code")}
+          <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Not you? Do not enter the code, sign out everywhere and change your password.</p>
+          ${brandSignOff_()}`;
+        const plain = `Aushadhi License Hub admin confirmation code: ${code}\n\nSomeone signed in as ${email} is creating or changing an account. Enter this code to confirm. It expires in 10 minutes.\n\nNot you? Do not enter the code and change your password.${SIG_PLAIN_}`;
+        GmailApp.sendEmail(email, code + " is your Aushadhi License Hub admin confirmation code", plain, brandMailOpts_(inner));
+      } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
+      return sendJSON({ success: true, message: "Confirmation code sent to " + email });
     }
 
     if (type === "addAdminUser") {
@@ -849,7 +972,17 @@ function handleRequest(e) {
       if (!newEmail || !EMAIL_RE_.test(newEmail)) return sendJSON({ success: false, message: "Enter a valid email address." });
       const role = e.parameter.role === "User" ? "User" : "Admin";
       const fullName = String(e.parameter.fullName || newEmail.split('@')[0]).slice(0, 100);
-      if (!password || String(password).length < 6) return sendJSON({ success: false, message: "Password must be at least 6 characters." });
+      if (!password || String(password).length < 8) return sendJSON({ success: false, message: "Password must be at least 8 characters." });
+      const ac = CacheService.getScriptCache();
+      const wantCode = ac.get("aotp_" + email);
+      const codeTries = Number(ac.get("aotpf_" + email)) || 0;
+      if (!wantCode || codeTries >= 5) return sendJSON({ success: false, otpRequired: true, message: "Confirmation code missing or expired — request a new one." });
+      if (String(e.parameter.otp || "").trim() !== String(wantCode)) {
+        ac.put("aotpf_" + email, String(codeTries + 1), 600);
+        return sendJSON({ success: false, otpRequired: true, message: "Wrong confirmation code." });
+      }
+      ac.remove("aotp_" + email);
+      ac.remove("aotpf_" + email);
       // Admin sheet: update the existing row or append one
       const adminRows = sheets.admin.getDataRange().getValues();
       let adminRow = -1;
@@ -868,6 +1001,7 @@ function handleRequest(e) {
       } else {
         sheets.verify.appendRow([newEmail, "", "Active", "", "", 0, "", "No", "", role, safe_(fullName), "", "", "", txt_(password), "", "", "", generateReferralCode(newEmail), 0]);
       }
+      audit_(email, adminRow > 0 || vRow > 0 ? "updateAccount" : "createAccount", newEmail, JSON.stringify({ role: role, fullName: fullName }));
       return sendJSON({ success: true, message: (adminRow > 0 || vRow > 0 ? "Account updated: " : "Account created: ") + newEmail + " (" + role + ")" });
     }
 
@@ -942,6 +1076,7 @@ function handleRequest(e) {
         if (!match) return sendJSON({ success: false, message: "Stored data does not match the original file — the upload was corrupted. Please retry the upload." });
       }
       sheets.pdfLib.appendRow([safe_(id), safe_(name), safe_(category || "Notes"), safe_(desc || ""), Number(sizeBytes) || 0, nParts, Number(partChars) || 500000, email, new Date(), true, expected]);
+      audit_(email, "publishPdf", id, String(name || "") + " · sha256 " + expected);
       return sendJSON({ success: true, message: "PDF published to the Study Materials panel" });
     }
 
@@ -992,6 +1127,7 @@ function handleRequest(e) {
       for (let i = 1; i < lib.length; i++) {
         if (String(lib[i][0]) === String(id)) {
           sheets.pdfLib.getRange(i + 1, 10).setValue("FALSE"); // Active → FALSE
+          audit_(email, "deletePdf", id, String(lib[i][1] || ""));
           const chunks = sheets.pdfChunks.getDataRange().getValues();
           for (let j = chunks.length - 1; j >= 1; j--) {
             if (String(chunks[j][0]) === String(id)) sheets.pdfChunks.deleteRow(j + 1);
@@ -1022,6 +1158,7 @@ function handleRequest(e) {
       return sendJSON({
         success: true,
         spreadsheet: ss.getName(),
+        version: APP_VERSION_,
         message: "All sheets verified. Missing sheets/headers were auto-created.",
         sheets: report
       });

@@ -14,4 +14,12 @@ r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/assets/logo-51
 ok('asset still served', r.status === 200 && r.headers.get('content-type') === 'image/png');
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getMCQs'), {});
 ok('GET API proxied', r.status === 200);
+const hdrOk = (h) => h.get('strict-transport-security') && h.get('x-content-type-options') === 'nosniff' && h.get('x-frame-options') === 'SAMEORIGIN' && /frame-ancestors/.test(h.get('content-security-policy') || '') && h.get('referrer-policy');
+ok('security headers on app/API responses (QA F-09)', hdrOk(r.headers));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/'), {});
+ok('security headers on HTML page', hdrOk(r.headers));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/privacy.html'), {});
+ok('privacy page served from repo with strict CSP', r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && /default-src 'none'/.test(r.headers.get('content-security-policy')));
+r = await w.fetch(new Request('http://aushadhi.cprecnepal.org.np/?a=1'), {});
+ok('HTTP → HTTPS 301 (TC-SEC-02)', r.status === 301 && r.headers.get('location') === 'https://aushadhi.cprecnepal.org.np/?a=1');
 process.exit(f ? 1 : 0);
