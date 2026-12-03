@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.50";
+const APP_VERSION_ = "3.51";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return handleRequest(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -157,13 +157,110 @@ function handleRequest(e) {
       }
       return removed;
     }
-    if (locked) { try { purgeOldLogs_(false); } catch (err) {} }
+    if (locked) {
+      try {
+        const ranPurge = !CacheService.getScriptCache().get("purge_ts");
+        purgeOldLogs_(false);
+        if (ranPurge) migratePasswords_(10);
+      } catch (err) {}
+    }
+
+    // Upload safety scan (v3.51). bytes: signed Byte[] from base64Decode.
+    function scanUpload_(bytes) {
+      const u = (i) => bytes[i] & 0xff;
+      const str = (from, to) => {
+        let out = "";
+        for (let i = from; i < to; i += 8192) out += String.fromCharCode.apply(null, bytes.slice(i, Math.min(to, i + 8192)).map(b => b & 0xff));
+        return out;
+      };
+      if (bytes.length < 8) return { ok: false, reason: "The file is empty or too small." };
+      const head = str(0, 5);
+      if (head === "%PDF-") {
+        // Decode #xx escapes in names (/J#61vaScript) before looking.
+        const body = str(0, bytes.length).replace(/#([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+        const bad = [
+          [/\/JavaScript\b/, "the PDF contains JavaScript"],
+          [/\/JS\s*[(<\[]|\/JS\s+\d+\s+\d+\s+R/, "the PDF contains JavaScript"],
+          [/\/Launch\b/, "the PDF tries to launch programs"],
+          [/\/EmbeddedFiles?\b/, "the PDF has embedded files"],
+          [/\/RichMedia\b/, "the PDF has embedded media/Flash"],
+          [/\/(SubmitForm|ImportData)\b/, "the PDF sends or imports data"]
+        ];
+        for (const [re, why] of bad) if (re.test(body)) return { ok: false, reason: why + ". Please export a clean PDF (e.g. Print → Save as PDF) and upload that." };
+        return { ok: true, kind: "pdf" };
+      }
+      if (u(0) === 0x50 && u(1) === 0x4b && u(2) === 0x03 && u(3) === 0x04) {
+        // ZIP: read the central directory file names (not compressed data).
+        let eocd = -1;
+        for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+          if (u(i) === 0x50 && u(i + 1) === 0x4b && u(i + 2) === 0x05 && u(i + 3) === 0x06) { eocd = i; break; }
+        }
+        if (eocd < 0) return { ok: false, reason: "the presentation file is damaged." };
+        const le16 = (i) => u(i) | (u(i + 1) << 8), le32 = (i) => (u(i) | (u(i + 1) << 8) | (u(i + 2) << 16)) + u(i + 3) * 16777216;
+        const count = le16(eocd + 10);
+        let p = le32(eocd + 16);
+        const names = [];
+        for (let k = 0; k < count && p + 46 <= bytes.length; k++) {
+          if (le32(p) !== 0x02014b50) break;
+          const nl = le16(p + 28), xl = le16(p + 30), cl = le16(p + 32);
+          names.push(str(p + 46, p + 46 + nl));
+          p += 46 + nl + xl + cl;
+        }
+        if (!names.some(n => n === "[Content_Types].xml") || !names.some(n => /^ppt\//.test(n))) return { ok: false, reason: "only PDF or PowerPoint (.pptx) files can be uploaded." };
+        const badName = names.find(n => /vbaProject\.bin$|(^|\/)activeX\/|oleObject\d*\.bin$|\.(exe|dll|bat|cmd|com|scr|vbs|js|jar|ps1|msi|hta)$/i.test(n));
+        if (badName) return { ok: false, reason: "the presentation contains macros or embedded programs (" + badName.split("/").pop() + ")." };
+        return { ok: true, kind: "pptx" };
+      }
+      return { ok: false, reason: "only PDF or PowerPoint (.pptx) files can be uploaded." };
+    }
 
     function sha256Hex_(text) {
       try {
         const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text));
         return d.map(b => ((b & 0xff) < 16 ? "0" : "") + (b & 0xff).toString(16)).join("");
       } catch (err) { return ""; }
+    }
+
+    // ── Password hashing (v3.51): passwords are no longer stored readable.
+    // Format "h1$<rounds>$<salt>$<hex>" = iterated, salted HMAC-SHA256.
+    // Old plain-text passwords still work once and are re-saved hashed at the
+    // next successful sign-in (plus a small background batch, see
+    // migratePasswords_), so nobody is locked out by the upgrade.
+    function pwHash_(pw, salt, rounds) {
+      salt = salt || Utilities.getUuid().replace(/-/g, "").slice(0, 16);
+      rounds = rounds || 200; // literal: this runs before later const declarations (TDZ)
+      const hex = (b) => b.map(x => ((x & 0xff) < 16 ? "0" : "") + (x & 0xff).toString(16)).join("");
+      let h = hex(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, salt, String(pw)));
+      for (let i = 1; i < rounds; i++) h = hex(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, h + salt, String(pw)));
+      return "h1$" + rounds + "$" + salt + "$" + h;
+    }
+    function isPwHash_(v) { return /^h1\$\d+\$[0-9A-Za-z]+\$[0-9a-f]{64}$/.test(String(v || "")); }
+    // → { ok, legacy } ; tolerant of stray leading/trailing spaces (v3.50).
+    function pwCheck_(input, stored) {
+      stored = String(stored === undefined || stored === null ? "" : stored);
+      input = String(input === undefined || input === null ? "" : input);
+      if (stored.trim() === "" || input.trim() === "") return { ok: false, legacy: false };
+      if (isPwHash_(stored)) {
+        const parts = stored.split("$");
+        const tryOne = (x) => pwHash_(x, parts[2], Number(parts[1])) === stored;
+        return { ok: tryOne(input) || (input.trim() !== input && tryOne(input.trim())), legacy: false };
+      }
+      return { ok: input === stored || input.trim() === stored.trim(), legacy: true };
+    }
+    // Background upgrade of remaining plain-text passwords, a few per run.
+    function migratePasswords_(limit) {
+      let n = 0;
+      const vd = sheets.verify.getDataRange().getValues();
+      for (let i = 1; i < vd.length && n < limit; i++) {
+        const v = String(vd[i][14] === undefined || vd[i][14] === null ? "" : vd[i][14]);
+        if (v.trim() !== "" && !isPwHash_(v)) { sheets.verify.getRange(i + 1, 15).setValue(txt_(pwHash_(v.trim()))); n++; }
+      }
+      const ad = sheets.admin.getDataRange().getValues();
+      for (let i = 1; i < ad.length && n < limit; i++) {
+        const v = String(ad[i][5] === undefined || ad[i][5] === null ? "" : ad[i][5]);
+        if (v.trim() !== "" && !isPwHash_(v)) { sheets.admin.getRange(i + 1, 6).setValue(txt_(pwHash_(v.trim()))); n++; }
+      }
+      return n;
     }
 
     // ── Authenticator-app 2FA (v3.49, RFC 6238 TOTP, 30 s, 6 digits) for
@@ -273,7 +370,7 @@ function handleRequest(e) {
           </div>
           <div style="padding:28px 28px 12px;">${inner}</div>
           <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;text-align:center;">
-            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal<br>Support: <a href="mailto:support@aushadhi.cprecnepal.org.np" style="color:#6b7280;text-decoration:underline;">support@aushadhi.cprecnepal.org.np</a><br>This is an automated message.</p>
+            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal<br>This is an automated message.</p>
           </div>
         </div>
       </div>`;
@@ -309,12 +406,11 @@ function handleRequest(e) {
         <img src="https://aushadhi.cprecnepal.org.np/assets/mail-signature-banner.png" width="200" height="43" alt="Aushadhi License Hub — CPREC Nepal" style="display:block;margin:6px 0;border:0;">
         <span style="font-size:18px;font-weight:600;">Aushadhi License Hub - Support Team</span><br>
         B.Pharmacy License Exam Preparation · CPREC Nepal<br>
-        🌐 <a href="https://aushadhi.cprecnepal.org.np/" style="color:#1155cc;">aushadhi.cprecnepal.org.np</a> ·
         ✉ <a href="mailto:${SUPPORT_EMAIL_}" style="color:#1155cc;">${SUPPORT_EMAIL_}</a>
       </div>`;
     }
     // Plain-text twin for clients that block HTML.
-    const SIG_PLAIN_ = "\n\nWarm Regards,\n\nAushadhi License Hub - Support Team\nB.Pharmacy License Exam Preparation · CPREC Nepal\n🌐 aushadhi.cprecnepal.org.np · ✉ support@aushadhi.cprecnepal.org.np";
+    const SIG_PLAIN_ = "\n\nWarm Regards,\n\nAushadhi License Hub - Support Team\nB.Pharmacy License Exam Preparation · CPREC Nepal\n✉ support@aushadhi.cprecnepal.org.np";
 
     // Sender (v3.43): all automated mail goes out as support@aushadhi.cprecnepal.org.np.
     // GmailApp throws on a `from` that isn't a verified "Send mail as" alias,
@@ -346,6 +442,37 @@ function handleRequest(e) {
     // =========================================
 
     // GET PROFILE DATA
+    // ── Session expiry (v3.51): a sign-in lasts 30 days for students and
+    // 24 hours for admins, counted from the sign-in time (col L). Expired
+    // tokens are wiped and the app returns to the sign-in screen.
+    const SESSION_MS_USER_ = 30 * 86400000, SESSION_MS_ADMIN_ = 24 * 3600000;
+    if (e.parameter.token && e.parameter.email && type !== "verifyCode" && type !== "sendCode") {
+      const vAll = sheets.verify.getDataRange().getValues();
+      let sRow = -1;
+      for (let i = 1; i < vAll.length; i++) if (em_(vAll[i][0]) === e.parameter.email) { sRow = i + 1; break; }
+      if (sRow > 0) {
+        const sv = vAll[sRow - 1];
+        if (sv[4] && String(sv[4]) === String(e.parameter.token)) {
+          const lt = sv[11] ? new Date(sv[11]).getTime() : NaN;
+          const age = Date.now() - lt;
+          // The admin sheet is only consulted when the age is between the two limits.
+          const expired = !isNaN(lt) && (age > SESSION_MS_USER_ || (age > SESSION_MS_ADMIN_ &&
+            (sv[9] === "Admin" || isSuperAdmin(e.parameter.email) || adminAuthInfo_(e.parameter.email, sv).admin)));
+          if (isNaN(lt)) {
+            if (locked) sheets.verify.getRange(sRow, 12).setValue(new Date()); // pre-v3.51 session: start the clock now
+          } else if (expired) {
+            if (locked) {
+              sheets.verify.getRange(sRow, 5).setValue("");
+              sheets.verify.getRange(sRow, 8).setValue("No");
+              const ad = sheets.admin.getDataRange().getValues();
+              for (let k = 1; k < ad.length; k++) if (em_(ad[k][0]) === e.parameter.email) sheets.admin.getRange(k + 1, 5).setValue("");
+            }
+            return sendJSON({ success: false, sessionExpired: true, message: "Your session has expired — please sign in again." });
+          }
+        }
+      }
+    }
+
     if (type === "getProfile") {
       const { email, token } = e.parameter;
       const rowIdx = getUserRow(email);
@@ -392,12 +519,13 @@ function handleRequest(e) {
       
       // Update Password if provided (Optional)
       if (newPassword) {
-        sheets.verify.getRange(rowIdx, 15).setValue(txt_(newPassword)); // Col O
+        const newHash = pwHash_(newPassword);
+        sheets.verify.getRange(rowIdx, 15).setValue(txt_(newHash)); // Col O (hashed, v3.51)
         // Also update in Admin sheet if exists
         const adminRows = sheets.admin.getDataRange().getValues();
         for(let i=1; i<adminRows.length; i++) {
           if(em_(adminRows[i][0]) === email) {
-            sheets.admin.getRange(i+1, 6).setValue(txt_(newPassword));
+            sheets.admin.getRange(i+1, 6).setValue(txt_(newHash));
           }
         }
       }
@@ -548,7 +676,7 @@ function handleRequest(e) {
       // 10:Name, 11:LoginTime, 12:LastActive, 13:Duration, 14:Password, 15:Avatar, 16:Phone, 17:College, 18:RefCode, 19:RefCount
       sheets.verify.appendRow([
         targetEmail, code, "Pending", new Date(), "", 0, "", "No", "", "User", 
-        targetEmail.split('@')[0], "", "", "", txt_(password), 
+        targetEmail.split('@')[0], "", "", "", txt_(pwHash_(password)), 
         "", "", "", refCode, 0
       ]);
 
@@ -744,9 +872,17 @@ function handleRequest(e) {
         // Empty stored passwords never match (previously "" === "" let anyone in).
         // v3.50: stray leading/trailing spaces (copy-paste from the approval
         // email, phone keyboards) no longer cause a false "wrong password".
-        const pwMatch_ = (p) => p.trim() !== "" && (secret === p || secret.trim() === p.trim());
-        if (pwMatch_(adminPass) || pwMatch_(userPass)) {
+        const okA = pwCheck_(secret, adminPass), okU = pwCheck_(secret, userPass);
+        if (okA.ok || okU.ok) {
           isValid = true;
+          // v3.51: upgrade a plain-text password to a hash on first use
+          try {
+            if (okU.ok && okU.legacy) sheets.verify.getRange(foundRowIdx, 15).setValue(txt_(pwHash_(userPass.trim())));
+            if (okA.ok && okA.legacy) {
+              const ad = sheets.admin.getDataRange().getValues();
+              for (let k = 1; k < ad.length; k++) if (em_(ad[k][0]) === email) sheets.admin.getRange(k + 1, 6).setValue(txt_(pwHash_(adminPass.trim())));
+            }
+          } catch (err) {}
         } else {
           noteFail_(foundRowIdx);
           return sendJSON({ success: false, message: "Invalid email or password." });
@@ -936,7 +1072,10 @@ function handleRequest(e) {
       // v3.48 (QA F-06/RBAC): the live question bank is served to signed-in,
       // approved accounts only — never to anonymous callers.
       if (!isValidUser(e.parameter.email, e.parameter.token)) return sendJSON({ success: false, message: "Unauthorized" });
-      return sendJSON({ success: true, mcqs: parseMcqSheet_(sheets.mcq.getDataRange().getValues()) });
+      // v3.51: the bundled study sets live in StudySets.gs (server side) and
+      // are no longer shipped inside the public page.
+      const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
+      return sendJSON({ success: true, mcqs: studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())) });
     }
 
     if (type === "saveScore") {
@@ -1270,18 +1409,18 @@ function handleRequest(e) {
       let adminRow = -1;
       for (let i = 1; i < adminRows.length; i++) if (em_(adminRows[i][0]) === newEmail) { adminRow = i + 1; break; }
       if (adminRow > 0) {
-        sheets.admin.getRange(adminRow, 2, 1, 5).setValues([[safe_(fullName), "Active", role, adminRows[adminRow - 1][4], txt_(password)]]);
+        sheets.admin.getRange(adminRow, 2, 1, 5).setValues([[safe_(fullName), "Active", role, adminRows[adminRow - 1][4], txt_(pwHash_(password))]]);
       } else {
-        sheets.admin.appendRow([newEmail, safe_(fullName), "Active", role, "", txt_(password), new Date()]);
+        sheets.admin.appendRow([newEmail, safe_(fullName), "Active", role, "", txt_(pwHash_(password)), new Date()]);
       }
       // Verify sheet: update role/name/password, or append with the standard
       // 20 columns (5:Count=0, 6:Blocked="").
       const vRow = getUserRow(newEmail);
       if (vRow > 0) {
         sheets.verify.getRange(vRow, 10, 1, 2).setValues([[role, safe_(fullName)]]);
-        sheets.verify.getRange(vRow, 15).setValue(txt_(password));
+        sheets.verify.getRange(vRow, 15).setValue(txt_(pwHash_(password)));
       } else {
-        sheets.verify.appendRow([newEmail, "", "Active", "", "", 0, "", "No", "", role, safe_(fullName), "", "", "", txt_(password), "", "", "", generateReferralCode(newEmail), 0]);
+        sheets.verify.appendRow([newEmail, "", "Active", "", "", 0, "", "No", "", role, safe_(fullName), "", "", "", txt_(pwHash_(password)), "", "", "", generateReferralCode(newEmail), 0]);
       }
       audit_(email, adminRow > 0 || vRow > 0 ? "updateAccount" : "createAccount", newEmail, JSON.stringify({ role: role, fullName: fullName }));
       return sendJSON({ success: true, message: (adminRow > 0 || vRow > 0 ? "Account updated: " : "Account created: ") + newEmail + " (" + role + ")" });
@@ -1338,6 +1477,23 @@ function handleRequest(e) {
       const nParts = Number(parts) || 1;
       for (let p = 0; p < nParts; p++) {
         if (!have[p]) return sendJSON({ success: false, message: "Upload incomplete — part " + p + " missing. Please retry the upload." });
+      }
+      // CONTENT SCAN (v3.51): only real PDF / PPTX files are published, and
+      // files carrying active content (PDF JavaScript, launch actions,
+      // embedded files; PPTX macros, ActiveX, OLE objects or executables)
+      // are refused. Heuristic, not an antivirus — see SOP.
+      let fileBytes = null;
+      try {
+        const all = [];
+        for (let p = 0; p < nParts; p++) all.push(partsB64[p] || "");
+        fileBytes = Utilities.base64Decode(all.join(""));
+      } catch (err) { fileBytes = null; }
+      const scan = fileBytes ? scanUpload_(fileBytes) : { ok: false, reason: "The file could not be read." };
+      if (!scan.ok) {
+        const cd = sheets.pdfChunks.getDataRange().getValues();
+        for (let j = cd.length - 1; j >= 1; j--) if (String(cd[j][0]) === String(id)) sheets.pdfChunks.deleteRow(j + 1);
+        audit_(email, "rejectUpload", id, String(name || "") + " · " + scan.reason);
+        return sendJSON({ success: false, message: "Upload refused: " + scan.reason });
       }
       // INTEGRITY GATE (v3.30): the client sends the SHA-256 of the ORIGINAL
       // file bytes. If the bytes reassembled from the sheet do not hash to
@@ -1428,6 +1584,11 @@ function handleRequest(e) {
     // so a success response also proves initialization worked. Use:
     //   …/exec?type=diagnose
     if (type === "diagnose" || type === "setupSheets") {
+      // v3.51: anonymous callers only learn that the backend is up and its
+      // version; sheet names, headers and row counts need an admin session.
+      if (!isAdmin(e.parameter.email, e.parameter.token)) {
+        return sendJSON({ success: true, version: APP_VERSION_, message: "Backend OK. Sign in as an admin for the full sheet report." });
+      }
       const report = {};
       Object.keys(sheets).forEach(name => {
         const sh = sheets[name];

@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.51 — 2026-11-27 · Hardening + lighter page
+- **Passwords hashed:** salted, iterated HMAC-SHA256 (`h1$…`); existing plain-text passwords keep working and are converted at next sign-in (plus 10 per maintenance run).
+- **Sessions expire:** 30 days for students, 24 hours for admins (from sign-in); the app returns to the sign-in screen.
+- **`?type=diagnose`** shows only the version to anonymous callers; the sheet report needs an admin session.
+- **Upload safety scan:** only real PDF/PPTX accepted; PDFs with JavaScript, launch actions, embedded files, rich media or form submission and PPTX with macros, ActiveX, OLE objects or executables are refused (chunks deleted, refusal audited).
+- **Study sets moved server-side** (`StudySets.gs`, served by `getMCQs` to signed-in users): page 378 KB → 225 KB, and anonymous visitors no longer receive those 605 questions. The NPC set stays bundled (owner decision).
+- **Loading skeletons** for history, admin lists and study materials.
+- **Emails:** removed the duplicate "Support:" footer line and the site link in the signature (support address kept once).
+- `tools/inline-assets.py` no longer piles up duplicate closing markers; it now also regenerates `StudySets.gs`.
+
 ## v3.50 — 2026-11-27 · Login fixes (code + password)
 - **Fixed: "Login with Password" hid the password box** (toggle was inverted), so password sign-in was impossible from the login page; clicking twice showed the box but switched back to code mode.
 - **Code dialog:** says which address the code went to, **Resend** with a 60 s countdown, **Change email** / Esc to back out, digits-only box that submits itself at 6 digits (works with phone "paste code" / autofill), wrong code clears the box.
