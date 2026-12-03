@@ -2,7 +2,9 @@
 
 **Source:** *Nepal Pharmacy Council License Exam Question Collection* by Nabin Bist (PDF, 16 pages, 100 MCQs with explanations).
 
-**Files in this repo (GitHub = source of truth):**
+> **v3.49 — no longer published.** `mcqs-npc.json`, `mcqs-npc.csv` and `mcqs.xlsx` were removed from this repo because the repo is the public website (anyone could download the answer keys). Keep the master copies in CPREC Nepal's **private Google Drive**; `.gitignore` now blocks spreadsheets/CSVs/PDFs from being committed again. The 100-question NPC model set is still bundled in the app (`mcqs-npc-data.js`, inlined into `index.html`) by design.
+
+**Master files (private Drive, not in this repo):**
 - `mcqs-npc.json` — 100 MCQs in app format (`subject`, `college`, `qnumber`, `question`, `options[4]`, `answer`, `explanation`, `correctText`)
 - `mcqs-npc.csv` — same 100 MCQs in Google Sheets `MCQs` format (16 columns, matches `Code.gs`)
 
@@ -10,11 +12,11 @@
 
 ## Can we add these directly from GitHub? Yes.
 
-The data lives in this GitHub repo. To load into the live system:
+To load into the live system:
 
 ### Option A — Paste into Google Sheets (fastest, bulk)
 1. Open the `MCQs` sheet in the backend spreadsheet (`SS_ID` in `Code.gs`).
-2. Open `mcqs-npc.csv` from GitHub (raw view) → Select All → Copy.
+2. Open your private copy of `mcqs-npc.csv` (Drive) → Select All → Copy.
 3. Paste into the `MCQs` sheet starting at row 2 (below headers), columns A–P.
 4. Verify: open the app → Dashboard → Faculty: Pharmacy, Set: NPC → Start Quiz.
 

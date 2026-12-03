@@ -1,4 +1,4 @@
-const { call, ok, book, sent, cacheStore, done } = require('./backend-harness.cjs');
+const { call, ok, book, sent, cacheStore, done, nodeCrypto } = require('./backend-harness.cjs');
 const clearCache = () => { for (const k of Object.keys(cacheStore)) delete cacheStore[k]; };
 const rowOf = (em) => book.EmailVerifications.rows.find(x => x[0] === em);
 // v3.48 admin 2FA: password → emailed code → session
@@ -139,6 +139,70 @@ call({type:'sendCode', email:'student@gmail.com'});
 const otp2 = String(book.EmailVerifications.rows.find(x=>x[0]==='student@gmail.com')[1]);
 ok('OTP login', call({type:'verifyCode', email:'student@gmail.com', code:otp2}).success);
 ok('toggleBlock + blocked login refused', call({type:'toggleBlock', email:'admin@cprecnepal.org.np', token:adminTok, targetEmail:'Student@gmail.com'}).success && !call({type:'verifyCode', email:'student@gmail.com', code:'123456', method:'password'}).success);
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.48');
+// ---- v3.49 ----
+const b32d = (str) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, val = 0; const out = []; for (const c of str) { val = (val << 5) | A.indexOf(c); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
+const totp = (secret, off = 0) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + off)); const h = nodeCrypto.createHmac('sha1', b32d(secret)).update(b).digest(); const o = h[19] & 15; return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0'); };
+
+// busy lock: writes refused (retryable), reads still served
+global.__lockFree = false;
+ok('write refused with busy flag when lock is taken', call({type:'saveScore', email:'student@gmail.com', token:'x', score:'1', total:'1', percentage:'100'}).busy === true);
+ok('read still served when lock is taken', call({type:'getMCQs'}).busy !== true);
+global.__lockFree = true;
+
+// retention purge
+const old = new Date(Date.now() - 200 * 86400000), fresh = new Date();
+book.CodeBackups.rows.splice(1, 0, ['old@x.com', 1, old, '', '', '']);
+book.DeniedLogins.rows.splice(1, 0, [old, '', '', 'Not Registered: old@x.com']);
+book.UserActivity.rows.splice(1, 0, [old, 'old@x.com', 'Login', '', '', '']);
+book.UserActivity.rows.push([fresh, 'new@x.com', 'Login', '', '', '']);
+book.PendingRequests.rows.splice(1, 0, [old, 'oldreq@x.com', '1.2.3.4', 'Kathmandu', 'Approved', '', 'Yes']);
+delete cacheStore['purge_ts']; call({type:'diagnose'});
+ok('old security logs purged (30/90/180 days)', !book.CodeBackups.rows.some(r => r[0]==='old@x.com') && !book.DeniedLogins.rows.some(r => String(r[3]).includes('old@x.com')) && !book.UserActivity.rows.some(r => r[1]==='old@x.com'));
+const oldReq = book.PendingRequests.rows.find(r => r[1]==='oldreq@x.com');
+ok('old request IP/location blanked, consent kept', oldReq && oldReq[2]==='' && oldReq[3]==='' && oldReq[6]==='Yes');
+ok('recent logs kept', book.UserActivity.rows.some(r => r[1]==='new@x.com'));
+
+// self-service: fresh user registered via a referral
+clearCache();
+call({type:'registerUser', acceptTerms:'yes', email:'del@gmail.com', referralCode:'ADMI1111'});
+call({type:'approveUser', email:SUPER, token:adminTok, targetEmail:'del@gmail.com'});
+const refBefore = Number(rowOf(SUPER)[19]);
+const delTok = call({type:'verifyCode', email:'del@gmail.com', code:String(rowOf('del@gmail.com')[1])}).token;
+call({type:'saveScore', email:'del@gmail.com', token:delTok, subject:'Pharmacy', score:'3', total:'5', percentage:'60'});
+r = call({type:'exportMyData', email:'del@gmail.com', token:delTok});
+ok('export: own data, history, referrer, consent', r.success && r.data.account.email==='del@gmail.com' && r.data.quizHistory.length===1 && r.data.referredBy===SUPER && /^Yes/.test(r.data.registration.termsAccepted), r);
+ok('export never contains secrets', !/password"\s*:\s*"|token|"code"/i.test(JSON.stringify(r.data).replace(/hasPassword/g, '')) );
+ok('export requires session', !call({type:'exportMyData', email:'del@gmail.com'}).success);
+r = call({type:'removeMyReferral', email:'del@gmail.com', token:delTok});
+ok('referral link removed + referrer un-credited', r.success && r.removed===1 && Number(rowOf(SUPER)[19])===refBefore - 1 && !book.Referrals.rows.some(x => x[2]==='del@gmail.com'), r);
+ok('admin cannot self-delete', !call({type:'requestAccountDeletion', email:SUPER, token:adminTok}).success);
+ok('deletion code requested', call({type:'requestAccountDeletion', email:'del@gmail.com', token:delTok}).success && !!cacheStore['del_del@gmail.com']);
+ok('wrong deletion code rejected', !call({type:'deleteMyAccount', email:'del@gmail.com', token:delTok, code:'000000'}).success && !!rowOf('del@gmail.com'));
+r = call({type:'deleteMyAccount', email:'del@gmail.com', token:delTok, code:cacheStore['del_del@gmail.com']});
+ok('account + data erased', r.success && !rowOf('del@gmail.com') && !book.QuizHistory.rows.some(x => x[1]==='del@gmail.com') && !book.PendingRequests.rows.some(x => x[1]==='del@gmail.com') && !book.UserActivity.rows.some(x => x[1]==='del@gmail.com'), r);
+ok('deletion audited without the email', book.AuditLog.rows.some(x => x[2]==='deleteAccount' && /^sha256:[0-9a-f]{64}$/.test(x[3])) && !book.AuditLog.rows.some(x => String(x[3]).includes('del@gmail.com')));
+
+// authenticator app (TOTP) for admins
+clearCache();
+const st2 = adminLogin('staff@cprecnepal.org.np', 'staffpw2');
+ok('student cannot set up TOTP', !call({type:'totpSetup', email:'student@gmail.com', token:stuTok2}).success);
+r = call({type:'totpSetup', email:'staff@cprecnepal.org.np', token:st2.token});
+ok('TOTP setup returns secret + otpauth URI', r.success && /^[A-Z2-7]{32}$/.test(r.secret) && r.uri.startsWith('otpauth://totp/'), r);
+const sec = r.secret;
+ok('wrong TOTP confirm rejected', !call({type:'totpConfirm', email:'staff@cprecnepal.org.np', token:st2.token, code:'000000'}).success);
+ok('TOTP confirm with app code', call({type:'totpConfirm', email:'staff@cprecnepal.org.np', token:st2.token, code:totp(sec)}).success && rowOf('staff@cprecnepal.org.np')[20]===sec);
+ok('profile shows totpEnabled, never the secret', (() => { const p = call({type:'getProfile', email:'staff@cprecnepal.org.np', token:st2.token}).profile; return p.totpEnabled === true && !JSON.stringify(p).includes(sec); })());
+clearCache(); sent.length = 0;
+r = call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', method:'password'});
+ok('TOTP admin: password → app code requested, no email sent', r.otpRequired && r.totp && sent.length===0, r);
+ok('TOTP admin: email-style random code rejected', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'123456'}).success);
+const tcode = totp(sec, 1);
+r = call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode});
+ok('TOTP admin: password + app code → session', r.success && r.role==='Admin', r);
+call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', method:'password'});
+ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
+ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
+
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.49');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 done();

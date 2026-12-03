@@ -1,0 +1,12 @@
+# Question banks, answer keys and study material must never be published
+# here — this repo IS the public website (GitHub Pages). Keep master copies
+# in CPREC Nepal's private Google Drive. (v3.49)
+*.xlsx
+*.xls
+*.csv
+mcqs-*.json
+pdfs/
+*.pdf
+*.pptx
+node_modules/
+.arena/

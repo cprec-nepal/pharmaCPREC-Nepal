@@ -22,4 +22,15 @@ r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/privacy.html')
 ok('privacy page served from repo with strict CSP', r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && /default-src 'none'/.test(r.headers.get('content-security-policy')));
 r = await w.fetch(new Request('http://aushadhi.cprecnepal.org.np/?a=1'), {});
 ok('HTTP → HTTPS 301 (TC-SEC-02)', r.status === 301 && r.headers.get('location') === 'https://aushadhi.cprecnepal.org.np/?a=1');
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getProfile'), {});
+ok('API replies are no-store (v3.49)', r.headers.get('cache-control') === 'no-store');
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/'), {});
+ok('app HTML not forced no-store', r.headers.get('cache-control') !== 'no-store');
+const realFetch = globalThis.fetch;
+globalThis.fetch = (u, init) => new Promise((res, rej) => init.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
+const realST = globalThis.setTimeout; globalThis.setTimeout = (fn) => realST(fn, 5);
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getMCQs'), {});
+globalThis.setTimeout = realST; globalThis.fetch = realFetch;
+const tj = await r.json();
+ok('hung upstream → 504 JSON timeout (v3.49)', r.status === 504 && tj.timeout === true && r.headers.get('cache-control') === 'no-store');
 process.exit(f ? 1 : 0);

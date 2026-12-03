@@ -1,0 +1,39 @@
+/* Aushadhi License Hub — service worker (v3.49)
+ * Network-first for same-origin GETs: users always get the latest release when
+ * online; the last good copy is used only when the network fails, so the app
+ * shell (and a quiz in progress) still opens offline.
+ * Never touches the API (script.google.com), the Worker, uploads, or any
+ * cross-origin request.
+ */
+const CACHE = 'alh-v3.49';
+const SHELL = ['./', './index.html', './privacy.html', './terms.html', './manifest.webmanifest', './assets/logo-512.png'];
+
+self.addEventListener('install', (e) => {
+   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+   e.waitUntil(caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+   const req = e.request;
+   if (req.method !== 'GET') return;
+   const url = new URL(req.url);
+   if (url.origin !== self.location.origin) return;
+   // Behind the Cloudflare Worker, API calls are same-origin "?type=…" GETs —
+   // they carry tokens and personal data and must never enter Cache Storage.
+   if (url.search || /\/(exec|dev)$/.test(url.pathname)) return;
+   if (/\.(xlsx|xls|csv|pdf|pptx)$/i.test(url.pathname)) return;
+   e.respondWith(
+      fetch(req).then((res) => {
+         if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+         }
+         return res;
+      }).catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
+   );
+});
