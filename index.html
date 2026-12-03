@@ -25,6 +25,12 @@
      m.httpEquiv = 'Content-Security-Policy';
      m.content = "default-src 'self'; script-src 'self' 'unsafe-inline' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://raw.githubusercontent.com; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
      document.head.appendChild(m);
+     // PWA (v3.49): installable app + offline shell on our own HTTPS domain
+     var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = 'manifest.webmanifest';
+     document.head.appendChild(mf);
+     if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+     }
   })();
   </script>
   <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX////+///+/v/8/v39/f/7/f37/P74+vzt9/W12dqlvt1iwKYVonoLnXUKnHQHm3MCl20Bk2o4fqosbKwdXqkYWqcVW6UXWacWWKYVWaUVWKYGWZkUVqYPU6QLUKIFTaCwAm7vAAABqklEQVR42u2V2W7DIBBFsd0kLAMMcb3EtZv//8sOuE1tJEuAqj75vqHRPTALwNipf1LTMMalEqwp9JNdAUAhoG7IbpxWWAYgjwRnUIHjJQC/vbPaKeWAs7rED05rBwIRGlaV+FFbqwUgqvwMmjr4tRPSURbskn8A5bxfcbSmoAkNo43JCReFGqmGVX4C1lrjhHDauPwSXF4J6IDJr2EwIgQOwq3KyuCNifaOHsDFeo7MHlyZfFIByFiDNdYCr+pcwId+JaDzS7gCtO+A8RzeVNkAfwcUAzSeU9BDP0TIwygVzMAKoBGwdk2gLgEYw9cKyvxrFABO+RGw+kNW1yIAiDAC/VOyEoDwzxgdoB8KARIVVdD2c1cKAKBnZJofyYB6q2st0Zh+nh4TAWi5VdoZpOtp+2nygDTHfa929tuTxrmNQgeAz72WMdg9YYlCB4Bu2Gt6KQp0B4BxStR4Ag4BURc2vDGtC0ukX0AcOQC0keYf/xxHDgC3veSzW/10F6JQ2te2BdAyQdVW12oLoOVWqX/j5gT5L9IJOAF/BhjmoKEUsLx/aykBnErXF9MPUxjJis+9AAAAAElFTkSuQmCC" />
@@ -114,6 +120,9 @@
     }
     .input-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
     
+    .btn[aria-busy="true"] { opacity: .7; cursor: wait; }
+    .btn[aria-busy="true"]::after { content: ''; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: alhSpin .7s linear infinite; }
+    @keyframes alhSpin { to { transform: rotate(360deg); } }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
       padding: 0.75rem 1.25rem;
@@ -389,6 +398,7 @@
              <p id="dash-status" aria-live="polite" class="text-[11px] text-[var(--fg-muted)] px-1" style="min-height:14px"></p>
 
              <button id="btn-start-quiz" class="btn btn-primary w-full mt-1" disabled>Start Quiz</button>
+             <button id="btn-resume-quiz" class="btn btn-secondary w-full mt-2" style="display:none">Resume quiz</button>
           </div>
           
           <button id="btn-logout" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-red-500 hover:bg-opacity-10 flex items-center gap-3 text-red-400 transition-colors text-sm mt-4">
@@ -499,6 +509,35 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
                      </button>
                   </div>
+               </div>
+            </div>
+
+            <!-- Your data & privacy (v3.49) -->
+            <div class="mt-10 p-6 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)]">
+               <h4 class="font-semibold mb-1">Your data &amp; privacy</h4>
+               <p class="text-xs text-[var(--fg-muted)] mb-4">Download everything we store about you, remove the link to whoever referred you, or delete your account. See our <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
+               <div class="flex flex-col sm:flex-row gap-3">
+                  <button id="btn-export-data" class="btn btn-secondary">Export my data</button>
+                  <button id="btn-remove-referral" class="btn btn-secondary">Remove my referral link</button>
+                  <button id="btn-delete-account" class="btn btn-danger">Delete my account</button>
+               </div>
+            </div>
+
+            <!-- Authenticator app (admins, v3.49) -->
+            <div id="totp-card" class="mt-6 p-6 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)]" style="display:none">
+               <h4 class="font-semibold mb-1">Authenticator app (admin 2FA)</h4>
+               <p id="totp-status" class="text-xs text-[var(--fg-muted)] mb-4">Use Google Authenticator, Microsoft Authenticator or similar instead of emailed codes when you sign in.</p>
+               <div id="totp-setup-box" style="display:none" class="mb-4 text-sm">
+                  <p class="mb-2">1. In your authenticator app choose <b>Add account → Enter a setup key</b> (time-based), or tap the link on your phone:</p>
+                  <div id="totp-secret" class="px-3 py-2 rounded-lg bg-[var(--bg)] font-mono text-sm border border-[color:var(--card-border)]" style="word-break:break-all;letter-spacing:1px"></div>
+                  <a id="totp-link" href="#" class="text-xs text-[var(--accent)]">Open in authenticator app</a>
+                  <p class="mt-3 mb-2">2. Enter the 6-digit code the app shows:</p>
+               </div>
+               <div class="flex flex-col sm:flex-row gap-3">
+                  <input type="text" id="totp-code" class="input-field flex-1" placeholder="6-digit code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="display:none" />
+                  <button id="btn-totp-setup" class="btn btn-secondary">Set up authenticator</button>
+                  <button id="btn-totp-confirm" class="btn btn-primary" style="display:none">Confirm</button>
+                  <button id="btn-totp-disable" class="btn btn-danger" style="display:none">Remove authenticator</button>
                </div>
             </div>
           </div>
@@ -666,7 +705,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.48</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.49</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -738,7 +777,7 @@
   <!-- INLINE-ASSETS:NPC (from mcqs-npc-data.js; rebuild via tools/inline-assets.py) -->
   <script>
 /* CPREC Nepal — bundled NPC model exam set (100 MCQs, Pharmacy/NPC)
-   Generated from mcqs-npc.json (source of truth). Regenerate after edits.
+   Generated from the private NPC master (kept in CPREC's Google Drive, not in this repo) (source of truth). Regenerate after edits.
    Purpose: quiz-ready instantly, zero backend roundtrip. */
 window.NPC_MCQS = [
 {"q":"Oral contraceptive failure in rifampicin is due to their","options":["Decreased excretion","Increased metabolism","Increased adsorption","Inhibition of cyst formation"],"answer":"B","subject":"Pharmacy","college":"NPC","qnumber":1,"explanation":"Rifampicin is an enzyme inducer (CYP3A4) leading to increase in metabolism of oral contraceptives resulting in failure of contraceptives. Other enzyme inducers like Phenytoin is also contraindicated in this case."},
@@ -1528,7 +1567,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.48';
+    const APP_VERSION = '3.49';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1553,11 +1592,16 @@ window.STUDY_RESOURCES = [];
     const api = async (params) => {
        // Apps Script hosting: call the server DIRECTLY via google.script.run —
        // no URL involved, so redeployments/new URLs can never break the app.
+       const big = !!(params.base64Data || params.pdfData);
+       const limitMs = big ? 120000 : 45000;
+       const slowMsg = { success: false, timeout: true, message: "The server is taking too long — please check your connection and try again." };
        if (window.google && google.script && google.script.run) {
           return new Promise((resolve) => {
+             const t = setTimeout(() => resolve(slowMsg), limitMs + 15000);
+             const done = (v) => { clearTimeout(t); resolve(v); };
              google.script.run
-                .withSuccessHandler((txt) => { try { resolve(JSON.parse(txt)); } catch(e) { resolve({ success: false, message: "Bad server response" }); } })
-                .withFailureHandler((err) => resolve({ success: false, message: "Backend out of sync — redeploy the latest Code.gs (" + ((err && err.message) || "error") + ")" }))
+                .withSuccessHandler((txt) => { try { done(JSON.parse(txt)); } catch(e) { done({ success: false, message: "Bad server response" }); } })
+                .withFailureHandler((err) => done({ success: false, message: "Backend out of sync — redeploy the latest Code.gs (" + ((err && err.message) || "error") + ")" }))
                 .apiProxy(params);
           });
        }
@@ -1565,16 +1609,21 @@ window.STUDY_RESOURCES = [];
           // Large payloads (avatar base64, PDF chunks) MUST go as POST —
           // GET URLs are size-limited and silently fail with long data.
           // Credentials (passwords) also go as POST so they never sit in URLs/logs.
-          if (params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password) {
-             const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params) });
+          const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
+          try {
+             if (params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password || params.otp || params.code) {
+                const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params), signal: ctl ? ctl.signal : undefined });
+                return await res.json();
+             }
+             const url = new URL(API);
+             Object.keys(params).forEach(k => url.searchParams.append(k, params[k]));
+             const res = await fetch(url, { signal: ctl ? ctl.signal : undefined });
              return await res.json();
-          }
-          const url = new URL(API);
-          Object.keys(params).forEach(k => url.searchParams.append(k, params[k]));
-          const res = await fetch(url);
-          return await res.json();
+          } finally { if (timer) clearTimeout(timer); }
        } catch(e) {
           console.error(e);
+          if (e && e.name === 'AbortError') return slowMsg;
           return { success: false, message: "Network Error" };
        }
     };
@@ -2388,6 +2437,7 @@ window.STUDY_RESOURCES = [];
                 $('input-otp').value = '';
                 $('modal-back').classList.remove('hidden');
                 $('modal-back').classList.add('flex');
+                $('input-otp').placeholder = res.totp ? 'App code' : '------';
                 toast(res.message || "Enter the code we emailed you", "success");
              } else {
                 toast(res.message, "error");
@@ -2467,6 +2517,7 @@ window.STUDY_RESOURCES = [];
           populateFilters();
           $('btn-start-quiz').disabled = false;
           syncResetBtn();
+          syncResumeBtn();
           toast("Demo mode — sample questions loaded", "info");
           return;
        }
@@ -2543,6 +2594,8 @@ window.STUDY_RESOURCES = [];
        // Start is enabled — say so, or explain why the bank is empty (W2)
        $('dash-status').textContent = state.mcqs.length ? '' : 'No questions available — check your connection';
        syncResetBtn();
+       syncResumeBtn();
+       flushPendingScores();
        $('dash-loading').classList.add('hidden');
        $('dash-overlay').classList.add('hidden');
        if (state.isAdmin) loadAdminData();
@@ -2582,6 +2635,7 @@ window.STUDY_RESOURCES = [];
        // Settings Panel
        $('settings-avatar').src = avatarUrl;
        $('settings-name').value = p.fullName || '';
+       try { syncTotpCard(); } catch(e) {} // admin 2FA card (v3.49)
        $('settings-phone').value = p.phone || '';
        $('settings-email').value = p.email || '';
        $('settings-college').value = p.college || '';
@@ -2954,7 +3008,7 @@ window.STUDY_RESOURCES = [];
        const sc = await api({ type: 'sendAdminActionCode', email: state.email, token: state.token });
        if (!sc.success) return toast(sc.message || 'Could not send confirmation code', 'error');
        toast(sc.message, 'success');
-       const otp = (prompt('Enter the 6-digit confirmation code emailed to ' + state.email) || '').trim();
+       const otp = (prompt(sc.totp ? 'Enter the 6-digit code from your authenticator app' : 'Enter the 6-digit confirmation code emailed to ' + state.email) || '').trim();
        if (!otp) return toast('Cancelled — no account was changed', 'error');
        const res = await api({ type: 'addAdminUser', email: state.email, token: state.token, newEmail, fullName, role, password, otp });
        toast(res.message, res.success ? 'success' : 'error');
@@ -2974,6 +3028,57 @@ window.STUDY_RESOURCES = [];
        }
        return a;
     };
+
+    // Resume + offline safety (v3.49): the quiz in progress is saved to this
+    // device after every answer, and scores that fail to save (offline, busy
+    // server) are queued and re-sent automatically when the connection returns.
+    const quizSaveKey = () => 'mcq_quiz_' + (state.demo ? 'demo' : (state.email || 'anon'));
+    const saveQuizProgress = () => {
+       try {
+          if (!state.quiz || !state.quiz.data || !state.quiz.data.length) return;
+          localStorage.setItem(quizSaveKey(), JSON.stringify({ ts: Date.now(), faculty: $('filter-faculty').value || '', quiz: state.quiz }));
+       } catch(e) {}
+    };
+    const loadQuizProgress = () => {
+       try {
+          const o = JSON.parse(localStorage.getItem(quizSaveKey()) || 'null');
+          if (!o || !o.quiz || !Array.isArray(o.quiz.data) || !o.quiz.data.length || Date.now() - o.ts > 7 * 86400000) return null;
+          return o;
+       } catch(e) { return null; }
+    };
+    const clearQuizProgress = () => { try { localStorage.removeItem(quizSaveKey()); } catch(e) {} };
+    const syncResumeBtn = () => {
+       const o = loadQuizProgress(), b = $('btn-resume-quiz');
+       if (!b) return;
+       if (o) { b.textContent = `Resume quiz (${Object.keys(o.quiz.answers || {}).length}/${o.quiz.data.length} answered)`; b.style.display = 'block'; }
+       else b.style.display = 'none';
+    };
+    const PENDING_SCORES = 'mcq_pending_scores';
+    const queueScore = (p) => {
+       try { const q = JSON.parse(localStorage.getItem(PENDING_SCORES) || '[]'); q.push(p); localStorage.setItem(PENDING_SCORES, JSON.stringify(q.slice(-50))); } catch(e) {}
+    };
+    let flushingScores = false;
+    const flushPendingScores = async () => {
+       if (flushingScores || state.demo || !state.email || !state.token) return;
+       let q = [];
+       try { q = JSON.parse(localStorage.getItem(PENDING_SCORES) || '[]'); } catch(e) { q = []; }
+       q = q.filter(p => p.email === state.email);
+       if (!q.length) return;
+       flushingScores = true;
+       let sent = 0;
+       const left = [];
+       for (const p of q) {
+          const r = await api({ ...p, type: 'saveScore', token: state.token });
+          if (r && r.success) sent++; else if (isAuthError(r)) break; else left.push(p);
+       }
+       try {
+          const others = JSON.parse(localStorage.getItem(PENDING_SCORES) || '[]').filter(p => p.email !== state.email);
+          localStorage.setItem(PENDING_SCORES, JSON.stringify(others.concat(left)));
+       } catch(e) {}
+       flushingScores = false;
+       if (sent) { toast(`${sent} saved score${sent > 1 ? 's' : ''} synced`, 'success'); if (typeof loadHistory === 'function') loadHistory(); }
+    };
+    window.addEventListener('online', () => { flushPendingScores(); });
 
     const quizKey = (q) => `${(q.subject||'').trim()}|${(q.college||q.level||'').trim()}|${q.qnumber ?? ''}|${String(q.q||'').slice(0,60)}`;
     const quizSeenKey = () => 'mcq_seen_' + (state.demo ? 'demo' : (state.email || 'anon'));
@@ -3012,6 +3117,7 @@ window.STUDY_RESOURCES = [];
        } catch(e) {}
        
        state.quiz = { index: 0, data: list, answers: {}, score: 0 };
+       saveQuizProgress();
        $('res-review').classList.add('hidden');
        $('res-review').innerHTML = '';
        showStep('step-quiz');
@@ -3067,6 +3173,7 @@ window.STUDY_RESOURCES = [];
                 const val = el.dataset.val;
                 state.quiz.answers[state.quiz.index] = val;
                 if(val === q.answer) state.quiz.score++;
+                saveQuizProgress();
                 renderQ();
              };
           });
@@ -3082,8 +3189,19 @@ window.STUDY_RESOURCES = [];
        $('btn-q-prev').disabled = state.quiz.index === 0;
     };
 
-    $('btn-q-next').onclick = () => { state.quiz.index++; renderQ(); };
-    $('btn-q-prev').onclick = () => { state.quiz.index--; renderQ(); };
+    $('btn-q-next').onclick = () => { state.quiz.index++; saveQuizProgress(); renderQ(); };
+    $('btn-q-prev').onclick = () => { state.quiz.index--; saveQuizProgress(); renderQ(); };
+    $('btn-resume-quiz').onclick = () => {
+       const o = loadQuizProgress();
+       if (!o) { syncResumeBtn(); return toast('No saved quiz to resume', 'error'); }
+       state.quiz = o.quiz;
+       state.quiz.index = Math.min(Math.max(0, state.quiz.index || 0), state.quiz.data.length - 1);
+       $('res-review').classList.add('hidden');
+       $('res-review').innerHTML = '';
+       showStep('step-quiz');
+       renderQ();
+       toast('Quiz resumed', 'success');
+    };
     
     $('btn-q-finish').onclick = async () => {
        const total = state.quiz.data.length;
@@ -3098,12 +3216,14 @@ window.STUDY_RESOURCES = [];
           $('res-card').classList.add('hidden');
           $('res-loading').classList.remove('hidden');
           showStep('step-results');
-          const res = await api({ type: 'saveScore', email: state.email, token: state.token, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent });
+          const scoreReq = { email: state.email, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent, at: new Date().toISOString() };
+          const res = await api({ ...scoreReq, type: 'saveScore', token: state.token });
           // Session died mid-quiz (W2): route to the signed-out screen, never
           // leave a dead results board.
           if (isAuthError(res)) { finishBtn.disabled = false; hardResetSession(); return; }
-          if (!res || !res.success) toast("Score couldn't be saved — check your connection", "error");
+          if (!res || !res.success) { queueScore(scoreReq); toast("Offline — your score is saved on this device and will sync automatically", "info"); }
        }
+       clearQuizProgress();
        $('res-score').innerText = `${score}/${total} (${percent}%)`;
        $('res-loading').classList.add('hidden');
        $('res-card').classList.remove('hidden');
@@ -3135,6 +3255,93 @@ window.STUDY_RESOURCES = [];
        hardResetSession('Signed out');
        location.reload();
     };
+
+    // --- Your data & privacy (v3.49) ---
+    $('btn-export-data').onclick = async () => {
+       if (state.demo) return toast('Demo mode — nothing is stored', 'info');
+       const r = await api({ type: 'exportMyData', email: state.email, token: state.token });
+       if (isAuthError(r)) return hardResetSession();
+       if (!r.success) return toast(r.message || 'Export failed', 'error');
+       const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
+       const a = document.createElement('a');
+       a.href = URL.createObjectURL(blob);
+       a.download = 'aushadhi-my-data-' + new Date().toISOString().slice(0, 10) + '.json';
+       document.body.appendChild(a); a.click(); a.remove();
+       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+       toast('Your data was downloaded', 'success');
+    };
+    $('btn-remove-referral').onclick = async () => {
+       if (state.demo) return toast('Demo mode — nothing is stored', 'info');
+       if (!confirm('Remove the link to the person who referred you? Their referral count will go down by one.')) return;
+       const r = await api({ type: 'removeMyReferral', email: state.email, token: state.token });
+       if (isAuthError(r)) return hardResetSession();
+       toast(r.message || (r.success ? 'Done' : 'Failed'), r.success ? 'success' : 'error');
+    };
+    $('btn-delete-account').onclick = async () => {
+       if (state.demo) return toast('Demo mode — nothing is stored', 'info');
+       if (!confirm('Permanently delete your account, profile, quiz history and logs? This cannot be undone.')) return;
+       const sc = await api({ type: 'requestAccountDeletion', email: state.email, token: state.token });
+       if (isAuthError(sc)) return hardResetSession();
+       if (!sc.success) return toast(sc.message || 'Could not start deletion', 'error');
+       toast(sc.message, 'success');
+       const code = (prompt('Enter the 6-digit deletion code emailed to ' + state.email) || '').trim();
+       if (!code) return toast('Cancelled — nothing was deleted', 'info');
+       const r = await api({ type: 'deleteMyAccount', email: state.email, token: state.token, code });
+       if (!r.success) return toast(r.message || 'Deletion failed', 'error');
+       try { localStorage.removeItem(quizSeenKey()); localStorage.removeItem(quizSaveKey()); localStorage.removeItem(PENDING_SCORES); } catch(e) {}
+       hardResetSession('Your account has been deleted');
+       toast('Your account and data have been deleted', 'success');
+    };
+    const syncTotpCard = () => {
+       const show = state.isAdmin && !state.demo;
+       $('totp-card').style.display = show ? 'block' : 'none';
+       if (!show) return;
+       const on = !!(state.profile && state.profile.totpEnabled);
+       $('totp-status').textContent = on ? '✅ Enabled — admin sign-in asks for your authenticator code (password + app).' : 'Use Google Authenticator, Microsoft Authenticator or similar instead of emailed codes when you sign in.';
+       $('btn-totp-setup').style.display = on ? 'none' : '';
+       $('btn-totp-disable').style.display = on ? '' : 'none';
+       $('totp-code').style.display = on ? '' : 'none';
+       $('btn-totp-confirm').style.display = 'none';
+       $('totp-setup-box').style.display = 'none';
+    };
+    $('btn-totp-setup').onclick = async () => {
+       const r = await api({ type: 'totpSetup', email: state.email, token: state.token });
+       if (!r.success) return toast(r.message || 'Setup failed', 'error');
+       $('totp-secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+       $('totp-link').href = r.uri;
+       $('totp-setup-box').style.display = 'block';
+       $('totp-code').style.display = '';
+       $('totp-code').value = '';
+       $('btn-totp-confirm').style.display = '';
+       $('btn-totp-setup').style.display = 'none';
+    };
+    $('btn-totp-confirm').onclick = async () => {
+       const r = await api({ type: 'totpConfirm', email: state.email, token: state.token, code: $('totp-code').value.trim() });
+       toast(r.message || (r.success ? 'Enabled' : 'Failed'), r.success ? 'success' : 'error');
+       if (r.success) { state.profile.totpEnabled = true; saveProfileCache(state.profile); $('totp-code').value = ''; syncTotpCard(); }
+    };
+    $('btn-totp-disable').onclick = async () => {
+       const code = $('totp-code').value.trim();
+       if (!code) return toast('Enter a current code from your authenticator app first', 'error');
+       const r = await api({ type: 'totpDisable', email: state.email, token: state.token, code });
+       toast(r.message || (r.success ? 'Removed' : 'Failed'), r.success ? 'success' : 'error');
+       if (r.success) { state.profile.totpEnabled = false; saveProfileCache(state.profile); $('totp-code').value = ''; syncTotpCard(); }
+    };
+
+    // Busy states (v3.49): every server-bound button shows a spinner and
+    // ignores double-taps while its request is in flight (Apps Script cold
+    // starts take 1–3 s — a silent button reads as "broken").
+    const withBusy = (id) => {
+       const b = $(id); if (!b || !b.onclick || b.dataset.busyWrapped) return;
+       const fn = b.onclick; b.dataset.busyWrapped = '1';
+       b.onclick = async function (...args) {
+          if (b.getAttribute('aria-busy') === 'true') return;
+          b.setAttribute('aria-busy', 'true');
+          try { return await fn.apply(this, args); } finally { b.removeAttribute('aria-busy'); }
+       };
+    };
+    ['btn-auth-action', 'btn-verify-otp', 'btn-save-profile', 'btn-apply-referral', 'btn-add-mcq', 'btn-delete-mcq', 'btn-add-admin',
+     'btn-export-data', 'btn-remove-referral', 'btn-delete-account', 'btn-totp-setup', 'btn-totp-confirm', 'btn-totp-disable'].forEach(withBusy);
 
     // --- Footer / notices (v3.48) ---
     $('footer-year').textContent = String(new Date().getFullYear());

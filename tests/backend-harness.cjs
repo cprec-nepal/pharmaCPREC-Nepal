@@ -21,10 +21,15 @@ const ss = { getSheetByName:n=>book[n]||null, insertSheet:n=>(book[n]=new Sheet(
 const sent = [];
 const cacheStore = {};
 global.SpreadsheetApp = { openById:()=>ss };
-global.LockService = { getScriptLock:()=>({ tryLock(){return true}, releaseLock(){} }) };
+global.LockService = { getScriptLock:()=>({ tryLock(){return global.__lockFree !== false}, releaseLock(){} }) };
 global.ContentService = { MimeType:{JSON:'json'}, createTextOutput:(t)=>({ setMimeType(){return this}, getContent:()=>t }) };
 global.GmailApp = { getAliases:()=>['support@aushadhi.cprecnepal.org.np'], sendEmail:(to,sub,plain,o)=>sent.push({to,sub,plain,o}) };
-global.Utilities = { getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:()=>[], computeDigest:()=>[], DigestAlgorithm:{SHA_256:1} };
+const nodeCrypto = require('crypto');
+const toBuf = (v) => Array.isArray(v) ? Buffer.from(v.map(b => b & 255)) : Buffer.from(String(v), 'utf8');
+const toSigned = (buf) => Array.from(buf).map(b => b > 127 ? b - 256 : b);
+global.Utilities = { getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:()=>[],
+  computeDigest:(alg, v)=> toSigned(nodeCrypto.createHash('sha256').update(toBuf(v)).digest()), DigestAlgorithm:{SHA_256:1},
+  computeHmacSignature:(alg, v, k)=> toSigned(nodeCrypto.createHmac('sha1', toBuf(k)).update(toBuf(v)).digest()), MacAlgorithm:{HMAC_SHA_1:1} };
 global.CacheService = { getScriptCache:()=>({ get:k=>cacheStore[k]??null, put:(k,v)=>{cacheStore[k]=v}, remove:k=>{delete cacheStore[k]} }) };
 global.HtmlService = {}; global.Logger = { log(){} };
 eval(src + '\nglobal.handleRequest = handleRequest; global.apiProxy = apiProxy;');
@@ -32,4 +37,4 @@ const call = (p) => JSON.parse(apiProxy(p));
 let failed = 0, passed = 0;
 const ok = (n,c,extra) => { if(!c){ failed++; console.error('FAIL:',n, extra!==undefined?JSON.stringify(extra).slice(0,300):''); } else { passed++; console.log('ok', n); } };
 const done = () => { console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0); };
-module.exports = { call, ok, book, sent, cacheStore, done };
+module.exports = { call, ok, book, sent, cacheStore, done, nodeCrypto };

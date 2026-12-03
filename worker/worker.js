@@ -28,6 +28,10 @@
  * would break it). Plain-HTTP requests are 301-redirected to HTTPS. The
  * legal pages (/privacy.html, /terms.html) and /CHANGELOG.md are served
  * from the repo like the brand assets, with a locked-down CSP.
+ *
+ * v3.49: upstream calls time out after 60 s (504 JSON instead of a hung tab),
+ * and API responses carry Cache-Control: no-store so tokens / personal data
+ * are never kept by browsers, proxies or the Cloudflare edge.
  */
 
 const FALLBACK_UPSTREAM =
@@ -74,6 +78,7 @@ async function serveAsset_(request, path) {
 
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
 const MAX_HOPS = 6;
+const UPSTREAM_TIMEOUT_MS = 60000;
 
 export default {
   async fetch(request, env) {
@@ -95,6 +100,7 @@ export default {
       ? undefined
       : await request.arrayBuffer();
 
+    const deadline = Date.now() + UPSTREAM_TIMEOUT_MS;
     let current = target;
     let resp = null;
     let method = request.method;
@@ -102,7 +108,19 @@ export default {
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       const init = { method, headers: request.headers, redirect: "manual" };
       if (sendBody) init.body = sendBody;
-      resp = await fetch(current.toString(), init);
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), Math.max(1000, deadline - Date.now()));
+      init.signal = ctl.signal;
+      try {
+        resp = await fetch(current.toString(), init);
+      } catch (e) {
+        return new Response(JSON.stringify({ success: false, timeout: true, message: "The server took too long to respond — please try again." }), {
+          status: 504,
+          headers: securityHeaders_(new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }))
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!REDIRECT_CODES.has(resp.status)) break;
       const loc = resp.headers.get("Location");
       if (!loc) break;
@@ -135,6 +153,8 @@ export default {
     headers.delete("content-length");
     headers.delete("content-encoding");
     if (!headers.get("content-type")) headers.set("content-type", ct || "text/html; charset=utf-8");
+    // API replies (query string / POST / JSON) are personal — never cache them.
+    if (url.search || request.method !== "GET" || !ct.includes("text/html")) headers.set("cache-control", "no-store");
 
     return new Response(respBody, { status: resp.status, headers });
   }

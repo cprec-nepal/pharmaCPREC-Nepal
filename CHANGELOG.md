@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.49 — 2026-11-27 · Privacy, security & smoothness
+- **Question banks no longer public:** `mcqs.xlsx`, `mcqs-npc.csv` and `mcqs-npc.json` removed from the website/repository (and from git history); masters live in CPREC's private Google Drive. `.gitignore` blocks spreadsheets, CSV, PDFs and decks.
+- **Self-service privacy (Settings › Your data & privacy):** export all my data (JSON), remove my referral link, delete my account (emailed 6-digit code). Deletion erases profile, history, requests and logs; the audit log keeps only a SHA-256 code.
+- **Automatic retention:** sign-in code log 30 days, denied sign-ins 90 days, activity 180 days; IP/location on registration requests blanked after 90 days.
+- **Authenticator-app 2FA for admins** (RFC 6238 TOTP): set up in Settings; replaces the emailed code at admin sign-in and for Create Admin.
+- **Reliability:** the write lock result is now checked (busy server → retryable "busy" reply, never a silent concurrent write); request timeouts in the app (45 s / 120 s uploads) and Worker (60 s → 504 JSON); API responses `Cache-Control: no-store`.
+- **Smoothness:** quiz progress saved after every answer with **Resume quiz**; scores that fail to save (offline/busy) are queued on the device and synced automatically; busy spinners on server buttons.
+- **Installable app (PWA):** `manifest.webmanifest` + network-first `sw.js` (offline shell; never caches API calls).
+
 ## v3.48 — 2026-11-27 · QA inspection remediation
 Response to *QA Inspection Report — Aushadhi License Hub* (findings F-01…F-15).
 - **Legal:** Privacy Policy (`privacy.html`) and Terms of Service (`terms.html`) published; acceptance (with 18+/guardian confirmation) is required at registration and recorded in `PendingRequests` › `TermsAccepted`.

@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.48";
+const APP_VERSION_ = "3.49";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return handleRequest(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -33,9 +33,19 @@ function apiProxy(params) {
   }
 }
 
+// Read-only endpoints may still be answered when the write lock is busy.
+const READ_ONLY_TYPES_ = ["getMCQs", "getFilters", "getProfile", "getHistory", "getPdfLibrary", "getPdfChunk", "exportMyData"];
+
 function handleRequest(e) {
   const lock = LockService.getScriptLock();
-  lock.tryLock(10000);
+  // v3.49: the lock result is checked. Under heavy load a write that could not
+  // get the lock is refused with a retryable "busy" reply (the app queues and
+  // retries scores) instead of writing unlocked and risking lost rows.
+  const locked = lock.tryLock(10000);
+  const reqType = e && e.parameter ? e.parameter.type : "";
+  if (!locked && READ_ONLY_TYPES_.indexOf(reqType) === -1) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, busy: true, message: "The server is busy — please try again in a few seconds." })).setMimeType(ContentService.MimeType.JSON);
+  }
 
   try {
     // --- CONFIGURATION ---
@@ -70,6 +80,8 @@ function handleRequest(e) {
     
     if (sheets.mcq.getLastRow() === 0) sheets.mcq.appendRow(["Subject", "College", "QNumber", "Question", "OptionA", "OptionB", "OptionC", "OptionD", "Answer", "Image", "Explanation", "CorrectText", "FeedbackA", "FeedbackB", "FeedbackC", "FeedbackD"]);
     if (sheets.verify.getLastRow() === 0) sheets.verify.appendRow(["Email", "Code", "Status", "Date", "Token", "Count", "Blocked", "Online", "Activity", "Role", "Name", "LoginTime", "LastActive", "Duration", "Password", "Avatar", "Phone", "College", "RefCode", "RefCount"]);
+    // v3.49: col 21 (index 20) holds an admin's authenticator (TOTP) secret
+    if (sheets.verify.getLastRow() > 0 && String(sheets.verify.getRange(1, 21).getValue() || "") !== "TotpSecret") sheets.verify.getRange(1, 21).setValue("TotpSecret");
     if (sheets.history.getLastRow() === 0) sheets.history.appendRow(["Date", "Email", "Subject", "College", "Score", "Total", "Percentage"]);
     if (sheets.pdfLib.getLastRow() === 0) sheets.pdfLib.appendRow(["Id", "Name", "Category", "Desc", "SizeBytes", "Parts", "PartChars", "UploadedBy", "UploadedAt", "Active", "Hash"]);
     // Sheets created before v3.30 lack the Hash column — add the header lazily
@@ -115,6 +127,87 @@ function handleRequest(e) {
       } catch (err) {}
     }
     function sixDigit_() { return String(Math.floor(100000 + Math.random() * 900000)); }
+
+    // ── Retention (v3.49): security logs are purged automatically, at most
+    // every 6 h, piggy-backing on normal traffic (no trigger / extra scope).
+    //   CodeBackups 30 days · DeniedLogins 90 days · UserActivity 180 days
+    const RETENTION_ = [[sheets.backup, 2, 30], [sheets.deny, 0, 90], [sheets.activity, 0, 180]];
+    function purgeOldLogs_(force) {
+      const c = CacheService.getScriptCache();
+      if (!force && c.get("purge_ts")) return 0;
+      c.put("purge_ts", "1", 21600);
+      let removed = 0;
+      RETENTION_.forEach(([sh, col, days]) => {
+        const cutoff = Date.now() - days * 86400000;
+        const data = sh.getDataRange().getValues();
+        let n = 0; // rows are appended in time order → purge the old prefix
+        for (let i = 1; i < data.length; i++) {
+          const t = data[i][col] ? new Date(data[i][col]).getTime() : NaN;
+          if (!isNaN(t) && t < cutoff) n++; else break;
+        }
+        if (n > 0) { sh.deleteRows(2, n); removed += n; }
+      });
+      // PendingRequests keeps the consent record, but IP/location are blanked
+      // after 90 days (data minimisation).
+      const pcut = Date.now() - 90 * 86400000, pd = sheets.pending.getDataRange().getValues();
+      for (let i = 1; i < pd.length; i++) {
+        const t = pd[i][0] ? new Date(pd[i][0]).getTime() : NaN;
+        if (isNaN(t) || t >= pcut) break;
+        if (pd[i][2] !== "" || pd[i][3] !== "") { sheets.pending.getRange(i + 1, 3, 1, 2).setValues([["", ""]]); removed++; }
+      }
+      return removed;
+    }
+    if (locked) { try { purgeOldLogs_(false); } catch (err) {} }
+
+    function sha256Hex_(text) {
+      try {
+        const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text));
+        return d.map(b => ((b & 0xff) < 16 ? "0" : "") + (b & 0xff).toString(16)).join("");
+      } catch (err) { return ""; }
+    }
+
+    // ── Authenticator-app 2FA (v3.49, RFC 6238 TOTP, 30 s, 6 digits) for
+    // admin accounts — no network, can't be intercepted like email codes.
+    const B32_ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    function b32Encode_(bytes) {
+      let bits = 0, val = 0, out = "";
+      bytes.forEach(b => { val = (val << 8) | (b & 0xff); bits += 8; while (bits >= 5) { out += B32_[(val >>> (bits - 5)) & 31]; bits -= 5; } });
+      if (bits > 0) out += B32_[(val << (5 - bits)) & 31];
+      return out;
+    }
+    function b32Decode_(str) {
+      const clean = String(str || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
+      let bits = 0, val = 0; const out = [];
+      for (let i = 0; i < clean.length; i++) { val = (val << 5) | B32_.indexOf(clean[i]); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 0xff); bits -= 8; } }
+      return out.map(b => b > 127 ? b - 256 : b);
+    }
+    function newTotpSecret_() {
+      const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random());
+      return b32Encode_(d.slice(0, 20));
+    }
+    function totpAt_(secret, step) {
+      const counter = [];
+      let x = step;
+      for (let i = 7; i >= 0; i--) { counter[i] = x % 256; x = Math.floor(x / 256); }
+      const h = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, counter.map(b => b > 127 ? b - 256 : b), b32Decode_(secret)).map(b => b & 0xff);
+      const o = h[h.length - 1] & 15;
+      const bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+      return String(bin % 1000000).padStart(6, "0");
+    }
+    // ±1 step clock drift; a code (step) is accepted once per account.
+    function checkTotp_(email, secret, code) {
+      code = String(code || "").replace(/\s/g, "");
+      if (!secret || !/^\d{6}$/.test(code)) return false;
+      const c = CacheService.getScriptCache();
+      const now = Math.floor(Date.now() / 30000);
+      const last = Number(c.get("totp_last_" + email)) || 0;
+      for (let w = -1; w <= 1; w++) {
+        const step = now + w;
+        if (step > last && totpAt_(secret, step) === code) { c.put("totp_last_" + email, String(step), 300); return true; }
+      }
+      return false;
+    }
+    function totpSecretOf_(verifyRow) { return verifyRow ? String(verifyRow[20] || "").trim() : ""; }
     // Admin second factor (v3.48, QA F-04): an admin account that has a
     // password must present BOTH the password and an emailed one-time code.
     function adminAuthInfo_(email, verifyRow) {
@@ -273,7 +366,8 @@ function handleRequest(e) {
           college: userData[17] || "",
           avatar: userData[15] || "",
           referralCode: userData[18] || generateReferralCode(email),
-          referralsCount: userData[19] || 0
+          referralsCount: userData[19] || 0,
+          totpEnabled: !!totpSecretOf_(userData)
         }
       });
     }
@@ -648,6 +742,11 @@ function handleRequest(e) {
         }
         // v3.48 admin 2FA (QA F-04): password alone never opens an admin
         // session — a one-time code is emailed and must be entered next.
+        if (auth.admin && totpSecretOf_(rows[foundRowIdx - 1])) {
+          cache.remove(failKey);
+          cache.put(pwKey, "1", 600);
+          return sendJSON({ success: false, otpRequired: true, totp: true, message: "Password accepted — enter the 6-digit code from your authenticator app." });
+        }
         if (auth.admin) {
           cache.remove(failKey);
           const lastSent = rows[foundRowIdx - 1][3];
@@ -679,6 +778,13 @@ function handleRequest(e) {
         if (auth.admin && auth.hasPassword && !cache.get(pwKey)) {
           return sendJSON({ success: false, adminPasswordRequired: true, message: "Admin accounts sign in with password + emailed code. Choose \"Login with Password\"." });
         }
+        const totpSecret = auth.admin ? totpSecretOf_(rows[foundRowIdx - 1]) : "";
+        if (totpSecret) {
+          if (!checkTotp_(email, totpSecret, secret)) {
+            noteFail_(-1);
+            return sendJSON({ success: false, message: "Invalid authenticator code." });
+          }
+        } else {
         const stored = String(rows[foundRowIdx - 1][1] === undefined || rows[foundRowIdx - 1][1] === null ? "" : rows[foundRowIdx - 1][1]).trim();
         if (!stored || stored !== secret) {
           noteFail_(foundRowIdx);
@@ -691,6 +797,7 @@ function handleRequest(e) {
         if ((sentStamp && Date.now() - sentStamp > 600000) || (!sentStamp && sheetSent && Date.now() - sheetSent > 7 * 86400000)) {
           sheets.verify.getRange(foundRowIdx, 2).setValue("");
           return sendJSON({ success: false, message: "This code has expired — please request a new one." });
+        }
         }
         isValid = true;
       }
@@ -855,6 +962,160 @@ function handleRequest(e) {
     }
 
     // =========================================
+    // 3B. SELF-SERVICE PRIVACY (v3.49): export, referral removal, deletion
+    // =========================================
+    // EXPORT MY DATA — everything stored about the caller, minus secrets
+    // (password, session token, sign-in code, authenticator secret).
+    if (type === "exportMyData") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const vr = sheets.verify.getDataRange().getValues()[getUserRow(email) - 1];
+      const iso_ = (v) => v ? new Date(v).toISOString() : "";
+      const out = {
+        exportedAt: new Date().toISOString(),
+        service: "Aushadhi License Hub — CPREC Nepal",
+        account: {
+          email: vr[0], status: vr[2], role: vr[9] || "User", fullName: vr[10] || "", phone: vr[16] || "", college: vr[17] || "",
+          hasAvatar: !!vr[15], hasPassword: !!vr[14], authenticatorEnabled: !!totpSecretOf_(vr),
+          lastVerified: iso_(vr[3]), loginCount: vr[5] || 0, blocked: vr[6] === "Blocked",
+          lastActive: iso_(vr[12]), referralCode: vr[18] || "", peopleYouReferred: Number(vr[19]) || 0
+        },
+        quizHistory: [], referredBy: "", registration: null, activity: []
+      };
+      sheets.history.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.quizHistory.push({ date: iso_(r[0]), subject: r[2], set: r[3], score: r[4], total: r[5], percentage: r[6] }); });
+      sheets.referrals.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[2]) === email) out.referredBy = String(r[1] || ""); });
+      sheets.pending.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.registration = { requested: iso_(r[0]), status: r[4], referralCodeUsed: r[5] || "", termsAccepted: r[6] || "" }; });
+      sheets.activity.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.activity.push({ date: iso_(r[0]), action: r[2] }); });
+      return sendJSON({ success: true, data: out });
+    }
+
+    // REMOVE MY REFERRAL LINK — sever "referred by" and un-credit the referrer
+    if (type === "removeMyReferral") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const refs = sheets.referrals.getDataRange().getValues();
+      let removed = 0;
+      for (let i = refs.length - 1; i >= 1; i--) {
+        if (em_(refs[i][2]) !== email) continue;
+        const rr = getUserRow(em_(refs[i][1]));
+        if (rr > 0) {
+          const cur = Number(sheets.verify.getDataRange().getValues()[rr - 1][19]) || 0;
+          sheets.verify.getRange(rr, 20).setValue(Math.max(0, cur - 1));
+        }
+        sheets.referrals.deleteRow(i + 1);
+        removed++;
+      }
+      return sendJSON({ success: true, removed: removed, message: removed ? "Referral link removed." : "Your account isn't linked to a referrer." });
+    }
+
+    // DELETE MY ACCOUNT — step 1: email a one-time confirmation code
+    if (type === "requestAccountDeletion") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (adminAuthInfo_(email, sheets.verify.getDataRange().getValues()[getUserRow(email) - 1]).admin) return sendJSON({ success: false, message: "Admin accounts can't be self-deleted — ask a super admin." });
+      const dc = CacheService.getScriptCache();
+      if (dc.get("delts_" + email)) return sendJSON({ success: true, message: "A code was sent less than a minute ago — check your inbox." });
+      const code = sixDigit_();
+      dc.put("del_" + email, code, 600);
+      dc.remove("delf_" + email);
+      dc.put("delts_" + email, "1", 60);
+      try {
+        const inner = `
+          <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Confirm account deletion</h2>
+          <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">You asked to permanently delete the Aushadhi License Hub account<br><b>${email}</b> and its data. Enter this code to confirm:</p>
+          ${brandCodeBox_(code, "DELETION CODE")}
+          <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes. Deletion cannot be undone.</p>
+          <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't ask for this? Ignore this email — nothing will be deleted.</p>
+          ${brandSignOff_()}`;
+        const plain = `Aushadhi License Hub account deletion code: ${code}\n\nYou asked to permanently delete the account ${email} and its data. Enter this code to confirm. It expires in 10 minutes and deletion cannot be undone.\n\nDidn't ask for this? Ignore this email.${SIG_PLAIN_}`;
+        GmailApp.sendEmail(email, code + " is your Aushadhi License Hub account deletion code", plain, brandMailOpts_(inner));
+      } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
+      return sendJSON({ success: true, message: "Confirmation code sent to " + email });
+    }
+
+    // DELETE MY ACCOUNT — step 2: verify code, erase personal data
+    if (type === "deleteMyAccount") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (adminAuthInfo_(email, sheets.verify.getDataRange().getValues()[getUserRow(email) - 1]).admin) return sendJSON({ success: false, message: "Admin accounts can't be self-deleted — ask a super admin." });
+      const dc = CacheService.getScriptCache();
+      const want = dc.get("del_" + email), tries = Number(dc.get("delf_" + email)) || 0;
+      if (!want || tries >= 5) return sendJSON({ success: false, message: "Confirmation code missing or expired — request a new one." });
+      if (String(e.parameter.code || "").trim() !== String(want)) { dc.put("delf_" + email, String(tries + 1), 600); return sendJSON({ success: false, message: "Wrong confirmation code." }); }
+      dc.remove("del_" + email); dc.remove("delf_" + email);
+      const counts = {};
+      const wipe_ = (name, sh, match) => {
+        const d = sh.getDataRange().getValues(); let n = 0;
+        for (let i = d.length - 1; i >= 1; i--) if (match(d[i])) { sh.deleteRow(i + 1); n++; }
+        counts[name] = n;
+      };
+      // Referrers' counts drop for links where this user was the referee
+      sheets.referrals.getDataRange().getValues().slice(1).forEach(r => {
+        if (em_(r[2]) !== email) return;
+        const rr = getUserRow(em_(r[1]));
+        if (rr > 0) sheets.verify.getRange(rr, 20).setValue(Math.max(0, (Number(sheets.verify.getDataRange().getValues()[rr - 1][19]) || 0) - 1));
+      });
+      wipe_("referrals", sheets.referrals, r => em_(r[2]) === email);
+      // Where this user referred others, keep the other person's row but drop our email
+      const refs = sheets.referrals.getDataRange().getValues();
+      for (let i = 1; i < refs.length; i++) if (em_(refs[i][1]) === email) sheets.referrals.getRange(i + 1, 2).setValue("(deleted account)");
+      wipe_("quizHistory", sheets.history, r => em_(r[1]) === email);
+      wipe_("registration", sheets.pending, r => em_(r[1]) === email);
+      wipe_("activity", sheets.activity, r => em_(r[1]) === email);
+      wipe_("codeLog", sheets.backup, r => em_(r[0]) === email);
+      wipe_("deniedLog", sheets.deny, r => String(r[3] || "").toLowerCase().indexOf(email) !== -1);
+      wipe_("account", sheets.verify, r => em_(r[0]) === email);
+      // Audit trail stays intact but is pseudonymised for this person
+      const hashed = "sha256:" + sha256Hex_(email);
+      const aud = sheets.audit.getDataRange().getValues();
+      for (let i = 1; i < aud.length; i++) if (em_(aud[i][3]) === email) sheets.audit.getRange(i + 1, 4).setValue(hashed);
+      audit_("(self-service)", "deleteAccount", hashed, JSON.stringify(counts));
+      try {
+        const inner = `<h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Your account has been deleted</h2>
+          <p style="margin:0 0 16px;font-size:14px;color:#4b5563;text-align:center;">The Aushadhi License Hub account <b>${email}</b> and its quiz history, profile and logs have been erased. You're welcome to register again any time.</p>
+          ${brandSignOff_()}`;
+        GmailApp.sendEmail(email, "Your Aushadhi License Hub account has been deleted", `The Aushadhi License Hub account ${email} and its quiz history, profile and logs have been erased.${SIG_PLAIN_}`, brandMailOpts_(inner));
+      } catch (err) {}
+      return sendJSON({ success: true, message: "Your account and data have been deleted.", removed: counts });
+    }
+
+    // AUTHENTICATOR APP (TOTP) — admin opt-in. Requires a password on the
+    // account (TOTP replaces the emailed code, not the password).
+    if (type === "totpSetup") {
+      const { email, token } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Admins only." });
+      const vr = sheets.verify.getDataRange().getValues()[getUserRow(email) - 1];
+      if (!adminAuthInfo_(email, vr).hasPassword) return sendJSON({ success: false, message: "Set a password in Settings first — the authenticator code is used together with it." });
+      const secret = newTotpSecret_();
+      CacheService.getScriptCache().put("totp_pending_" + email, secret, 600);
+      const label = encodeURIComponent("Aushadhi License Hub:" + email);
+      return sendJSON({ success: true, secret: secret, uri: "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + encodeURIComponent("Aushadhi License Hub") + "&algorithm=SHA1&digits=6&period=30" });
+    }
+    if (type === "totpConfirm") {
+      const { email, token, code } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Admins only." });
+      const tc = CacheService.getScriptCache();
+      const pending = tc.get("totp_pending_" + email);
+      if (!pending) return sendJSON({ success: false, message: "Setup expired — start again." });
+      if (!checkTotp_(email, pending, code)) return sendJSON({ success: false, message: "That code didn't match — check the time on your phone and try the newest code." });
+      tc.remove("totp_pending_" + email);
+      sheets.verify.getRange(getUserRow(email), 21).setValue(pending);
+      audit_(email, "enableTotp", email, "");
+      return sendJSON({ success: true, message: "Authenticator app enabled. From now on, admin sign-in asks for its code instead of an email code." });
+    }
+    if (type === "totpDisable") {
+      const { email, token, code } = e.parameter;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Admins only." });
+      const rIdx = getUserRow(email);
+      const cur = totpSecretOf_(sheets.verify.getDataRange().getValues()[rIdx - 1]);
+      if (!cur) return sendJSON({ success: false, message: "Authenticator app is not enabled." });
+      if (!checkTotp_(email, cur, code)) return sendJSON({ success: false, message: "Wrong authenticator code." });
+      sheets.verify.getRange(rIdx, 21).setValue("");
+      audit_(email, "disableTotp", email, "");
+      return sendJSON({ success: true, message: "Authenticator app removed — admin sign-in uses emailed codes again." });
+    }
+
+    // =========================================
     // 4. ADMIN ENDPOINTS
     // =========================================
     if (type === "getUsers") {
@@ -944,6 +1205,10 @@ function handleRequest(e) {
       const { email, token } = e.parameter;
       if (!isSuperAdmin(email) || !isAdmin(email, token)) return sendJSON({ success: false, message: "Super Admin only." });
       const ac = CacheService.getScriptCache();
+      const meRowA = getUserRow(email);
+      if (meRowA > 0 && totpSecretOf_(sheets.verify.getDataRange().getValues()[meRowA - 1])) {
+        return sendJSON({ success: true, totp: true, message: "Enter the 6-digit code from your authenticator app." });
+      }
       if (ac.get("aotpts_" + email)) return sendJSON({ success: true, message: "A confirmation code was sent less than a minute ago — check your inbox." });
       const code = sixDigit_();
       ac.put("aotp_" + email, code, 600);
@@ -974,6 +1239,11 @@ function handleRequest(e) {
       const fullName = String(e.parameter.fullName || newEmail.split('@')[0]).slice(0, 100);
       if (!password || String(password).length < 8) return sendJSON({ success: false, message: "Password must be at least 8 characters." });
       const ac = CacheService.getScriptCache();
+      const meRowB = getUserRow(email);
+      const myTotp = meRowB > 0 ? totpSecretOf_(sheets.verify.getDataRange().getValues()[meRowB - 1]) : "";
+      if (myTotp) {
+        if (!checkTotp_(email, myTotp, e.parameter.otp)) return sendJSON({ success: false, otpRequired: true, totp: true, message: "Wrong authenticator code." });
+      } else {
       const wantCode = ac.get("aotp_" + email);
       const codeTries = Number(ac.get("aotpf_" + email)) || 0;
       if (!wantCode || codeTries >= 5) return sendJSON({ success: false, otpRequired: true, message: "Confirmation code missing or expired — request a new one." });
@@ -983,6 +1253,7 @@ function handleRequest(e) {
       }
       ac.remove("aotp_" + email);
       ac.remove("aotpf_" + email);
+      }
       // Admin sheet: update the existing row or append one
       const adminRows = sheets.admin.getDataRange().getValues();
       let adminRow = -1;
@@ -1171,7 +1442,7 @@ function handleRequest(e) {
     // happened early (e.g. openById) — build the reply directly.
     return ContentService.createTextOutput(JSON.stringify({ success: false, message: "Server error", error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
   } finally {
-    lock.releaseLock();
+    if (locked) lock.releaseLock();
   }
 }
 

@@ -1,0 +1,14 @@
+{
+   "name": "Aushadhi License Hub — CPREC Nepal",
+   "short_name": "Aushadhi",
+   "description": "Pharmacy licensing exam preparation by CPREC Nepal.",
+   "start_url": "./",
+   "scope": "./",
+   "display": "standalone",
+   "background_color": "#ffffff",
+   "theme_color": "#059669",
+   "icons": [
+      { "src": "assets/logo-mark-128.png", "sizes": "128x128", "type": "image/png" },
+      { "src": "assets/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+   ]
+}
