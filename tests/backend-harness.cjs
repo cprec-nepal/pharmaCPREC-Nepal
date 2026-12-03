@@ -1,0 +1,35 @@
+const fs = require('fs');
+const src = fs.readFileSync(__dirname + '/../Code.gs', 'utf8');
+// ---- mocks (Sheets semantics: "'" prefix → stored as text; leading = + - @ → formula) ----
+class Sheet {
+  constructor(name){ this.name=name; this.rows=[]; }
+  getLastRow(){ return this.rows.length; }
+  getLastColumn(){ return Math.max(0,...this.rows.map(r=>r.length)); }
+  store(v){ return (typeof v==='string' && v.startsWith("'")) ? v.slice(1) : (typeof v==='string' && /^[=+\-@]/.test(v) ? '#FORMULA:'+v : v); }
+  appendRow(r){ this.rows.push(r.map(v=>this.store(v))); }
+  getDataRange(){ const self=this; const w=this.getLastColumn(); return { getValues:()=> self.rows.map(r=>{const c=r.slice(); while(c.length<w)c.push(''); return c;}) }; }
+  getRange(r,c,nr=1,nc=1){ const self=this; return {
+    getValue:()=> (self.rows[r-1]||[])[c-1] ?? '',
+    setValue:(v)=>{ while(self.rows.length<r) self.rows.push([]); const row=self.rows[r-1]; while(row.length<c-1) row.push(''); row[c-1]=self.store(v); },
+    setValues:(vals)=>{ vals.forEach((vr,i)=>vr.forEach((v,j)=>{ const row=self.rows[r-1+i]; while(row.length<c-1+j) row.push(''); row[c-1+j]=self.store(v); })); },
+    getValues:()=> [ (self.rows[r-1]||[]).slice(c-1,c-1+nc) ] }; }
+  deleteRow(i){ this.rows.splice(i-1,1); }
+  deleteRows(i,n){ this.rows.splice(i-1,n); }
+}
+const book = {};
+const ss = { getSheetByName:n=>book[n]||null, insertSheet:n=>(book[n]=new Sheet(n)), getName:()=>'Mock' };
+const sent = [];
+const cacheStore = {};
+global.SpreadsheetApp = { openById:()=>ss };
+global.LockService = { getScriptLock:()=>({ tryLock(){return true}, releaseLock(){} }) };
+global.ContentService = { MimeType:{JSON:'json'}, createTextOutput:(t)=>({ setMimeType(){return this}, getContent:()=>t }) };
+global.GmailApp = { getAliases:()=>['support@aushadhi.cprecnepal.org.np'], sendEmail:(to,sub,plain,o)=>sent.push({to,sub,plain,o}) };
+global.Utilities = { getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:()=>[], computeDigest:()=>[], DigestAlgorithm:{SHA_256:1} };
+global.CacheService = { getScriptCache:()=>({ get:k=>cacheStore[k]??null, put:(k,v)=>{cacheStore[k]=v}, remove:k=>{delete cacheStore[k]} }) };
+global.HtmlService = {}; global.Logger = { log(){} };
+eval(src + '\nglobal.handleRequest = handleRequest; global.apiProxy = apiProxy;');
+const call = (p) => JSON.parse(apiProxy(p));
+let failed = 0, passed = 0;
+const ok = (n,c,extra) => { if(!c){ failed++; console.error('FAIL:',n, extra!==undefined?JSON.stringify(extra).slice(0,300):''); } else { passed++; console.log('ok', n); } };
+const done = () => { console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0); };
+module.exports = { call, ok, book, sent, cacheStore, done };
