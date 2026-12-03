@@ -21,6 +21,13 @@
  * so the logo lives on our own domain, e.g.
  *   https://aushadhi.cprecnepal.org.np/assets/logo-512.png
  * Everything else still goes to Apps Script.
+ *
+ * Security headers (v3.48, QA F-09): every response carries HSTS, nosniff,
+ * Referrer-Policy, Permissions-Policy, X-Frame-Options SAMEORIGIN and a CSP
+ * (frame-ancestors 'self' — the Apps Script page frames itself, so DENY
+ * would break it). Plain-HTTP requests are 301-redirected to HTTPS. The
+ * legal pages (/privacy.html, /terms.html) and /CHANGELOG.md are served
+ * from the repo like the brand assets, with a locked-down CSP.
  */
 
 const FALLBACK_UPSTREAM =
@@ -28,11 +35,24 @@ const FALLBACK_UPSTREAM =
 
 const ASSET_ORIGIN =
   "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
-const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg))$/;
+const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg))$/;
 const ASSET_TYPES = {
   png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
-  webp: "image/webp", svg: "image/svg+xml"
+  webp: "image/webp", svg: "image/svg+xml",
+  html: "text/html; charset=utf-8", md: "text/plain; charset=utf-8"
 };
+
+const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests";
+const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+function securityHeaders_(headers, csp) {
+  headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+  headers.set("x-frame-options", "SAMEORIGIN");
+  headers.set("content-security-policy", csp || APP_CSP);
+  return headers;
+}
 
 // Stream a repo image unchanged (never .text() — that corrupts binary data).
 async function serveAsset_(request, path) {
@@ -48,6 +68,7 @@ async function serveAsset_(request, path) {
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff"
   });
+  securityHeaders_(headers, STATIC_CSP);
   return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
 }
 
@@ -58,6 +79,10 @@ export default {
   async fetch(request, env) {
     const upstream = env.UPSTREAM_URL || FALLBACK_UPSTREAM;
     const url = new URL(request.url);
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return new Response(null, { status: 301, headers: securityHeaders_(new Headers({ location: url.toString() })) });
+    }
     if ((request.method === "GET" || request.method === "HEAD") && ASSET_PATH.test(url.pathname)) {
       return serveAsset_(request, url.pathname);
     }
@@ -105,6 +130,7 @@ export default {
     const headers = new Headers(resp.headers);
     headers.delete("content-security-policy");
     headers.delete("x-frame-options");
+    securityHeaders_(headers);
     // We re-serialize the (decompressed) body — upstream length/encoding lie.
     headers.delete("content-length");
     headers.delete("content-encoding");
