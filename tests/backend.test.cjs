@@ -139,6 +139,23 @@ call({type:'sendCode', email:'student@gmail.com'});
 const otp2 = String(book.EmailVerifications.rows.find(x=>x[0]==='student@gmail.com')[1]);
 ok('OTP login', call({type:'verifyCode', email:'student@gmail.com', code:otp2}).success);
 ok('toggleBlock + blocked login refused', call({type:'toggleBlock', email:'admin@cprecnepal.org.np', token:adminTok, targetEmail:'Student@gmail.com'}).success && !call({type:'verifyCode', email:'student@gmail.com', code:'123456', method:'password'}).success);
+// ---- v3.50 login smoothness ----
+call({type:'toggleBlock', email:'admin@cprecnepal.org.np', token:adminTok, targetEmail:'Student@gmail.com'}); // unblock
+clearCache();
+rowOf('student@gmail.com')[3] = new Date(); rowOf('student@gmail.com')[2] = 'Verified'; rowOf('student@gmail.com')[1] = '';
+r = call({type:'sendCode', email:'student@gmail.com'});
+ok('recent sign-in does not block requesting a code', r.success, r);
+r = call({type:'sendCode', email:'student@gmail.com'});
+ok('resend within 60 s → cooldown + seconds left (code still valid)', !r.success && r.cooldown === true && r.wait > 0 && r.wait <= 60, r);
+const spaced = String(rowOf('student@gmail.com')[1]).replace(/^(\d{3})(\d{3})$/, '$1 $2');
+r = call({type:'verifyCode', email:'student@gmail.com', code:spaced});
+ok('code pasted as "123 456" accepted', r.success, r);
+clearCache();
+r = call({type:'verifyCode', email:'student@gmail.com', code:' abc12345 ', method:'password'});
+ok('password with stray spaces accepted', r.success, r);
+ok('wrong password still rejected', !call({type:'verifyCode', email:'student@gmail.com', code:'abc1234', method:'password'}).success);
+ok('spaces-only password rejected', !call({type:'verifyCode', email:'student@gmail.com', code:'   ', method:'password'}).success);
+clearCache();
 // ---- v3.49 ----
 const b32d = (str) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, val = 0; const out = []; for (const c of str) { val = (val << 5) | A.indexOf(c); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
 const totp = (secret, off = 0) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + off)); const h = nodeCrypto.createHmac('sha1', b32d(secret)).update(b).digest(); const o = h[19] & 15; return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0'); };
@@ -203,6 +220,6 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.49');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.50');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 done();

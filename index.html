@@ -281,11 +281,14 @@
           </div>
           
           <div class="space-y-4">
-            <input type="email" id="auth-email" class="input-field" placeholder="Enter your email" />
+            <input type="email" id="auth-email" class="input-field" placeholder="Enter your email" autocomplete="username" autocapitalize="off" spellcheck="false" inputmode="email" />
             
             <!-- PASSWORD FIELD (Initially Hidden) -->
             <div id="auth-password-group" class="hidden">
-               <input type="password" id="auth-password" class="input-field" placeholder="Enter your password" />
+               <div style="position:relative">
+                  <input type="password" id="auth-password" class="input-field" placeholder="Enter your password" autocomplete="current-password" style="padding-right:64px" />
+                  <button type="button" id="btn-toggle-pw" class="text-xs text-[var(--fg-muted)] hover:text-[var(--accent)]" style="position:absolute;right:12px;top:50%;transform:translateY(-50%)" aria-label="Show password">Show</button>
+               </div>
             </div>
 
             <!-- Referral Code Input (Only for new users) -->
@@ -705,7 +708,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.49</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.50</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -725,10 +728,15 @@
 
   <!-- OTP Modal (Only for OTP method) -->
   <div id="modal-back" class="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 hidden items-center justify-center">
-     <div class="glass-card p-8 w-full max-w-sm text-center">
-        <h3 class="font-display font-bold text-xl mb-4">Enter Verification Code</h3>
-        <input type="text" id="input-otp" class="input-field text-center text-2xl tracking-[0.5em] mb-4" maxlength="6" placeholder="------" />
+     <div class="glass-card p-8 w-full max-w-sm text-center" role="dialog" aria-modal="true" aria-labelledby="otp-title">
+        <h3 id="otp-title" class="font-display font-bold text-xl mb-2">Enter Verification Code</h3>
+        <p id="otp-hint" class="text-xs text-[var(--fg-muted)] mb-4" style="overflow-wrap:anywhere"></p>
+        <input type="text" id="input-otp" class="input-field text-center text-2xl tracking-[0.5em] mb-4" maxlength="6" placeholder="------" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" />
         <button id="btn-verify-otp" class="btn btn-primary w-full">Verify</button>
+        <div class="flex justify-between pt-2 text-xs">
+           <button type="button" id="btn-otp-resend" class="text-[var(--fg-muted)] hover:text-[var(--accent)]">Resend code</button>
+           <button type="button" id="btn-otp-cancel" class="text-[var(--fg-muted)] hover:text-[var(--accent)]">Change email</button>
+        </div>
      </div>
   </div>
 
@@ -1567,7 +1575,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.49';
+    const APP_VERSION = '3.50';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1590,6 +1598,16 @@ window.STUDY_RESOURCES = [];
     };
 
     const api = async (params) => {
+       // v3.50: a "busy" reply means the server refused BEFORE writing
+       // anything (lock not acquired) — retry quietly twice before showing it.
+       let r = await apiOnce(params);
+       for (let i = 0; i < 2 && r && r.busy; i++) {
+          await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+          r = await apiOnce(params);
+       }
+       return r;
+    };
+    const apiOnce = async (params) => {
        // Apps Script hosting: call the server DIRECTLY via google.script.run —
        // no URL involved, so redeployments/new URLs can never break the app.
        const big = !!(params.base64Data || params.pdfData);
@@ -2358,19 +2376,99 @@ window.STUDY_RESOURCES = [];
     document.addEventListener('visibilitychange', () => showShield(document.hidden ? true : false));
 
     // --- Auth UI Logic ---
+
+    // Sign-in code dialog (v3.50): says where the code went, Resend with a
+    // countdown, Change email / Esc to back out, digits-only input that
+    // submits itself at 6 digits.
+    let otpCooldownT = null;
+    const startResendCooldown = (sec) => {
+       clearInterval(otpCooldownT);
+       const b = $('btn-otp-resend'); let left = Math.max(0, Math.round(sec));
+       const tick = () => {
+          if (left <= 0) { clearInterval(otpCooldownT); b.disabled = false; b.textContent = 'Resend code'; return; }
+          b.disabled = true; b.textContent = `Resend in ${left}s`; left--;
+       };
+       tick(); otpCooldownT = setInterval(tick, 1000);
+    };
+    const openOtpModal = (kind, wait) => {
+       state.otpKind = kind; // 'email' (code login) | 'admin' (password + emailed code) | 'totp'
+       $('input-otp').value = '';
+       $('input-otp').dataset.autoSent = '';
+       $('input-otp').placeholder = kind === 'totp' ? 'App code' : '------';
+       $('otp-hint').textContent = kind === 'totp'
+          ? 'Open your authenticator app and enter the 6-digit code for Aushadhi License Hub.'
+          : `We emailed a 6-digit code to ${state.email}. It expires in 10 minutes — check your spam folder if you don't see it.`;
+       $('btn-otp-resend').style.display = kind === 'totp' ? 'none' : '';
+       $('modal-back').classList.remove('hidden');
+       $('modal-back').classList.add('flex');
+       if (kind !== 'totp') startResendCooldown(wait === undefined ? 60 : wait);
+       setTimeout(() => { try { $('input-otp').focus(); } catch(e) {} }, 50);
+    };
+    const closeOtpModal = () => {
+       $('modal-back').classList.add('hidden');
+       $('modal-back').classList.remove('flex');
+       clearInterval(otpCooldownT);
+    };
+    const finishLogin = (res, email) => {
+       state.token = res.token;
+       state.role = res.role || 'User';
+       state.isAdmin = state.role === 'Admin';
+       localStorage.setItem('mcq_token', res.token);
+       localStorage.setItem('mcq_email', res.email);
+       localStorage.setItem('mcq_role', state.role);
+       // Identity is in the login response — badge is correct instantly
+       state.profile = { email: res.email || email, fullName: res.fullName || email.split('@')[0], avatar: res.avatar || '' };
+       saveProfileCache(state.profile);
+       $('auth-password').value = '';
+       closeOtpModal();
+       initDashboard();
+       toast("Welcome back!", "success");
+    };
+    $('btn-otp-cancel').onclick = () => { closeOtpModal(); setTimeout(() => { try { $('auth-email').focus(); } catch(e) {} }, 50); };
+    $('btn-otp-resend').onclick = async () => {
+       if (state.otpKind === 'admin') {
+          // Admin codes come from the password step — re-run it to get a new one
+          const r = await api({ type: 'verifyCode', email: state.email, code: $('auth-password').value, method: 'password' });
+          if (r && r.otpRequired) { startResendCooldown(60); toast('A new code has been emailed', 'success'); }
+          else toast((r && r.message) || 'Could not resend the code', 'error');
+          return;
+       }
+       const r = await api({ type: 'sendCode', email: state.email, ip: 'web' });
+       if (r && r.success) { startResendCooldown(60); toast('A new code has been emailed', 'success'); }
+       else { if (r && r.cooldown) startResendCooldown(r.wait || 60); toast((r && r.message) || 'Could not resend the code', 'error'); }
+    };
+    $('input-otp').addEventListener('input', () => {
+       const el = $('input-otp'), digits = el.value.replace(/\D/g, '').slice(0, 6);
+       if (el.value !== digits) el.value = digits;
+       if (digits.length === 6 && el.dataset.autoSent !== digits) { el.dataset.autoSent = digits; $('btn-verify-otp').onclick(); }
+    });
+    $('input-otp').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btn-verify-otp').onclick(); } });
+    ['auth-email', 'auth-password', 'auth-referral'].forEach(id => $(id).addEventListener('keydown', (e) => {
+       if (e.key === 'Enter') { e.preventDefault(); $('btn-auth-action').onclick(); }
+    }));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal-back').classList.contains('hidden')) closeOtpModal(); });
+    $('btn-toggle-pw').onclick = () => {
+       const el = $('auth-password'), show = el.type === 'password';
+       el.type = show ? 'text' : 'password';
+       $('btn-toggle-pw').textContent = show ? 'Hide' : 'Show';
+       $('btn-toggle-pw').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    };
     
     // Toggle OTP vs Password Mode
     $('btn-toggle-method').onclick = () => {
        const isOtp = state.method === 'otp';
        state.method = isOtp ? 'password' : 'otp';
        
-       $('auth-password-group').classList.toggle('hidden', isOtp);
+       // Password box shows in password mode (was inverted before v3.50 —
+       // "Login with Password" hid the box, so password sign-in was impossible)
+       $('auth-password-group').classList.toggle('hidden', !isOtp);
        $('btn-toggle-method').innerText = isOtp ? "Login with OTP" : "Login with Password";
        
        // Update main button text
        if(state.mode === 'login') {
           $('btn-auth-text').innerText = isOtp ? "Login" : "Continue with Email";
        }
+       if (isOtp) setTimeout(() => { try { $(($('auth-email').value.trim() ? 'auth-password' : 'auth-email')).focus(); } catch(e) {} }, 50);
     };
 
     // Toggle Login vs Register Mode
@@ -2392,6 +2490,7 @@ window.STUDY_RESOURCES = [];
     $('btn-auth-action').onclick = async () => {
        const email = $('auth-email').value.trim();
        if(!email) return toast("Email required", "error");
+       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast("Please enter a valid email address", "error");
 
        state.email = email; // Store in state for later use
 
@@ -2421,35 +2520,25 @@ window.STUDY_RESOURCES = [];
              const res = await api({ type: 'verifyCode', email, code: pass, method: 'password' });
              
              if(res.success) {
-                state.token = res.token;
-                state.role = res.role || 'User';
-                state.isAdmin = state.role === 'Admin';
-                localStorage.setItem('mcq_token', res.token);
-                localStorage.setItem('mcq_email', res.email);
-                localStorage.setItem('mcq_role', state.role);
-                // Identity is in the login response — badge is correct instantly
-                state.profile = { email: res.email || email, fullName: res.fullName || email.split('@')[0], avatar: res.avatar || '' };
-                saveProfileCache(state.profile);
-                initDashboard();
-                toast("Welcome back!", "success");
+                finishLogin(res, email);
              } else if (res.otpRequired) {
-                // Admin 2FA (v3.48): password OK → enter the emailed code
-                $('input-otp').value = '';
-                $('modal-back').classList.remove('hidden');
-                $('modal-back').classList.add('flex');
-                $('input-otp').placeholder = res.totp ? 'App code' : '------';
+                // Admin 2FA (v3.48): password OK → enter the emailed/app code
+                openOtpModal(res.totp ? 'totp' : 'admin');
                 toast(res.message || "Enter the code we emailed you", "success");
              } else {
-                toast(res.message, "error");
+                toast(/Invalid email or password/.test(res.message || '') ? res.message + ' Forgot it? Choose "Login with OTP" to get a code by email.' : res.message, "error");
              }
           
           } else {
              // OTP LOGIN FLOW
              const res = await api({ type: 'sendCode', email, ip: 'web' });
              if(res.success) {
-                $('modal-back').classList.remove('hidden');
-                $('modal-back').classList.add('flex');
+                openOtpModal('email');
                 toast("Code sent to your email", "success");
+             } else if (res.cooldown) {
+                // A code was sent moments ago and is still valid — let them enter it
+                openOtpModal('email', res.wait);
+                toast(res.message, "info");
              } else {
                 // Pending-approval and not-registered get a friendly hint
                 if ((res.message || '').includes('pending') || (res.message || '').includes('not found')) {
@@ -2465,24 +2554,20 @@ window.STUDY_RESOURCES = [];
 
     // Verify OTP from Modal
     $('btn-verify-otp').onclick = async () => {
-       const code = $('input-otp').value.trim();
+       const code = $('input-otp').value.replace(/\D/g, '');
+       if (code.length !== 6) { toast("Enter the 6-digit code", "error"); try { $('input-otp').focus(); } catch(e) {} return; }
        const res = await api({ type: 'verifyCode', email: state.email, code });
        if(res.success) {
-          state.token = res.token;
-          state.role = res.role || 'User';
-          state.isAdmin = state.role === 'Admin';
-          localStorage.setItem('mcq_token', res.token);
-          localStorage.setItem('mcq_email', res.email);
-          localStorage.setItem('mcq_role', state.role);
-          state.profile = { email: res.email || state.email, fullName: res.fullName || state.email.split('@')[0], avatar: res.avatar || '' };
-          saveProfileCache(state.profile);
-          $('modal-back').classList.add('hidden');
-          initDashboard();
-          toast("Welcome back!", "success");
+          finishLogin(res, state.email);
        } else {
           if (res.adminPasswordRequired) {
-             $('modal-back').classList.add('hidden');
+             closeOtpModal();
              if (state.method !== 'password') $('btn-toggle-method').onclick();
+          } else {
+             // Wrong/expired code: clear the box so the next attempt (or paste) is clean
+             $('input-otp').value = '';
+             $('input-otp').dataset.autoSent = '';
+             try { $('input-otp').focus(); } catch(e) {}
           }
           toast(res.message, "error");
        }
@@ -3340,7 +3425,7 @@ window.STUDY_RESOURCES = [];
           try { return await fn.apply(this, args); } finally { b.removeAttribute('aria-busy'); }
        };
     };
-    ['btn-auth-action', 'btn-verify-otp', 'btn-save-profile', 'btn-apply-referral', 'btn-add-mcq', 'btn-delete-mcq', 'btn-add-admin',
+    ['btn-auth-action', 'btn-verify-otp', 'btn-otp-resend', 'btn-save-profile', 'btn-apply-referral', 'btn-add-mcq', 'btn-delete-mcq', 'btn-add-admin',
      'btn-export-data', 'btn-remove-referral', 'btn-delete-account', 'btn-totp-setup', 'btn-totp-confirm', 'btn-totp-disable'].forEach(withBusy);
 
     // --- Footer / notices (v3.48) ---

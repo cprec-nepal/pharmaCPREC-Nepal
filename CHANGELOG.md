@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.50 — 2026-11-27 · Login fixes (code + password)
+- **Fixed: "Login with Password" hid the password box** (toggle was inverted), so password sign-in was impossible from the login page; clicking twice showed the box but switched back to code mode.
+- **Code dialog:** says which address the code went to, **Resend** with a 60 s countdown, **Change email** / Esc to back out, digits-only box that submits itself at 6 digits (works with phone "paste code" / autofill), wrong code clears the box.
+- **Asking for a code again within 60 s** now opens the dialog (the first code is still valid) instead of a dead-end "Please wait 60 seconds"; a recent sign-in no longer blocks requesting a code.
+- **Enter key** submits from the email, password and code boxes; password **Show/Hide**; browser/password-manager autofill hints; invalid emails caught before contacting the server; wrong password suggests "Login with OTP".
+- **Tolerant input:** codes pasted as "123 456" and passwords with stray spaces (copied from the approval email) are accepted.
+- **Busy server:** requests refused because the server was busy are retried automatically (twice) before an error is shown.
+- Admin password + emailed code: Resend re-sends the admin code; authenticator-app admins see an app-code prompt without Resend.
+
 ## v3.49 — 2026-11-27 · Privacy, security & smoothness
 - **Question banks no longer public:** `mcqs.xlsx`, `mcqs-npc.csv` and `mcqs-npc.json` removed from the website/repository (and from git history); masters live in CPREC's private Google Drive. `.gitignore` blocks spreadsheets, CSV, PDFs and decks.
 - **Self-service privacy (Settings › Your data & privacy):** export all my data (JSON), remove my referral link, delete my account (emailed 6-digit code). Deletion erases profile, history, requests and logs; the audit log keeps only a SHA-256 code.
