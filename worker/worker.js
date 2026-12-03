@@ -72,14 +72,22 @@ export default {
 
     let current = target;
     let resp = null;
+    let method = request.method;
+    let sendBody = body;
     for (let hop = 0; hop < MAX_HOPS; hop++) {
-      const init = { method: request.method, headers: request.headers, redirect: "manual" };
-      if (body) init.body = body;
+      const init = { method, headers: request.headers, redirect: "manual" };
+      if (sendBody) init.body = sendBody;
       resp = await fetch(current.toString(), init);
       if (!REDIRECT_CODES.has(resp.status)) break;
       const loc = resp.headers.get("Location");
       if (!loc) break;
       current = new URL(loc, current);
+      // Browser semantics: 301/302/303 after a POST continue as a body-less
+      // GET (Apps Script's doPost answers via a 302 to a GET-only echo URL).
+      if ([301, 302, 303].includes(resp.status) && method !== "GET" && method !== "HEAD") {
+        method = "GET";
+        sendBody = undefined;
+      }
     }
 
     const ct = (resp.headers.get("content-type") || "").toLowerCase();

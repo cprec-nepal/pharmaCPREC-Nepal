@@ -1,0 +1,9 @@
+# Tests
+
+Run from the repo root (Node 18+):
+
+```bash
+node tests/backend.test.cjs      # Code.gs against an in-memory Sheets/Gmail mock (52 checks)
+node tests/worker.test.mjs       # Cloudflare Worker routing (assets, POST→302→GET)
+npm i --no-save jsdom && node tests/frontend.e2e.cjs   # index.html: XSS escaping, POST logins, quiz flow
+```

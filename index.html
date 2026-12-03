@@ -1477,11 +1477,16 @@ window.STUDY_RESOURCES = [];
     };
 
     // --- Utils ---
+    // HTML-escape every server/sheet/user value before it touches innerHTML
+    // (stored-XSS guard: names, IPs/locations, sheet text all reach admins).
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Only render images we generated (data:image/…) or https URLs.
+    const safeImg = (u, fallback) => (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u || '') || /^https:\/\/[^"'<>\s]+$/.test(u || '')) ? u : fallback;
     const toast = (msg, type='info') => {
        const c = $('toast-container');
        const el = document.createElement('div');
        el.className = `toast ${type === 'error' ? 'error' : ''}`;
-       el.innerHTML = `<span class="text-sm font-medium">${msg}</span>`;
+       el.innerHTML = `<span class="text-sm font-medium">${esc(msg)}</span>`;
        c.appendChild(el);
        setTimeout(() => el.remove(), 4000);
     };
@@ -1500,7 +1505,8 @@ window.STUDY_RESOURCES = [];
        try {
           // Large payloads (avatar base64, PDF chunks) MUST go as POST —
           // GET URLs are size-limited and silently fail with long data.
-          if (params.base64Data || params.pdfData) {
+          // Credentials (passwords) also go as POST so they never sit in URLs/logs.
+          if (params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password) {
              const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params) });
              return await res.json();
           }
@@ -1614,7 +1620,7 @@ window.STUDY_RESOURCES = [];
        $('resources-count').textContent = `${items.length} file${items.length === 1 ? '' : 's'}`;
        const cats = [...new Set(items.map(r => r.category).filter(Boolean))];
        $('resources-filters').innerHTML = ['All', ...cats].map(c =>
-          `<button class="btn btn-secondary py-1.5 px-3 text-xs res-filter" data-cat="${c}">${c}</button>`).join('');
+          `<button class="btn btn-secondary py-1.5 px-3 text-xs res-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
        const draw = (cat) => {
           const list = (cat === 'All') ? items : items.filter(r => r.category === cat);
           if (!list.length) {
@@ -1628,13 +1634,13 @@ window.STUDY_RESOURCES = [];
                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                  </span>
                  <div class="min-w-0">
-                   <div class="font-semibold text-sm leading-snug">${r.title}</div>
-                   <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${r.category || 'Resource'}${r.pages ? ' · ' + r.pages + ' pages' : ''}${r.sizeKb ? ' · ' + r.sizeKb + ' KB' : ''}${r.quiz ? ' · quiz-ready' : ''}${r.uploaded ? ' · uploaded' : ''}</div>
+                   <div class="font-semibold text-sm leading-snug">${esc(r.title)}</div>
+                   <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${esc(r.category || 'Resource')}${r.pages ? ' · ' + esc(r.pages) + ' pages' : ''}${r.sizeKb ? ' · ' + esc(r.sizeKb) + ' KB' : ''}${r.quiz ? ' · quiz-ready' : ''}${r.uploaded ? ' · uploaded' : ''}</div>
                  </div>
                </div>
-               <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${r.desc || ''}</p>
+               <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${esc(r.desc)}</p>
                <div class="flex gap-2 mt-auto pt-1">
-                 <button onclick="openResource('${r.id}')" class="btn btn-primary w-full py-2 text-xs">Open</button>
+                 <button data-id="${esc(r.id)}" onclick="openResource(this.dataset.id)" class="btn btn-primary w-full py-2 text-xs">Open</button>
                </div>
              </div>`).join('');
        };
@@ -2363,7 +2369,7 @@ window.STUDY_RESOURCES = [];
           : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
        updateUI();
        if (cachedFilters) {
-          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + cachedFilters.data.subjects.map(s => `<option value="${s}">${s}</option>`).join('');
+          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + cachedFilters.data.subjects.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
           updateSetOptions();
        } else {
           populateFilters();
@@ -2412,7 +2418,7 @@ window.STUDY_RESOURCES = [];
        }
 
        if(fRes.success && Array.isArray(fRes.subjects) && fRes.subjects.length) {
-          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + fRes.subjects.map(s => `<option value="${s}">${s}</option>`).join('');
+          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + fRes.subjects.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
           updateSetOptions();
        }
 
@@ -2444,11 +2450,11 @@ window.STUDY_RESOURCES = [];
        }
        setSel.disabled = false;
        const sets = [...new Set(state.mcqs.filter(q => q.subject === f).map(q => q.college || q.level).filter(Boolean))].sort();
-       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${c}">${c}</option>`).join('');
+       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     };
     const populateFilters = () => {
        const faculties = [...new Set(state.mcqs.map(q => q.subject).filter(Boolean))].sort();
-       $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + faculties.map(s => `<option value="${s}">${s}</option>`).join('');
+       $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + faculties.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
        updateSetOptions();
     };
 
@@ -2510,10 +2516,10 @@ window.STUDY_RESOURCES = [];
        el.innerHTML = state.history.map(r => `
          <div class="p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
            <div>
-             <div class="font-semibold">${r.subject || 'General'}</div>
-             <div class="text-xs text-[var(--fg-muted)]">${r.date || ''}${r.college ? ' · ' + r.college : ''}</div>
+             <div class="font-semibold">${esc(r.subject || 'General')}</div>
+             <div class="text-xs text-[var(--fg-muted)]">${esc(r.date)}${r.college ? ' · ' + esc(r.college) : ''}</div>
            </div>
-           <div class="text-[var(--accent)] font-bold">${r.score}/${r.total} (${r.percentage}%)</div>
+           <div class="text-[var(--accent)] font-bold">${esc(r.score)}/${esc(r.total)} (${esc(r.percentage)}%)</div>
          </div>`).join('');
     };
     $('btn-refresh-history').onclick = loadHistory;
@@ -2626,7 +2632,7 @@ window.STUDY_RESOURCES = [];
        const el = $('admin-pending-list');
        el.innerHTML = 'Loading…';
        const res = await api({ type: 'getPendingUsers', email: state.email, token: state.token });
-       if (!res.success) { el.innerHTML = res.message || 'Failed to load.'; return; }
+       if (!res.success) { el.innerHTML = esc(res.message || 'Failed to load.'); return; }
        const pending = res.pending || [];
        // Sidebar badge
        const badge = $('admin-pending-badge');
@@ -2636,10 +2642,10 @@ window.STUDY_RESOURCES = [];
        el.innerHTML = pending.map(u => `
          <div class="p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
            <div>
-             <div class="font-semibold">${u.email}</div>
-             <div class="text-xs text-[var(--fg-muted)]">${u.date || ''}${u.ip ? ' · IP: ' + u.ip : ''}${u.location ? ' · ' + u.location : ''}</div>
+             <div class="font-semibold">${esc(u.email)}</div>
+             <div class="text-xs text-[var(--fg-muted)]">${esc(u.date)}${u.ip ? ' · IP: ' + esc(u.ip) : ''}${u.location ? ' · ' + esc(u.location) : ''}</div>
            </div>
-           <button class="btn btn-primary py-2 px-4 text-xs" onclick="approveUser('${u.email}')">Approve</button>
+           <button class="btn btn-primary py-2 px-4 text-xs" data-email="${esc(u.email)}" onclick="approveUser(this.dataset.email)">Approve</button>
          </div>`).join('');
     };
 
@@ -2654,25 +2660,25 @@ window.STUDY_RESOURCES = [];
        const el = $('admin-users-list');
        el.innerHTML = 'Loading…';
        const res = await api({ type: 'getUsers', email: state.email, token: state.token });
-       if (!res.success) { el.innerHTML = res.message || 'Failed to load.'; return; }
+       if (!res.success) { el.innerHTML = esc(res.message || 'Failed to load.'); return; }
        const users = res.users || [];
        if (!users.length) { el.innerHTML = 'No users found.'; return; }
        el.innerHTML = users.map(u => `
          <div class="p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)]">
            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
              <div class="flex items-center gap-3 min-w-0">
-               <img src="${u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.fullName || 'U')}&background=random`}" class="w-8 h-8 rounded-full object-cover" />
+               <img src="${esc(safeImg(u.avatar, `https://ui-avatars.com/api/?name=${encodeURIComponent(u.fullName || 'U')}&background=random`))}" class="w-8 h-8 rounded-full object-cover" />
                <div class="min-w-0">
-                 <div class="font-semibold truncate">${u.fullName || u.email}</div>
-                 <div class="text-xs text-[var(--fg-muted)] truncate">${u.email} · ${u.role || 'User'} · ${u.activeStatus || ''}</div>
+                 <div class="font-semibold truncate">${esc(u.fullName || u.email)}</div>
+                 <div class="text-xs text-[var(--fg-muted)] truncate">${esc(u.email)} · ${esc(u.role || 'User')} · ${esc(u.activeStatus)}</div>
                </div>
              </div>
              <div class="flex gap-2 flex-wrap">
-               <button class="btn btn-secondary py-1.5 px-3 text-xs" onclick="toggleBlockUser('${u.email}')">${u.isBlocked ? 'Unblock' : 'Block'}</button>
-               <button class="btn btn-secondary py-1.5 px-3 text-xs" onclick="forceLogoutUser('${u.email}')">Force Logout</button>
+               <button class="btn btn-secondary py-1.5 px-3 text-xs" data-email="${esc(u.email)}" onclick="toggleBlockUser(this.dataset.email)">${u.isBlocked ? 'Unblock' : 'Block'}</button>
+               <button class="btn btn-secondary py-1.5 px-3 text-xs" data-email="${esc(u.email)}" onclick="forceLogoutUser(this.dataset.email)">Force Logout</button>
              </div>
            </div>
-           <div class="text-xs text-[var(--fg-muted)] mt-2">Status: ${u.status || ''} · Logins: ${u.loginCount || 0}${u.isBlocked ? ' · <span class="text-red-400 font-semibold">Blocked</span>' : ''}</div>
+           <div class="text-xs text-[var(--fg-muted)] mt-2">Status: ${esc(u.status)} · Logins: ${esc(u.loginCount || 0)}${u.isBlocked ? ' · <span class="text-red-400 font-semibold">Blocked</span>' : ''}</div>
          </div>`).join('');
     };
 
@@ -2732,9 +2738,9 @@ window.STUDY_RESOURCES = [];
        const list = state.pdfLib || [];
        $('admin-pdf-list').innerHTML = list.length ? list.map(r => `
           <div class="flex items-center justify-between gap-3 p-2 rounded-lg bg-[rgba(255,255,255,0.04)]">
-            <div class="min-w-0"><div class="text-sm truncate">${r.title}</div>
-            <div class="text-[11px] text-[var(--fg-muted)]">${r.sizeKb} KB · ${r.parts} part${r.parts === 1 ? '' : 's'}</div></div>
-            <button onclick="deleteUploadedPdf('${r.uploadId}')" class="btn btn-danger py-1 px-2 text-xs">Delete</button>
+            <div class="min-w-0"><div class="text-sm truncate">${esc(r.title)}</div>
+            <div class="text-[11px] text-[var(--fg-muted)]">${esc(r.sizeKb)} KB · ${esc(r.parts)} part${r.parts === 1 ? '' : 's'}</div></div>
+            <button data-id="${esc(r.uploadId)}" onclick="deleteUploadedPdf(this.dataset.id)" class="btn btn-danger py-1 px-2 text-xs">Delete</button>
           </div>`).join('') : '<p class="text-xs text-[var(--fg-muted)]">No uploaded PDFs yet.</p>';
     };
     window.deleteUploadedPdf = async (uploadId) => {
@@ -2902,7 +2908,7 @@ window.STUDY_RESOURCES = [];
        const ans = state.quiz.answers[state.quiz.index];
        const isAns = ans !== undefined;
        
-       let html = `<h3 class="text-xl font-semibold mb-6">${q.q}</h3><div class="space-y-3">`;
+       let html = `<h3 class="text-xl font-semibold mb-6">${esc(q.q)}</h3><div class="space-y-3">`;
        ['A','B','C','D'].forEach(l => {
           const opt = q.options[['A','B','C','D'].indexOf(l)];
           const sel = ans === l;
@@ -2910,14 +2916,14 @@ window.STUDY_RESOURCES = [];
           let cls = "option-card";
           if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
           else if(isAns) { cls += " disabled"; } // no valid key in the sheet → neutral, never mark wrong
-          html += `<div class="${cls}" data-val="${l}"><div class="option-marker">${l}</div><div>${opt}</div></div>`;
+          html += `<div class="${cls}" data-val="${l}"><div class="option-marker">${l}</div><div>${esc(opt)}</div></div>`;
        });
        // Teaching content (v3.33): the sheet's per-option feedback for the
        // picked answer + its explanation, shown once the question is answered.
        if (isAns) {
           const fb = q.feedback && q.feedback[ans];
-          if (fb) html += `<div class="p-3 mt-4 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Feedback:</span> ${fb}</div>`;
-          if (q.explanation) html += `<div class="p-3 mt-2 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${q.explanation}</div>`;
+          if (fb) html += `<div class="p-3 mt-4 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Feedback:</span> ${esc(fb)}</div>`;
+          if (q.explanation) html += `<div class="p-3 mt-2 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${esc(q.explanation)}</div>`;
        }
        html += `</div>`;
        
@@ -2959,7 +2965,7 @@ window.STUDY_RESOURCES = [];
           $('res-card').classList.add('hidden');
           $('res-loading').classList.remove('hidden');
           showStep('step-results');
-          const res = await api({ type: 'saveScore', email: state.email, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent });
+          const res = await api({ type: 'saveScore', email: state.email, token: state.token, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent });
           // Session died mid-quiz (W2): route to the signed-out screen, never
           // leave a dead results board.
           if (isAuthError(res)) { finishBtn.disabled = false; hardResetSession(); return; }
@@ -2981,10 +2987,10 @@ window.STUDY_RESOURCES = [];
              if (q.answer && l === q.answer) { cls = 'font-semibold text-[var(--accent)]'; tag = ' ✓ correct'; }
              else if (q.answer && ans === l) { cls = 'text-red-400'; tag = ' ✗ your answer'; } // no valid key → never brand the pick wrong
              const fb = q.feedback && q.feedback[l];
-             return `<div class="mt-1 ${cls}">${l}. ${opt}${tag}</div>` + (fb ? `<div class="text-xs text-[var(--fg-muted)] px-4 break-words">${fb}</div>` : '');
+             return `<div class="mt-1 ${cls}">${l}. ${esc(opt)}${tag}</div>` + (fb ? `<div class="text-xs text-[var(--fg-muted)] px-4 break-words">${esc(fb)}</div>` : '');
           }).join('');
-          const exp = q.explanation ? `<div class="mt-2 p-3 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${q.explanation}</div>` : '';
-          return `<div class="glass-card p-4 mb-3 break-words"><div class="font-semibold mb-2">${i + 1}. ${q.q}</div>${rows}${exp}</div>`;
+          const exp = q.explanation ? `<div class="mt-2 p-3 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${esc(q.explanation)}</div>` : '';
+          return `<div class="glass-card p-4 mb-3 break-words"><div class="font-semibold mb-2">${i + 1}. ${esc(q.q)}</div>${rows}${exp}</div>`;
        }).join('');
     };
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
