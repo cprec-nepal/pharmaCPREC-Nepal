@@ -24,12 +24,12 @@ the Worker build integration runs from it).
 2. Enter your Gmail address → Cloudflare sends a verification email →
    click **Confirm** in that email. Forwarding stays disabled until this is done.
 
-## Chosen address (owner decision, 2026-11-27)
+## Chosen address (owner decision, updated 2026-11-27)
 
-**`support-aushadhi@cprecnepal.org.np`** — apex zone + hyphenated local part.
-This sidesteps the subdomain-routing limitation entirely: Email Routing on the
-apex zone handles it, and the `aushadhi` part lives in the local-part, not the
-domain. Create it as a normal routing rule in Step 3, Option B style.
+**`support@aushadhi.cprecnepal.org.np`** — Option A (subdomain inbox). It is the
+single public support address (website, email footers, Gmail signature) **and**
+the sender of every automated email from `Code.gs`. The earlier
+`support-aushadhi@cprecnepal.org.np` is retired.
 
 ## Step 3 — Decide WHERE the inbox lives (important)
 
@@ -53,14 +53,17 @@ original sender preserved (forwarded, not replied-from).
 
 ---
 
-## Sender identity (why the app still sends from `mcqs.cprecnepal.org.np`)
+## Sender identity
 
-Outbound email in `Code.gs` uses `no-reply@mcqs.cprecnepal.org.np` via Gmail's
-send-as. Receiving mail does not change that. To one day send from
-`no-reply@aushadhi.cprecnepal.org.np`, add it as a **Gmail "Send mail as" alias**
-(Gmail → Settings → Accounts → Send mail as) and verify the code Gmail sends;
-`Code.gs` reads the sender from `senderEmail` in two places when you're ready.
-Receiving and sending are independent — this step is optional.
+`Code.gs` sends OTP and approval mail as **`support@aushadhi.cprecnepal.org.np`**
+(constant `SUPPORT_EMAIL_`, used by `brandMailOpts_()`), with replies going to the
+same inbox. For the `From:` header to show that address, the Gmail account that
+owns the Apps Script deployment must have it as a verified **"Send mail as"**
+alias (Gmail → Settings → Accounts → Send mail as → Add → verify the code).
+
+If the alias is missing or unverified, `Code.gs` does **not** fail: it omits
+`from`, so mail is sent from the script owner's own Gmail address (reply-to still
+points at support). Check the `From:` of a test OTP after each deploy.
 
 ## Troubleshooting
 

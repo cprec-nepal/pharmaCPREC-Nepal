@@ -130,7 +130,7 @@ function handleRequest(e) {
           </div>
           <div style="padding:28px 28px 12px;">${inner}</div>
           <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;text-align:center;">
-            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal · aushadhi.cprecnepal.org.np<br>This is an automated message.</p>
+            <p style="margin:0;font-size:12px;color:#9ca3af;">Aushadhi License Hub — CPREC Nepal<br>Support: <a href="mailto:support@aushadhi.cprecnepal.org.np" style="color:#6b7280;text-decoration:underline;">support@aushadhi.cprecnepal.org.np</a><br>This is an automated message.</p>
           </div>
         </div>
       </div>`;
@@ -152,6 +152,24 @@ function handleRequest(e) {
       return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;margin:0 0 20px;font-size:13px;color:#92400e;">
         🔒 Never share ${what} — the Aushadhi License Hub team will never ask for them.
       </div>`;
+    }
+
+    // Sign-off for every automated mail (v3.38) — matches the support
+    // mailbox's Gmail signature (docs/mail-signature.html).
+    function brandSignOff_() {
+      return `<div style="margin:6px 0 0;font-size:13px;color:#4b5563;">Warm regards,<br><b style="color:#059669;">The Aushadhi License Hub Team</b><br><span style="font-size:11px;color:#9ca3af;">CPREC Nepal</span></div>`;
+    }
+
+    // Sender (v3.43): all automated mail goes out as support@aushadhi.cprecnepal.org.np.
+    // GmailApp throws on a `from` that isn't a verified "Send mail as" alias,
+    // which would block every OTP — so only set `from` when the alias is
+    // present (or the script already runs as that mailbox); replies always
+    // land in the support inbox.
+    const SUPPORT_EMAIL_ = "support@aushadhi.cprecnepal.org.np";
+    function brandMailOpts_(inner) {
+      const opts = { name: "Aushadhi License Hub — CPREC Nepal", replyTo: SUPPORT_EMAIL_, htmlBody: brandMailShell_(inner) };
+      try { if (GmailApp.getAliases().indexOf(SUPPORT_EMAIL_) !== -1) opts.from = SUPPORT_EMAIL_; } catch (err) {}
+      return opts;
     }
 
     function generatePassword() {
@@ -383,7 +401,6 @@ function handleRequest(e) {
       }
 
       // Send Email
-      const senderEmail = "support@aushadhi.cprecnepal.org.np";
       try {
         // v3.35 branded approval mail: same shell/code-box as the OTP mail.
         const inner = `
@@ -398,14 +415,10 @@ function handleRequest(e) {
           <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Verify your email with this code, then set your own password:</p>
           ${brandCodeBox_(code, "VERIFY WITH THIS CODE")}
           ${brandSecurityNote_("this code or password")}
-          <p style="margin:0;font-size:13px;color:#6b7280;">The password above is optional — you can always sign in with a code (OTP) and change it later in Settings.</p>`;
+          <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">The password above is optional — you can always sign in with a code (OTP) and change it later in Settings.</p>
+          ${brandSignOff_()}`;
         const plain = `Your Aushadhi License Hub account has been approved!\n\nEmail: ${targetEmail}\nTemporary password (optional): ${password}\n\nVerify your email with this code: ${code}\n\nNever share these details — the Aushadhi License Hub team will never ask for them.\n\nAushadhi License Hub — CPREC Nepal`;
-        GmailApp.sendEmail(targetEmail, "You're approved — welcome to Aushadhi License Hub", plain, {
-          from: senderEmail,
-          name: "Aushadhi License Hub — CPREC Nepal",
-          replyTo: senderEmail,
-          htmlBody: brandMailShell_(inner)
-        });
+        GmailApp.sendEmail(targetEmail, "You're approved — welcome to Aushadhi License Hub", plain, brandMailOpts_(inner));
         return sendJSON({ success: true, message: "User approved and credentials sent." });
       } catch (err) { return sendJSON({ success: false, message: "Email failed: " + err.toString() }); }
     }
@@ -475,7 +488,6 @@ function handleRequest(e) {
 
       if (sheets.backup) sheets.backup.appendRow([email, code, new Date(), "", ip, location]);
 
-      const senderEmail = "support@aushadhi.cprecnepal.org.np";
       try {
         // v3.35 branded code mail: code in the subject (visible on the
         // lock screen), prominent copy-friendly box, security note, plain-
@@ -486,12 +498,10 @@ function handleRequest(e) {
           ${brandCodeBox_(code, "ENTER THIS CODE")}
           <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">Requesting a new code replaces this one.</p>
           ${brandSecurityNote_("this code")}
-          <p style="margin:0;font-size:13px;color:#6b7280;">Didn't request a code? You can safely ignore this email — your account stays protected.</p>`;
+          <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't request a code? You can safely ignore this email — your account stays protected.</p>
+          ${brandSignOff_()}`;
         const plain = `Your Aushadhi License Hub sign-in code: ${code}\n\nEnter this code on the sign-in screen. Requesting a new code replaces this one.\n\nNever share this code — the Aushadhi License Hub team will never ask for it.\n\nAushadhi License Hub — CPREC Nepal`;
-        GmailApp.sendEmail(email, code + " is your Aushadhi License Hub sign-in code", plain, {
-          from: senderEmail, name: "Aushadhi License Hub — CPREC Nepal", replyTo: senderEmail,
-          htmlBody: brandMailShell_(inner)
-        });
+        GmailApp.sendEmail(email, code + " is your Aushadhi License Hub sign-in code", plain, brandMailOpts_(inner));
       } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
 
       return sendJSON({ success: true, message: "Verification code sent" });

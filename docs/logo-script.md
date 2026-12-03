@@ -68,7 +68,7 @@ Two accepted variants:
 - `Aushadhi License Hub` — Poppins Bold **64 px**, white, centered, y ≈ 46.
 - `B.Pharmacy License Exam Preparation · CPREC Nepal` — Inter Regular **27 px**, `#d1fae5`, centered, y ≈ 136.
 - Divider line — 64% canvas width, white 35%, y ≈ 186.
-- `aushadhi.cprecnepal.org.np    ·    support-aushadhi@cprecnepal.org.np` — Inter Regular **23 px**, `#e6fff6`, centered, y ≈ 202.
+- `aushadhi.cprecnepal.org.np    ·    support@aushadhi.cprecnepal.org.np` — Inter Regular **23 px**, `#e6fff6`, centered, y ≈ 202.
 
 **Variant B — left lockup (good for site header / letterhead):**
 - White background.
