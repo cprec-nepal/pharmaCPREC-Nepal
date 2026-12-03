@@ -15,10 +15,41 @@
  * Custom domain: attach aushadhi.cprecnepal.org.np once in the dashboard
  * (Workers & Pages → pharmacprec-nepal → Settings → Domains & Routes) — the
  * proxied DNS record and certificate are created automatically.
+ *
+ * Brand assets (v3.44): /favicon.ico, /logo.png and /assets/<file>.<png|ico|
+ * jpg|webp|svg> are served byte-for-byte from the GitHub repo (main branch),
+ * so the logo lives on our own domain, e.g.
+ *   https://aushadhi.cprecnepal.org.np/assets/logo-512.png
+ * Everything else still goes to Apps Script.
  */
 
 const FALLBACK_UPSTREAM =
   "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
+
+const ASSET_ORIGIN =
+  "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
+const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg))$/;
+const ASSET_TYPES = {
+  png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
+  webp: "image/webp", svg: "image/svg+xml"
+};
+
+// Stream a repo image unchanged (never .text() — that corrupts binary data).
+async function serveAsset_(request, path) {
+  const upstream = await fetch(ASSET_ORIGIN + path, {
+    method: request.method,
+    cf: { cacheTtl: 3600, cacheEverything: true }
+  });
+  if (!upstream.ok) return new Response("Not found", { status: 404 });
+  const ext = path.split(".").pop().toLowerCase();
+  const headers = new Headers({
+    "content-type": ASSET_TYPES[ext] || "application/octet-stream",
+    "cache-control": "public, max-age=3600",
+    "access-control-allow-origin": "*",
+    "x-content-type-options": "nosniff"
+  });
+  return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
+}
 
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
 const MAX_HOPS = 6;
@@ -27,6 +58,9 @@ export default {
   async fetch(request, env) {
     const upstream = env.UPSTREAM_URL || FALLBACK_UPSTREAM;
     const url = new URL(request.url);
+    if ((request.method === "GET" || request.method === "HEAD") && ASSET_PATH.test(url.pathname)) {
+      return serveAsset_(request, url.pathname);
+    }
     const target = new URL(upstream);
     target.search = url.search;
 
