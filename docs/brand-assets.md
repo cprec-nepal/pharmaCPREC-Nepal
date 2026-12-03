@@ -14,8 +14,35 @@ new version (allow up to ~1 hour for caches).
 | `https://aushadhi.cprecnepal.org.np/assets/og-image.png` | 1200×630 | Link-preview card (already in `index.html` `og:image`) |
 | `https://aushadhi.cprecnepal.org.np/assets/mail-signature-banner.png` | 1200×260 | Gmail signature banner (`docs/mail-signature.html`) |
 | `https://aushadhi.cprecnepal.org.np/favicon.ico` | 16–64 | Browser tab icon |
+| `https://aushadhi.cprecnepal.org.np/assets/logo-mark-bimi.svg` | vector, 1.4 KB | **SVG Tiny PS** cross + leaf — recommended BIMI logo |
+| `https://aushadhi.cprecnepal.org.np/assets/logo-bimi.svg` | vector, 11 KB | **SVG Tiny PS** full lockup (AUSHADHI / CPREC Nepal) |
 
 Master artwork: `AUSHADHI LOGO.png` (2000×2000, repo root).
+
+## SVG Tiny PS (BIMI) logos
+
+Both SVGs follow the BIMI **SVG Tiny Portable/Secure** profile: `version="1.2"`
+`baseProfile="tiny-ps"`, `<title>`, square `viewBox="0 0 512 512"`, solid white
+background, no `x`/`y` on the root, no scripts, raster images, fonts or external
+links, well under 32 KB, and the artwork sits inside the circle Gmail/Yahoo crop
+to. Both pass the BIMI Group SVG-PS RelaxNG schema. Rebuild them from the master
+with `python3 tools/make-bimi-svg.py` (needs `pillow numpy potracer`).
+
+Use the **mark** version for BIMI: in the inbox the logo is ~40 px, where the
+lettering of the full lockup is unreadable.
+
+BIMI DNS record (Cloudflare → DNS → add TXT):
+
+| Name | Content |
+|---|---|
+| `default._bimi.aushadhi` | `v=BIMI1; l=https://aushadhi.cprecnepal.org.np/assets/logo-mark-bimi.svg; a=` |
+
+BIMI only shows the logo when mail from `@aushadhi.cprecnepal.org.np` passes
+**DMARC** with `p=quarantine` or `p=reject` (pct 100), which needs SPF/DKIM
+aligned to that domain — mail sent through a plain Gmail "Send mail as" alias is
+signed by gmail.com and will not align. Gmail and Apple Mail additionally require
+a VMC or CMC certificate (`a=` then points to its `.pem`); Yahoo shows the logo
+without one.
 
 ## How it is served
 
