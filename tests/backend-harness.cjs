@@ -27,9 +27,9 @@ global.GmailApp = { getAliases:()=>['support@aushadhi.cprecnepal.org.np'], sendE
 const nodeCrypto = require('crypto');
 const toBuf = (v) => Array.isArray(v) ? Buffer.from(v.map(b => b & 255)) : Buffer.from(String(v), 'utf8');
 const toSigned = (buf) => Array.from(buf).map(b => b > 127 ? b - 256 : b);
-global.Utilities = { getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:()=>[],
+global.Utilities = { getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:(b)=> toSigned(Buffer.from(String(b), 'base64')),
   computeDigest:(alg, v)=> toSigned(nodeCrypto.createHash('sha256').update(toBuf(v)).digest()), DigestAlgorithm:{SHA_256:1},
-  computeHmacSignature:(alg, v, k)=> toSigned(nodeCrypto.createHmac('sha1', toBuf(k)).update(toBuf(v)).digest()), MacAlgorithm:{HMAC_SHA_1:1} };
+  computeHmacSignature:(alg, v, k)=> toSigned(nodeCrypto.createHmac(alg === 2 ? 'sha256' : 'sha1', toBuf(k)).update(toBuf(v)).digest()), MacAlgorithm:{HMAC_SHA_1:1, HMAC_SHA_256:2} };
 global.CacheService = { getScriptCache:()=>({ get:k=>cacheStore[k]??null, put:(k,v)=>{cacheStore[k]=v}, remove:k=>{delete cacheStore[k]} }) };
 global.HtmlService = {}; global.Logger = { log(){} };
 eval(src + '\nglobal.handleRequest = handleRequest; global.apiProxy = apiProxy;');

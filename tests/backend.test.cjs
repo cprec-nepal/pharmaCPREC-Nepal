@@ -101,7 +101,7 @@ ok('addAdminUser with token + code ok', r.success, r);
 ok('confirmation code single-use', !call({type:'addAdminUser', email:SUPER, token:adminTok, newEmail:'other@cprecnepal.org.np', role:'Admin', password:'otherpw1', otp:ac}).success);
 ok('Create Admin audited', book.AuditLog.rows.some(x => x[2]==='createAccount' && x[3]==='staff@cprecnepal.org.np' && x[1]===SUPER));
 const srow = book.EmailVerifications.rows.find(x=>x[0]==='staff@cprecnepal.org.np');
-ok('new admin row columns correct', srow && srow[5]===0 && srow[6]==='' && srow[9]==='Admin' && srow[14]==='staffpw1', srow);
+ok('new admin row columns correct', srow && srow[5]===0 && srow[6]==='' && srow[9]==='Admin' && /^h1\$200\$/.test(srow[14]) && !String(srow[14]).includes('staffpw1'), srow);
 r = call({type:'addAdminUser', email:'admin@cprecnepal.org.np', token:adminTok, newEmail:'staff@cprecnepal.org.np', role:'User', password:'staffpw2', otp:actionCode(adminTok)});
 ok('re-adding updates instead of duplicating', r.success && book.EmailVerifications.rows.filter(x=>x[0]==='staff@cprecnepal.org.np').length===1 && book.AdminSettings.rows.filter(x=>x[0]==='staff@cprecnepal.org.np').length===1, r);
 r = call({type:'addAdminUser', email:'admin@cprecnepal.org.np', token:adminTok, newEmail:'staff@cprecnepal.org.np', role:'Admin', password:'staffpw2', otp:actionCode(adminTok)});
@@ -220,6 +220,106 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.50');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.51');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
+// ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
+{
+  const allPw = [...book.EmailVerifications.rows.slice(1).map(x => x[14]), ...book.AdminSettings.rows.slice(1).map(x => x[5])].filter(v => v !== '' && v !== undefined);
+  ok('passwords set or used so far are stored hashed', ['admin@cprecnepal.org.np','student@gmail.com','staff@cprecnepal.org.np'].every(em => /^h1\$/.test(String(rowOf(em)[14] || 'h1$'))));
+  // legacy plain-text password → works once, then re-saved hashed
+  book.EmailVerifications.appendRow(['old@pw.com','', 'Verified', '', '', 0, '', 'No','', 'User','Old','','','', 'oldpass12', '', '', '', 'OLDP1111', 0]);
+  clearCache();
+  let q = call({type:'verifyCode', email:'old@pw.com', code:'oldpass12', method:'password'});
+  ok('legacy plain-text password still signs in', q.success, q);
+  ok('…and is upgraded to a hash', /^h1\$/.test(rowOf('old@pw.com')[14]));
+  ok('hashed password signs in', call({type:'verifyCode', email:'old@pw.com', code:'oldpass12', method:'password'}).success);
+  ok('hashed password: stray spaces tolerated', call({type:'verifyCode', email:'old@pw.com', code:' oldpass12 ', method:'password'}).success);
+  ok('hashed password: wrong one rejected', !call({type:'verifyCode', email:'old@pw.com', code:'oldpass13', method:'password'}).success);
+  clearCache();
+  ok('hash value itself is not a password', !call({type:'verifyCode', email:'old@pw.com', code:rowOf('old@pw.com')[14], method:'password'}).success);
+  // background migration batch
+  book.EmailVerifications.appendRow(['batch@pw.com','', 'Verified', '', '', 0, '', 'No','', 'User','B','','','', 'batchpass1', '', '', '', 'BATC1111', 0]);
+  clearCache(); call({type:'diagnose'});
+  ok('background batch hashes remaining plain-text passwords', /^h1\$/.test(rowOf('batch@pw.com')[14]));
+  clearCache();
+  ok('batch-hashed password still works', call({type:'verifyCode', email:'batch@pw.com', code:'batchpass1', method:'password'}).success);
+  // session expiry
+  clearCache();
+  const sTok = call({type:'verifyCode', email:'old@pw.com', code:'oldpass12', method:'password'}).token;
+  ok('fresh session works', call({type:'getProfile', email:'old@pw.com', token:sTok}).success);
+  rowOf('old@pw.com')[11] = new Date(Date.now() - 25 * 3600000);
+  ok('student session still valid after 25 hours', call({type:'getProfile', email:'old@pw.com', token:sTok}).success);
+  rowOf('old@pw.com')[11] = new Date(Date.now() - 31 * 86400000);
+  q = call({type:'getProfile', email:'old@pw.com', token:sTok});
+  ok('student session expires after 30 days', !q.success && q.sessionExpired === true && /expired/.test(q.message));
+  ok('expired token wiped', rowOf('old@pw.com')[4] === '');
+  clearCache();
+  const aTok = adminLogin('admin@cprecnepal.org.np', 'secret99').token;
+  rowOf('admin@cprecnepal.org.np')[11] = new Date(Date.now() - 25 * 3600000);
+  ok('admin session expires after 24 hours', call({type:'getUsers', email:'admin@cprecnepal.org.np', token:aTok}).sessionExpired === true);
+  ok('…and the admin-sheet token is wiped too', book.AdminSettings.rows.find(x => x[0]==='admin@cprecnepal.org.np')[4] === '');
+  rowOf('old@pw.com')[4] = 'legacyTok'; rowOf('old@pw.com')[11] = '';
+  ok('pre-upgrade session (no sign-in time) keeps working', call({type:'getProfile', email:'old@pw.com', token:'legacyTok'}).success && rowOf('old@pw.com')[11] !== '');
+  // diagnose
+  q = call({type:'diagnose'});
+  ok('anonymous diagnose: version only, no sheet details', q.success && q.version && !q.sheets && !q.spreadsheet);
+  clearCache();
+  const dTok = adminLogin('admin@cprecnepal.org.np', 'secret99').token;
+  ok('admin diagnose: full report', !!call({type:'diagnose', email:'admin@cprecnepal.org.np', token:dTok}).sheets);
+  // upload scan
+  const up = (id, buf) => {
+    const b64 = buf.toString('base64');
+    call({type:'uploadPdfChunk', email:'admin@cprecnepal.org.np', token:dTok, id, part:0, pdfData:b64});
+    return call({type:'uploadPdfFinalize', email:'admin@cprecnepal.org.np', token:dTok, id, name:'T', parts:1, hash: nodeCrypto.createHash('sha256').update(buf).digest('hex')});
+  };
+  const cleanPdf = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF');
+  q = up('p1', cleanPdf);
+  ok('clean PDF published', q.success, q);
+  q = up('p2', Buffer.from('%PDF-1.4\n1 0 obj << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >> endobj\n%%EOF'));
+  ok('PDF with JavaScript refused', !q.success && /JavaScript/.test(q.message), q);
+  ok('…its chunks are deleted', !book.PdfChunks.rows.some(x => x[0] === 'p2'));
+  ok('…and the refusal is audited', book.AuditLog.rows.some(x => x[2] === 'rejectUpload' && x[3] === 'p2'));
+  q = up('p3', Buffer.from('%PDF-1.4\n<< /S /J#61vaScript >>\n%%EOF'));
+  ok('hex-escaped /J#61vaScript refused', !q.success, q);
+  q = up('p4', Buffer.from('%PDF-1.4\n<< /Type /Filespec /EF << /F 3 0 R >> /EmbeddedFiles 4 0 R >>\n%%EOF'));
+  ok('PDF with embedded files refused', !q.success, q);
+  q = up('p5', Buffer.from('MZ\x90\x00 this is an exe pretending'));
+  ok('non-PDF/PPTX refused', !q.success && /only PDF or PowerPoint/.test(q.message), q);
+  // minimal ZIPs via a tiny store-only zip writer
+  const zip = (names) => {
+    const local = [], central = []; let off = 0;
+    for (const n of names) {
+      const nb = Buffer.from(n), data = Buffer.from('x');
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(nb.length, 26); lh.writeUInt32LE(1, 18); lh.writeUInt32LE(1, 22);
+      local.push(lh, nb, data);
+      const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(off, 42); ch.writeUInt32LE(1, 20); ch.writeUInt32LE(1, 24);
+      central.push(ch, nb); off += 30 + nb.length + 1;
+    }
+    const cd = Buffer.concat(central), eo = Buffer.alloc(22);
+    eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(names.length, 8); eo.writeUInt16LE(names.length, 10); eo.writeUInt32LE(cd.length, 12); eo.writeUInt32LE(off, 16);
+    return Buffer.concat([...local, cd, eo]);
+  };
+  q = up('z1', zip(['[Content_Types].xml', 'ppt/presentation.xml', 'ppt/slides/slide1.xml']));
+  ok('clean PPTX published', q.success, q);
+  q = up('z2', zip(['[Content_Types].xml', 'ppt/presentation.xml', 'ppt/vbaProject.bin']));
+  ok('PPTX with macros refused', !q.success && /macros/.test(q.message), q);
+  q = up('z3', zip(['[Content_Types].xml', 'ppt/presentation.xml', 'ppt/embeddings/oleObject1.bin']));
+  ok('PPTX with OLE object refused', !q.success, q);
+  q = up('z4', zip(['[Content_Types].xml', 'word/document.xml']));
+  ok('non-PowerPoint ZIP (e.g. .docx) refused', !q.success, q);
+  // emails: no duplicate support line, no site link
+  sent.length = 0; clearCache(); call({type:'sendCode', email:'batch@pw.com'});
+  const m = sent[0];
+  ok('email: single support address line, no site link', m && (m.o.htmlBody.match(/support@aushadhi\.cprecnepal\.org\.np<\/a>/g) || []).length === 1 && !/Support:/.test(m.o.htmlBody) && !/https:\/\/aushadhi\.cprecnepal\.org\.np\/"/.test(m.o.htmlBody) && !/🌐/.test(m.plain), m && m.o.htmlBody.slice(-600));
+  // study sets served via getMCQs
+  global.STUDY_SETS_DATA_ = [{ q: 'Study Q?', options: ['a','b','c','d'], answer: 'A', subject: 'Pharmacy', college: 'Social Pharmacy', qnumber: 1 }];
+  clearCache();
+  const gTok = call({type:'verifyCode', email:'batch@pw.com', code:'batchpass1', method:'password'}).token;
+  q = call({type:'getMCQs', email:'batch@pw.com', token:gTok});
+  ok('getMCQs includes server-side study sets for signed-in users', q.success && q.mcqs.some(x => x.q === 'Study Q?'));
+  ok('…never for anonymous callers', !call({type:'getMCQs'}).success);
+  delete global.STUDY_SETS_DATA_;
+  clearCache();
+}
+
 done();

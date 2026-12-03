@@ -1,5 +1,5 @@
 /* CPREC Nepal — bundled NPC model exam set (100 MCQs, Pharmacy/NPC)
-   Generated from mcqs-npc.json (source of truth). Regenerate after edits.
+   Generated from the private NPC master (kept in CPREC's Google Drive, not in this repo) (source of truth). Regenerate after edits.
    Purpose: quiz-ready instantly, zero backend roundtrip. */
 window.NPC_MCQS = [
 {"q":"Oral contraceptive failure in rifampicin is due to their","options":["Decreased excretion","Increased metabolism","Increased adsorption","Inhibition of cyst formation"],"answer":"B","subject":"Pharmacy","college":"NPC","qnumber":1,"explanation":"Rifampicin is an enzyme inducer (CYP3A4) leading to increase in metabolism of oral contraceptives resulting in failure of contraceptives. Other enzyme inducers like Phenytoin is also contraindicated in this case."},
