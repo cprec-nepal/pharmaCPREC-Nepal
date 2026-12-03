@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.49";
+const APP_VERSION_ = "3.50";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return handleRequest(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -650,10 +650,17 @@ function handleRequest(e) {
         return sendJSON({ success: false, adminPasswordRequired: true, message: "Admin accounts sign in with password + emailed code. Choose \"Login with Password\"." });
       }
 
+      // v3.50: the 60 s resend throttle applies only while a code is actually
+      // outstanding (a recent sign-in no longer blocks a new code), and tells
+      // the app the code already sent is still valid so it can be entered.
       const lastSent = rows[foundRow - 1][3];
-      if (lastSent) {
-        const now = new Date();
-        if ((now - new Date(lastSent)) < 60000) return sendJSON({ success: false, message: "Please wait 60 seconds." });
+      const outstanding = rows[foundRow - 1][2] === "Pending" && String(rows[foundRow - 1][1] || "") !== "";
+      if (lastSent && outstanding) {
+        const waitMs = 60000 - (new Date() - new Date(lastSent));
+        if (waitMs > 0) {
+          const wait = Math.ceil(waitMs / 1000);
+          return sendJSON({ success: false, cooldown: true, wait: wait, message: "A code was just sent — check your inbox (and spam). You can request a new one in " + wait + " s." });
+        }
       }
 
       const code = Math.floor(100000 + Math.random() * 900000);
@@ -691,7 +698,8 @@ function handleRequest(e) {
       const method = e.parameter.method || 'code'; 
       const email = e.parameter.email;
       const rawSecret = String(e.parameter.code === undefined || e.parameter.code === null ? "" : e.parameter.code);
-      const secret = method === 'password' ? rawSecret : rawSecret.trim();
+      // Codes: tolerate "123 456" / "123-456" as pasted from email or SMS apps.
+      const secret = method === 'password' ? rawSecret : rawSecret.replace(/[\s-]/g, "");
       const ip = e.parameter.ip || "";
       const location = e.parameter.location || "";
       if (!email || !secret) return sendJSON({ success: false, message: method === 'password' ? "Enter your email and password." : "Enter the code from your email." });
@@ -734,7 +742,10 @@ function handleRequest(e) {
         const adminPass = auth.adminPass, userPass = auth.userPass; // Col O
 
         // Empty stored passwords never match (previously "" === "" let anyone in).
-        if ((adminPass !== "" && secret === adminPass) || (userPass !== "" && secret === userPass)) {
+        // v3.50: stray leading/trailing spaces (copy-paste from the approval
+        // email, phone keyboards) no longer cause a false "wrong password".
+        const pwMatch_ = (p) => p.trim() !== "" && (secret === p || secret.trim() === p.trim());
+        if (pwMatch_(adminPass) || pwMatch_(userPass)) {
           isValid = true;
         } else {
           noteFail_(foundRowIdx);
