@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.64";
+const APP_VERSION_ = "3.65";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -59,15 +59,22 @@ function apiProxy(params) {
 }
 
 // Read-only endpoints may still be answered when the write lock is busy.
-const READ_ONLY_TYPES_ = ["getMCQs", "getFilters", "getProfile", "getHistory", "getPdfLibrary", "getPdfChunk", "exportMyData"];
+const READ_ONLY_TYPES_ = ["getMCQs", "getFilters", "getProfile", "getHistory", "getPdfLibrary", "getPdfChunk", "exportMyData",
+  "listAccessCodes", "getPremiumConfig", "getUsers", "getPendingUsers", "getStats", "getLeaderboard"];
 
 function handleRequest(e) {
   const lock = LockService.getScriptLock();
   // v3.49: the lock result is checked. Under heavy load a write that could not
   // get the lock is refused with a retryable "busy" reply (the app queues and
   // retries scores) instead of writing unlocked and risking lost rows.
-  const locked = lock.tryLock(10000);
   const reqType = e && e.parameter ? e.parameter.type : "";
+  // v3.65 (many users): pure reads never take the script-wide lock. Before,
+  // every dashboard load queued behind every other request (one at a time);
+  // reads already ran unlocked when the lock was busy, and their handlers
+  // write nothing (housekeeping and session writes only run when locked).
+  let locked = READ_ONLY_TYPES_.indexOf(reqType) !== -1 ? false : lock.tryLock(10000);
+  // Rare housekeeping writes during a read (ending an expired/blocked session) take the lock briefly then.
+  const lockForWrite_ = () => locked || (locked = lock.tryLock(1500));
   if (!locked && READ_ONLY_TYPES_.indexOf(reqType) === -1) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, busy: true, message: "The server is busy — please try again in a few seconds." })).setMimeType(ContentService.MimeType.JSON);
   }
@@ -145,6 +152,22 @@ function handleRequest(e) {
     if (sheets.access.getLastRow() === 0) sheets.access.appendRow(["CodeHash", "Hint", "Type", "Seats", "Used", "Days", "Scope", "Label", "CreatedBy", "CreatedAt", "RedeemBy", "Status"]);
     if (sheets.redemptions.getLastRow() === 0) sheets.redemptions.appendRow(["Date", "Email", "CodeHash", "Hint", "Scope", "Days", "StartsAt", "ExpiresAt", "Label"]);
     if (sheets.premium.getLastRow() === 0) sheets.premium.appendRow(["Type", "Key", "Premium", "UpdatedBy", "UpdatedAt"]);
+
+    // v3.65: one read of the users/admin sheets per request (re-read 3–6 times
+    // per click by the session check, isValidUser, isAdmin, getUserRow …).
+    // Any write through this wrapper drops the copy, so later reads are fresh.
+    ["verify", "admin"].forEach(function (name) {
+      const raw = sheets[name];
+      let memo = null;
+      sheets[name] = {
+        getDataRange: () => ({ getValues: () => (memo || (memo = raw.getDataRange().getValues())).map(r => r.slice()) }),
+        getRange: function () { memo = null; return raw.getRange.apply(raw, arguments); },
+        appendRow: (row) => { memo = null; return raw.appendRow(row); },
+        deleteRow: (i) => { memo = null; return raw.deleteRow(i); },
+        getLastRow: () => raw.getLastRow(),
+        getLastColumn: () => raw.getLastColumn()
+      };
+    });
 
     const type = e.parameter.type;
     // v3.47: emails are matched case-insensitively and trimmed everywhere, so
@@ -517,7 +540,7 @@ function handleRequest(e) {
           // v3.63: blocking (button or typing "Blocked" in column G) ends the session
           // on the next request — before, a blocked student stayed signed in up to 30 days.
           if (isBlocked_(sv[6])) {
-            if (locked) {
+            if (lockForWrite_()) {
               sheets.verify.getRange(sRow, 5).setValue("");
               sheets.verify.getRange(sRow, 8).setValue("No");
               const ad0 = sheets.admin.getDataRange().getValues();
@@ -531,9 +554,9 @@ function handleRequest(e) {
           const expired = !isNaN(lt) && (age > SESSION_MS_USER_ || (age > SESSION_MS_ADMIN_ &&
             (isAdminRole_(sv[9]) || isSuperAdmin(e.parameter.email) || adminAuthInfo_(e.parameter.email, sv).admin)));
           if (isNaN(lt)) {
-            if (locked) sheets.verify.getRange(sRow, 12).setValue(new Date()); // pre-v3.51 session: start the clock now
+            if (lockForWrite_()) sheets.verify.getRange(sRow, 12).setValue(new Date()); // pre-v3.51 session: start the clock now
           } else if (expired) {
-            if (locked) {
+            if (lockForWrite_()) {
               sheets.verify.getRange(sRow, 5).setValue("");
               sheets.verify.getRange(sRow, 8).setValue("No");
               const ad = sheets.admin.getDataRange().getValues();
@@ -1130,7 +1153,7 @@ function handleRequest(e) {
     if (type === "getFilters") {
       // v3.33: derive filters through the header-aware parser so owner-formatted
       // sheets (label column A, renamed headers) list their real subjects/colleges.
-      const mcqs = parseMcqSheet_(sheets.mcq.getDataRange().getValues());
+      const mcqs = mcqBank_().list;
       const subjects = [...new Set(mcqs.map(q => q.subject).filter(Boolean))].sort();
       const colleges = [...new Set(mcqs.map(q => q.college).filter(Boolean))].sort();
       return sendJSON({ success: true, subjects, colleges });
@@ -1174,6 +1197,37 @@ function handleRequest(e) {
         }
       }
       return null;
+    }
+
+    // v3.65: parsed question bank cached for 5 minutes (chunked: CacheService
+    // keeps ≤100 KB per value). The key includes a generation counter (bumped
+    // by addMCQ/deleteMCQ) and the sheet's row/column counts, so new rows —
+    // also ones pasted into the sheet — show at once; in-place edits of
+    // existing cells show within 5 minutes. `hash` fingerprints the content
+    // so the app can skip re-downloading an unchanged bank.
+    function mcqBank_() {
+      const c = CacheService.getScriptCache();
+      const sig = "mcqb_" + (c.get("mcq_gen") || "0") + "_" + sheets.mcq.getLastRow() + "_" + sheets.mcq.getLastColumn();
+      try {
+        const head = c.get(sig);
+        if (head) {
+          const meta = JSON.parse(head), keys = [];
+          for (let i = 0; i < meta.n; i++) keys.push(sig + "_" + i);
+          const got = c.getAll(keys);
+          if (keys.every(k => typeof got[k] === "string")) return { list: JSON.parse(keys.map(k => got[k]).join("")), hash: meta.hash };
+        }
+      } catch (err) {}
+      const list = parseMcqSheet_(sheets.mcq.getDataRange().getValues());
+      const txt = JSON.stringify(list), hash = sha256Hex_(txt).slice(0, 20);
+      try {
+        const CH = 30000, parts = {}; let n = 0; // 30k chars ≤ 90 KB even for 3-byte (Nepali) text
+        for (let i = 0; i < txt.length; i += CH) parts[sig + "_" + (n++)] = txt.slice(i, i + CH);
+        if (n <= 200) { c.putAll(parts, 300); c.put(sig, JSON.stringify({ n: n, hash: hash }), 300); }
+      } catch (err) {}
+      return { list: list, hash: hash };
+    }
+    function mcqBankChanged_() {
+      try { const c = CacheService.getScriptCache(); c.put("mcq_gen", String((Number(c.get("mcq_gen")) || 0) + 1), 21600); } catch (err) {}
     }
 
     function parseMcqSheet_(data) {
@@ -1221,12 +1275,20 @@ function handleRequest(e) {
       // v3.51: the bundled study sets live in StudySets.gs (server side) and
       // are no longer shipped inside the public page.
       const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
-      const allQ = studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues()));
+      const bank = mcqBank_();
+      const allQ = studySets.concat(bank.list);
+      // v3.65: "ver" fingerprints exactly what this account receives; when the
+      // app already holds that version it gets a tiny "same" reply instead.
+      const sendBank_ = (mcqs, locked) => {
+        const ver = sha256Hex_(APP_VERSION_ + "|" + bank.hash + "|" + studySets.length + "|" + JSON.stringify(locked)).slice(0, 20);
+        if (String(e.parameter.ver || "") === ver) return sendJSON({ success: true, same: true, ver: ver });
+        return sendJSON({ success: true, mcqs: mcqs, locked: locked, ver: ver });
+      };
       // v3.59: premium sets are sent only to students with quiz access; others
       // get the set names and question counts so the app can show them locked.
       const qcfg = premiumCfg_();
       if (!Object.keys(qcfg.sets).length || isAdmin(e.parameter.email, e.parameter.token) || accessOf_(e.parameter.email).quiz > Date.now()) {
-        return sendJSON({ success: true, mcqs: allQ, locked: [] });
+        return sendBank_(allQ, []);
       }
       const lockedMap = {}, freeQ = [];
       allQ.forEach(q => {
@@ -1241,13 +1303,19 @@ function handleRequest(e) {
         const at = k.indexOf(" || ");
         if (at > 0) lockedMap[k] = { subject: k.slice(0, at), college: k.slice(at + 4), count: 0 };
       });
-      return sendJSON({ success: true, mcqs: freeQ, locked: Object.keys(lockedMap).map(k => lockedMap[k]) });
+      return sendBank_(freeQ, Object.keys(lockedMap).map(k => lockedMap[k]));
     }
 
     if (type === "saveScore") {
       const { email, token, subject, college, score, total, percentage } = e.parameter;
       if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
-      sheets.history.appendRow([new Date(), email, safe_(String(subject || "General").slice(0, 120)), safe_(String(college || "").slice(0, 120)), Number(score) || 0, Number(total) || 0, Number(percentage) || 0]);
+      // v3.65: numbers are checked here — the page's percentage is no longer trusted
+      // (it feeds the leaderboard and the stats dashboard).
+      const tot = Math.max(0, Math.min(200, Math.floor(Number(total) || 0)));
+      const sc = Math.max(0, Math.min(tot, Math.floor(Number(score) || 0)));
+      if (!tot) return sendJSON({ success: false, message: "Nothing to save — no questions." });
+      sheets.history.appendRow([new Date(), email, safe_(String(subject || "General").slice(0, 120)), safe_(String(college || "").slice(0, 120)), sc, tot, Math.round(sc * 100 / tot)]);
+      try { CacheService.getScriptCache().remove("lb_week"); } catch (err) {}
       return sendJSON({ success: true, message: "Score saved" });
     }
 
@@ -1494,6 +1562,7 @@ function handleRequest(e) {
       const row = new Array(width).fill("");
       for (const k in vals) if (info.cols[k] !== undefined) row[info.cols[k]] = safe_(vals[k]);
       sheets.mcq.appendRow(row);
+      mcqBankChanged_();
       audit_(email, "addMCQ", qnumber, JSON.stringify(vals));
       return sendJSON({ success: true, message: "MCQ Added" });
     }
@@ -1512,6 +1581,7 @@ function handleRequest(e) {
           (data[info ? info.headerIdx : 0] || []).forEach((h, c) => { snap[String(h || ("Col" + (c + 1)))] = data[i][c]; });
           audit_(email, "deleteMCQ", qnumber, JSON.stringify(snap));
           sheets.mcq.deleteRow(i + 1);
+          mcqBankChanged_();
           return sendJSON({ success: true, message: "MCQ Deleted" });
         }
       }
@@ -1883,6 +1953,148 @@ function handleRequest(e) {
       return sendJSON({ success: false, message: "Unknown code." });
     }
 
+    // =========================================
+    // v3.65 — leaderboard (students) and usage & sales stats (super admins)
+    // =========================================
+    // Display name on the leaderboard: first name + last initial, never the email.
+    function lbName_(name, email) {
+      const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return String(email || "").split("@")[0].slice(0, 2) + "•••";
+      return (parts[0].slice(0, 20) + (parts.length > 1 ? " " + parts[parts.length - 1][0].toUpperCase() + "." : ""));
+    }
+    function lbHidden_(v) { return String(v || "").trim().toLowerCase() === "yes"; }
+    // Weekly board: points = correct answers in the last 7 days. Admins, blocked
+    // and opted-out accounts are left out. Cached 5 min (cleared by saveScore).
+    function leaderboard_() {
+      const c = CacheService.getScriptCache();
+      try { const hit = c.get("lb_week"); if (hit) return JSON.parse(hit); } catch (err) {}
+      const users = {}, vr = sheets.verify.getDataRange().getValues();
+      for (let i = 1; i < vr.length; i++) {
+        const em = em_(vr[i][0]);
+        if (!em || isBlocked_(vr[i][6]) || isAdminRole_(vr[i][9]) || isSuperAdmin(em) || lbHidden_(vr[i][21])) continue;
+        users[em] = lbName_(vr[i][10], em);
+      }
+      const cut = Date.now() - 7 * 86400000, agg = {}, h = sheets.history.getDataRange().getValues();
+      for (let i = h.length - 1; i >= 1; i--) {
+        const t = h[i][0] ? new Date(h[i][0]).getTime() : NaN;
+        if (isNaN(t) || t < cut) continue;
+        const em = em_(h[i][1]);
+        if (!users[em]) continue;
+        const a = agg[em] || (agg[em] = { points: 0, quizzes: 0, total: 0 });
+        const tot = Math.min(200, Number(h[i][5]) || 0);
+        a.points += Math.min(tot, Number(h[i][4]) || 0); a.quizzes++; a.total += tot;
+      }
+      const rows = Object.keys(agg).map(em => ({ em: em, name: users[em], points: agg[em].points, quizzes: agg[em].quizzes, avg: agg[em].total ? Math.round(agg[em].points * 100 / agg[em].total) : 0 }))
+        .sort((a, b) => b.points - a.points || b.avg - a.avg || a.name.localeCompare(b.name));
+      rows.forEach((r, i) => { r.rank = (i && rows[i - 1].points === r.points && rows[i - 1].avg === r.avg) ? rows[i - 1].rank : i + 1; });
+      // Only hashed ids are cached/compared; emails never leave the server.
+      const out = rows.slice(0, 200).map(r => ({ id: sha256Hex_("lb:" + r.em).slice(0, 12), rank: r.rank, name: r.name, points: r.points, quizzes: r.quizzes, avg: r.avg }));
+      try { c.put("lb_week", JSON.stringify(out), 300); } catch (err) {}
+      return out;
+    }
+    if (type === "getLeaderboard") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const all = leaderboard_(), myId = sha256Hex_("lb:" + email).slice(0, 12);
+      const me = all.filter(r => r.id === myId)[0] || null;
+      const vr = sheets.verify.getDataRange().getValues()[getUserRow(email) - 1];
+      return sendJSON({ success: true, top: all.slice(0, 10).map(r => Object.assign({}, r, { me: r.id === myId })), me: me, hidden: lbHidden_(vr[21]), admin: isAdminRole_(vr[9]) || isSuperAdmin(email) });
+    }
+    // Show / hide me on the leaderboard (column V, "LeaderboardHidden").
+    if (type === "setLeaderboardPref") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const hide = String(e.parameter.hidden) === "true";
+      if (String(sheets.verify.getRange(1, 22).getValue() || "") !== "LeaderboardHidden") sheets.verify.getRange(1, 22).setValue("LeaderboardHidden");
+      sheets.verify.getRange(getUserRow(email), 22).setValue(hide ? "Yes" : "");
+      try { CacheService.getScriptCache().remove("lb_week"); } catch (err) {}
+      return sendJSON({ success: true, hidden: hide, message: hide ? "You are hidden from the leaderboard." : "You are shown on the leaderboard." });
+    }
+
+    // Super admin: usage & sales numbers. Cached 5 min; fresh=1 recounts.
+    if (type === "getStats") {
+      const { email, token } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can see the stats." });
+      const c = CacheService.getScriptCache();
+      if (String(e.parameter.fresh) !== "1") {
+        try { const hit = c.get("stats_v1"); if (hit) return sendJSON(Object.assign(JSON.parse(hit), { cached: true })); } catch (err) {}
+      }
+      const now = Date.now(), DAY = 86400000;
+      let tz = "Asia/Kathmandu";
+      try { tz = Session.getScriptTimeZone() || tz; } catch (err) {}
+      const dayKey = (t) => Utilities.formatDate(new Date(t), tz, "yyyy-MM-dd");
+      const todayKey = dayKey(now);
+      const ts_ = (v) => { const t = v ? new Date(v).getTime() : NaN; return isNaN(t) ? 0 : t; };
+      const st = { users: {}, quizzes: {}, codes: {}, topSets: [], topStudents: [], daily: [] };
+      // Users
+      const vr = sheets.verify.getDataRange().getValues(), names = {};
+      // "Active" = signed in or finished a quiz (sessions last 30 days, so sign-ins alone undercount).
+      let total = 0, blocked = 0, admins = 0;
+      const actDay = {}, act7 = {};
+      for (let i = 1; i < vr.length; i++) {
+        const em = em_(vr[i][0]); if (!em) continue;
+        total++; names[em] = String(vr[i][10] || "") || em;
+        if (isBlocked_(vr[i][6])) blocked++;
+        if (isAdminRole_(vr[i][9]) || isSuperAdmin(em)) admins++;
+        const la = Math.max(ts_(vr[i][12]), ts_(vr[i][11]));
+        if (la && dayKey(la) === todayKey) actDay[em] = true;
+        if (la > now - 7 * DAY) act7[em] = true;
+      }
+      const pend = sheets.pending.getDataRange().getValues();
+      let signups7 = 0, waiting = 0;
+      for (let i = 1; i < pend.length; i++) {
+        if (ts_(pend[i][0]) > now - 7 * DAY) signups7++;
+        if (String(pend[i][4] || "").toLowerCase() === "pending") waiting++;
+      }
+      st.users = { total: total, blocked: blocked, admins: admins, signups7: signups7, pending: waiting };
+      // Quizzes
+      const h = sheets.history.getDataRange().getValues(), byDay = {}, sets = {}, studs = {};
+      let qToday = 0, q7 = 0, pct7 = 0, q30 = 0;
+      for (let i = 1; i < h.length; i++) {
+        const t = ts_(h[i][0]); if (!t) continue;
+        const k = dayKey(t), pct = Number(h[i][6]) || 0;
+        if (k === todayKey) { qToday++; actDay[em_(h[i][1])] = true; }
+        if (t > now - 14 * DAY) byDay[k] = (byDay[k] || 0) + 1;
+        if (t > now - 7 * DAY) { q7++; pct7 += pct; const em = em_(h[i][1]); studs[em] = (studs[em] || 0) + 1; act7[em] = true; }
+        if (t > now - 30 * DAY) {
+          q30++;
+          const sk = String(h[i][2] || "General") + (h[i][3] && h[i][3] !== "Web" ? " · " + h[i][3] : "");
+          const o = sets[sk] || (sets[sk] = { name: sk, quizzes: 0, pct: 0 }); o.quizzes++; o.pct += pct;
+        }
+      }
+      st.users.activeToday = Object.keys(actDay).length; st.users.active7 = Object.keys(act7).length;
+      st.quizzes = { total: Math.max(0, h.length - 1), today: qToday, last7: q7, last30: q30, avg7: q7 ? Math.round(pct7 / q7) : 0 };
+      for (let d = 13; d >= 0; d--) { const k = dayKey(now - d * DAY); st.daily.push({ day: k, quizzes: byDay[k] || 0 }); }
+      st.topSets = Object.keys(sets).map(k => ({ name: sets[k].name, quizzes: sets[k].quizzes, avg: Math.round(sets[k].pct / sets[k].quizzes) }))
+        .sort((a, b) => b.quizzes - a.quizzes).slice(0, 8);
+      st.topStudents = Object.keys(studs).map(em => ({ email: em, name: names[em] || em, quizzes: studs[em] }))
+        .sort((a, b) => b.quizzes - a.quizzes).slice(0, 8);
+      // Access codes (sales)
+      const ac = sheets.access.getDataRange().getValues();
+      let codes = 0, seats = 0, used = 0, cancelled = 0, made30 = 0;
+      for (let i = 1; i < ac.length; i++) {
+        if (!ac[i][0]) continue;
+        codes++; seats += Number(ac[i][3]) || 0; used += Number(ac[i][4]) || 0;
+        if (String(ac[i][11] || "").toLowerCase() === "revoked") cancelled++;
+        if (ts_(ac[i][9]) > now - 30 * DAY) made30++;
+      }
+      const rd = sheets.redemptions.getDataRange().getValues(), seen = {}, premium = {};
+      let r7 = 0, r30 = 0;
+      for (let i = 1; i < rd.length; i++) {
+        const t = ts_(rd[i][0]), em = em_(rd[i][1]);
+        if (ts_(rd[i][7]) > now) premium[em] = true;
+        const key = t + "|" + em + "|" + rd[i][2]; // one redemption of "all" writes one row per scope
+        if (seen[key]) continue; seen[key] = true;
+        if (t > now - 7 * DAY) r7++;
+        if (t > now - 30 * DAY) r30++;
+      }
+      st.codes = { enabled: premiumRaw_().enabled, codes: codes, seats: seats, redeemed: used, cancelled: cancelled, created30: made30, redeemed7: r7, redeemed30: r30, premiumStudents: Object.keys(premium).length };
+      st.generatedAt = new Date().toISOString();
+      const out = Object.assign({ success: true }, st);
+      try { c.put("stats_v1", JSON.stringify(out), 300); } catch (err) {}
+      return sendJSON(out);
+    }
+
     // Super admin: what is premium (sets from the server bank, uploaded materials, Live Quiz).
     if (type === "getPremiumConfig") {
       const { email, token } = e.parameter;
@@ -1890,7 +2102,7 @@ function handleRequest(e) {
       const cfg = premiumRaw_(); // v3.64: show the ticks even while codes are switched off
       const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
       const counts = {};
-      studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())).forEach(q => {
+      studySets.concat(mcqBank_().list).forEach(q => {
         const k = setKey_(q.subject, q.college);
         (counts[k] = counts[k] || { subject: String(q.subject || "").trim(), college: String(q.college || "").trim(), count: 0 }).count++;
       });

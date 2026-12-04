@@ -21,7 +21,7 @@ const ss = { getSheetByName:n=>book[n]||null, insertSheet:n=>(book[n]=new Sheet(
 const sent = [];
 const cacheStore = {};
 global.SpreadsheetApp = { openById:()=>ss };
-global.LockService = { getScriptLock:()=>({ tryLock(){return global.__lockFree !== false}, releaseLock(){} }) };
+global.LockService = { getScriptLock:()=>({ tryLock(){global.__lockCalls=(global.__lockCalls||0)+1; return global.__lockFree !== false}, releaseLock(){} }) };
 global.ContentService = { MimeType:{JSON:'json'}, createTextOutput:(t)=>({ setMimeType(){return this}, getContent:()=>t }) };
 global.GmailApp = { getAliases:()=>['support@aushadhi.cprecnepal.org.np'], sendEmail:(to,sub,plain,o)=>sent.push({to,sub,plain,o}) };
 const nodeCrypto = require('crypto');
@@ -30,7 +30,7 @@ const toSigned = (buf) => Array.from(buf).map(b => b > 127 ? b - 256 : b);
 global.Utilities = { sleep:()=>{}, formatDate:(d)=> new Date(d).toISOString().slice(0,10), getUuid:()=>'tok-'+Math.random().toString(36).slice(2), base64Decode:(b)=> toSigned(Buffer.from(String(b), 'base64')),
   computeDigest:(alg, v)=> toSigned(nodeCrypto.createHash('sha256').update(toBuf(v)).digest()), DigestAlgorithm:{SHA_256:1},
   computeHmacSignature:(alg, v, k)=> toSigned(nodeCrypto.createHmac(alg === 2 ? 'sha256' : 'sha1', toBuf(k)).update(toBuf(v)).digest()), MacAlgorithm:{HMAC_SHA_1:1, HMAC_SHA_256:2} };
-global.CacheService = { getScriptCache:()=>({ get:k=>cacheStore[k]??null, put:(k,v)=>{cacheStore[k]=v}, remove:k=>{delete cacheStore[k]} }) };
+global.CacheService = { getScriptCache:()=>({ get:k=>cacheStore[k]??null, put:(k,v)=>{cacheStore[k]=v}, remove:k=>{delete cacheStore[k]}, getAll:ks=>{const o={}; ks.forEach(k=>{ if (k in cacheStore) o[k]=cacheStore[k]; }); return o;}, putAll:(o)=>{Object.assign(cacheStore,o)} }) };
 global.HtmlService = {}; global.Logger = { log(){} };
 eval(src + '\nglobal.handleRequest = handleRequest; global.apiProxy = apiProxy; global.doGet = doGet; global.doPost = doPost;');
 const call = (p) => JSON.parse(apiProxy(p));

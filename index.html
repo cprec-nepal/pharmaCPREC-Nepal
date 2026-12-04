@@ -220,6 +220,18 @@
       background: var(--error); color: #fff;
     }
 
+    /* v3.65: exam mode pick, study tools, stats */
+    .option-card.selected { border-color: var(--accent); background: rgba(16, 185, 129, 0.12); }
+    .option-card.selected .option-marker { background: var(--accent); color: #fff; }
+    .st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .6rem; }
+    .st-tile { padding: .7rem .8rem; border-radius: 12px; border: 1px solid var(--card-border); background: rgba(255,255,255,.02); }
+    .st-tile b { display: block; font-size: 1.35rem; color: var(--accent); line-height: 1.2; }
+    .st-tile span { font-size: 11px; color: var(--fg-muted); }
+    .st-bars { display: flex; align-items: flex-end; gap: 3px; height: 70px; }
+    .st-bars div { flex: 1; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .8; }
+    .st-row { display: flex; align-items: center; gap: .6rem; padding: .55rem .75rem; border-radius: 10px; border: 1px solid var(--card-border); }
+    .st-row.me { border-color: var(--accent); background: rgba(16,185,129,.08); }
+    .st-muted { font-size: 11px; color: var(--fg-muted); }
     .hidden { display: none !important; }
     .light-mode .input-field { background: rgba(0,0,0,0.02); }
     select.input-field { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; background-size: 1rem; padding-right: 2.5rem; }
@@ -354,6 +366,10 @@
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               History
             </button>
+            <button onclick="showPanel('panel-study')" id="btn-nav-study" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11 5.52.44c.5.04.7.66.32.99l-4.2 3.6 1.28 5.38a.56.56 0 01-.84.61L12 16.73l-4.73 2.9a.56.56 0 01-.84-.61l1.28-5.38-4.2-3.6a.56.56 0 01.32-.99l5.52-.44 2.13-5.11z" /></svg>
+              My Study
+            </button>
             <button onclick="showPanel('panel-resources')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
               Study Materials
@@ -406,6 +422,17 @@
                       <option value="25">25 questions</option>
                       <option value="50">50 questions</option>
                       <option value="all">All available (max 100)</option>
+                   </select>
+                </div>
+             </div>
+
+             <div class="space-y-1.5">
+                <label for="filter-mode" class="block px-1 text-xs font-medium text-[var(--fg-muted)]">Mode</label>
+                <div class="select-wrap">
+                   <svg class="select-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                   <select id="filter-mode" class="input-field text-sm">
+                      <option value="practice" selected>Practice — answers as you go</option>
+                      <option value="exam">Timed exam — 1 min per question</option>
                    </select>
                 </div>
              </div>
@@ -588,6 +615,27 @@
             <div id="history-list" class="space-y-3 text-sm">No history found.</div>
           </div>
 
+          <!-- Panel: My Study (v3.65): progress, mistakes, bookmarks, leaderboard -->
+          <div id="panel-study" class="glass-card p-6 hidden">
+            <h3 class="font-display font-semibold text-xl mb-4">My Study</h3>
+            <h4 class="font-semibold text-sm mb-2">Progress by subject</h4>
+            <div id="study-progress" class="space-y-3 text-sm"></div>
+            <div class="grid sm:grid-cols-2 gap-3 mt-6">
+              <button id="btn-practice-mistakes" class="btn btn-secondary">Practice my mistakes</button>
+              <button id="btn-practice-bookmarks" class="btn btn-secondary">Practice bookmarks</button>
+            </div>
+            <p class="st-muted mt-2">Questions you get wrong are saved here and leave the list once you answer them right. Bookmark any question with ☆ during a quiz. Kept on this device.</p>
+            <h4 class="font-semibold text-sm mt-6 mb-2">Bookmarked questions</h4>
+            <div id="study-bookmarks" class="space-y-2 text-sm"></div>
+            <div class="flex items-center justify-between mt-6 mb-1">
+              <h4 class="font-semibold text-sm">Leaderboard — last 7 days</h4>
+              <button id="btn-lb-refresh" class="btn btn-secondary py-1.5 px-3 text-xs">Refresh</button>
+            </div>
+            <p class="st-muted mb-2">Points = correct answers in the last 7 days. Only first name + initial is shown.</p>
+            <div id="study-leaderboard" class="space-y-2 text-sm"></div>
+            <label class="flex items-center gap-2 text-xs mt-3"><input type="checkbox" id="lb-hide" /> Hide me from the leaderboard</label>
+          </div>
+
           <!-- Panel: Study Materials -->
           <div id="panel-resources" class="glass-card p-6 hidden">
             <div class="flex items-center justify-between mb-6">
@@ -603,6 +651,15 @@
             <div class="flex items-center justify-between mb-6">
               <h3 class="font-display font-semibold text-xl">Admin Panel</h3>
               <button id="btn-refresh-admin" class="btn btn-secondary py-2 px-3 text-xs">Refresh All</button>
+            </div>
+
+            <!-- Usage & sales (v3.65, super admins) -->
+            <div id="admin-stats-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="font-semibold text-sm">Usage &amp; sales <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
+                <button id="btn-stats-refresh" class="btn btn-secondary py-1.5 px-3 text-xs">Refresh</button>
+              </div>
+              <div id="admin-stats" class="text-sm">Loading…</div>
             </div>
 
             <!-- Live Quiz (v3.55) -->
@@ -767,6 +824,7 @@
        <div class="max-w-3xl mx-auto glass-card p-6">
           <div class="flex items-center justify-between mb-2 text-xs text-[var(--fg-muted)]">
              <span id="q-counter">Question 1</span>
+             <span id="q-timer" class="hidden font-bold" role="timer" aria-live="off"></span>
              <span id="q-answered"></span>
           </div>
           <div class="mb-4"><div class="progress-track"><div id="q-progress" class="progress-fill" style="width:0%"></div></div></div>
@@ -802,7 +860,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.64</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.65</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1051,7 +1109,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.64';
+    const APP_VERSION = '3.65';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1076,10 +1134,11 @@ window.STUDY_RESOURCES = [];
     let lastAuthMsg = '';
     const api = async (params) => {
        // v3.50: a "busy" reply means the server refused BEFORE writing
-       // anything (lock not acquired) — retry quietly twice before showing it.
+       // anything (lock not acquired) — retry quietly before showing it.
+       // v3.65: 3 retries with random spread so many phones don't retry in step.
        let r = await apiOnce(params);
-       for (let i = 0; i < 2 && r && r.busy; i++) {
-          await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+       for (let i = 0; i < 3 && r && r.busy; i++) {
+          await new Promise(res => setTimeout(res, 800 * (i + 1) + Math.random() * 800));
           r = await apiOnce(params);
        }
        if (r && r.blocked) lastAuthMsg = r.message; // v3.63: say why the session ended
@@ -1164,7 +1223,13 @@ window.STUDY_RESOURCES = [];
        try { localStorage.setItem('mcq_cache_' + key, JSON.stringify({ ts: Date.now(), data })); } catch(e) {}
     };
     const cacheClear = () => {
-       ['mcqs_v2', 'filters', 'mcqs', 'locked'].forEach(k => localStorage.removeItem('mcq_cache_' + k)); // v3.60: + old prefetch copy, locked list
+       ['mcqs_v2', 'filters', 'mcqs', 'locked', 'mcqs_ver'].forEach(k => localStorage.removeItem('mcq_cache_' + k)); // v3.60: + old prefetch copy, locked list
+    };
+    // v3.65: send the version of the bank this device already holds; an
+    // unchanged bank comes back as a tiny {same:true} instead of every question.
+    const mcqReq = (em, tok) => {
+       const v = cacheGet('mcqs_ver'), c = cacheGet('mcqs_v2');
+       return Object.assign({ type: 'getMCQs', email: em, token: tok }, v && c && v.data.email === em && v.data.ver ? { ver: v.data.ver } : {});
     };
 
     // --- Instant user identity: profile cached at login, hydrated before the
@@ -1199,7 +1264,7 @@ window.STUDY_RESOURCES = [];
        const pfEmail = localStorage.getItem('mcq_email'), pfToken = localStorage.getItem('mcq_token');
        // v3.60: the reply belongs to the account stored at page load — tagged so a
        // different account signing in later in this tab never receives it.
-       if (pfEmail && pfToken) prefetchMcqs = api({ type: 'getMCQs', email: pfEmail, token: pfToken })
+       if (pfEmail && pfToken) prefetchMcqs = api(mcqReq(pfEmail, pfToken))
           .then(r => Object.assign(r || {}, { forEmail: pfEmail })).catch(() => ({ success: false }));
        prefetchFilters = api({ type: 'getFilters' }).then(r => {
           if (r.success && Array.isArray(r.subjects) && r.subjects.length) cacheSet('filters', { subjects: r.subjects, colleges: r.colleges || [] });
@@ -1212,8 +1277,9 @@ window.STUDY_RESOURCES = [];
        ['step-auth', 'step-dashboard', 'step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
     };
     const showPanel = (id) => {
-       ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin', 'panel-resources'].forEach(p => $(p).classList.toggle('hidden', p !== id));
+       ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin', 'panel-resources', 'panel-study'].forEach(p => $(p).classList.toggle('hidden', p !== id));
        if (id === 'panel-history') loadHistory();
+       if (id === 'panel-study') renderStudy(true);
        if (id === 'panel-admin') loadAdminData();
        if (id === 'panel-resources') {
           if (!state.demo && !(state.pdfLib || []).length && !(window.STUDY_RESOURCES || []).length) {
@@ -2185,14 +2251,19 @@ window.STUDY_RESOURCES = [];
        // Prefetch promises are consumed once — later initDashboard calls
        // (e.g. after Add/Delete MCQ) always fetch fresh.
        let pm = prefetchMcqs; prefetchMcqs = null;
-       if (pm) pm = pm.then(r => (r && r.forEmail === state.email) ? r : api({ type: 'getMCQs', email: state.email, token: state.token }));
+       if (pm) pm = pm.then(r => (r && r.forEmail === state.email) ? r : api(mcqReq(state.email, state.token)));
        const pf = prefetchFilters; prefetchFilters = null;
-       const [pRes, mRes, fRes, hRes] = await Promise.all([
+       const [pRes, mRes0, fRes, hRes] = await Promise.all([
           api({ type: 'getProfile', email: state.email, token: state.token }),
-          pm || api({ type: 'getMCQs', email: state.email, token: state.token }),
+          pm || api(mcqReq(state.email, state.token)),
           pf || api({ type: 'getFilters' }),
           api({ type: 'getHistory', email: state.email, token: state.token })
        ]);
+       let mRes = mRes0;
+       if (mRes && mRes.same) {
+          const c = cacheGet('mcqs_v2'), lk = cacheGet('locked');
+          mRes = c ? { success: true, mcqs: c.data, locked: lk ? lk.data : [], ver: mRes.ver } : await api({ type: 'getMCQs', email: state.email, token: state.token });
+       }
 
        // Dead/expired session (W2): getProfile is the canary — reset to the
        // sign-in screen instead of a silent half-logged-in dashboard (D3).
@@ -2219,6 +2290,7 @@ window.STUDY_RESOURCES = [];
        // may leave the free list empty, so an empty list is accepted then).
        if(mRes.success && Array.isArray(mRes.mcqs) && (mRes.mcqs.length || Array.isArray(mRes.locked))) {
           cacheSet('mcqs_v2', mRes.mcqs);
+          if (mRes.ver) cacheSet('mcqs_ver', { email: state.email, ver: mRes.ver });
           const bundled = [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])];
           // v3.60: a premium set must also hide the copy built into this page
           const locked = (Array.isArray(mRes.locked) ? mRes.locked : []).map(x => Object.assign({}, x, {
@@ -2305,6 +2377,7 @@ window.STUDY_RESOURCES = [];
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        // v3.59: paid access — codes section for super admins, Premium card + Live lock for everyone
        $('admin-access-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
+       $('admin-stats-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        $('admin-access-note').classList.toggle('hidden', !state.isAdmin || isSuperAdmin(state.email));
        $('btn-nav-access').classList.toggle('hidden', !state.isAdmin || !isSuperAdmin(state.email));
        renderAccessCard();
@@ -2332,8 +2405,12 @@ window.STUDY_RESOURCES = [];
        const res = await api({ type: 'getHistory', email: state.email, token: state.token });
        if (res.success && Array.isArray(res.history)) {
           state.history = res.history;
+       } else if (isAuthError(res)) {
+          return hardResetSession();
        } else {
-          state.history = [];
+          // v3.65: a busy/offline refresh no longer wipes the list to "No history"
+          state.history = state.history || [];
+          if (res.message) toast(res.message, 'error');
        }
        renderHistory();
        updateStats();
@@ -2457,7 +2534,7 @@ window.STUDY_RESOURCES = [];
     const loadAdminData = async () => {
        if (state.demo || !state.isAdmin) return;
        loadPdfLibraryAdmin();
-       if (isSuperAdmin(state.email)) { loadAccessCodes(); loadPremiumConfig(); }
+       if (isSuperAdmin(state.email)) { loadAccessCodes(); loadPremiumConfig(); loadStats(false); }
        await Promise.all([loadPendingUsers(), loadUsers()]);
     };
 
@@ -2985,13 +3062,37 @@ window.STUDY_RESOURCES = [];
           localStorage.setItem(quizSeenKey(), JSON.stringify(seen.filter(k => !served.has(k)).concat([...served]).slice(-3000)));
        } catch(e) {}
        
-       state.quiz = { index: 0, data: list, answers: {}, score: 0 };
+       beginQuiz(list, { subject: f, set: l });
+    };
+    // v3.65: one way into a quiz (setup, mistakes, bookmarks). Exam mode hides
+    // answers until the end and counts down 1 minute per question.
+    const oneOf = (list, k) => { const v = [...new Set(list.map(q => String(q[k] || '').trim()))]; return v.length === 1 ? v[0] : ''; };
+    const beginQuiz = (list, meta) => {
+       const exam = $('filter-mode').value === 'exam';
+       state.quiz = { index: 0, data: list, answers: {}, score: 0,
+          subject: meta.subject || oneOf(list, 'subject') || 'Mixed',
+          set: meta.set || oneOf(list, 'college') || oneOf(list, 'level') || 'Mixed',
+          exam, deadline: exam ? Date.now() + list.length * 60000 : 0 };
        saveQuizProgress();
        $('res-review').classList.add('hidden');
        $('res-review').innerHTML = '';
        showStep('step-quiz');
        renderQ();
+       startQuizTimer();
     };
+    let quizTimer = null;
+    const stopQuizTimer = () => { if (quizTimer) clearInterval(quizTimer); quizTimer = null; $('q-timer').classList.add('hidden'); };
+    const tickQuizTimer = () => {
+       const qz = state.quiz;
+       if (!qz || !qz.deadline || $('step-quiz').classList.contains('hidden')) return stopQuizTimer();
+       const left = Math.max(0, Math.ceil((qz.deadline - Date.now()) / 1000));
+       const t = $('q-timer');
+       t.textContent = '⏱ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+       t.style.color = left <= 60 ? 'var(--error)' : 'var(--accent)';
+       t.classList.remove('hidden');
+       if (!left) { stopQuizTimer(); toast("Time's up — your exam was submitted", 'info'); finishQuiz(true); }
+    };
+    const startQuizTimer = () => { stopQuizTimer(); if (state.quiz && state.quiz.deadline) { quizTimer = setInterval(tickQuizTimer, 1000); tickQuizTimer(); } };
 
     // Filter reset + show/hide the Reset affordance
     const syncResetBtn = () => {
@@ -3020,20 +3121,22 @@ window.STUDY_RESOURCES = [];
        const q = state.quiz.data[state.quiz.index];
        const ans = state.quiz.answers[state.quiz.index];
        const isAns = ans !== undefined;
-       
-       let html = `<h3 class="text-xl font-semibold mb-6">${esc(q.q)}</h3><div class="space-y-3">`;
+       const exam = !!state.quiz.exam;
+       const bm = isBookmarked(q);
+       let html = `<div class="flex justify-end"><button type="button" id="btn-q-bm" class="text-xs font-semibold" style="color:${bm ? '#f59e0b' : 'var(--fg-muted)'}" aria-pressed="${bm}">${bm ? '★ Bookmarked' : '☆ Bookmark'}</button></div><h3 class="text-xl font-semibold mb-6">${esc(q.q)}</h3><div class="space-y-3">`;
        ['A','B','C','D'].forEach(l => {
           const opt = q.options[['A','B','C','D'].indexOf(l)];
           const sel = ans === l;
           const cor = q.answer === l;
           let cls = "option-card";
-          if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
+          if(exam) { if(sel) cls += " selected"; } // exam: no right/wrong until the end
+          else if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
           else if(isAns) { cls += " disabled"; } // no valid key in the sheet → neutral, never mark wrong
           html += `<div class="${cls}" data-val="${l}"><div class="option-marker">${l}</div><div>${esc(opt)}</div></div>`;
        });
        // Teaching content (v3.33): the sheet's per-option feedback for the
        // picked answer + its explanation, shown once the question is answered.
-       if (isAns) {
+       if (isAns && !exam) {
           const fb = q.feedback && q.feedback[ans];
           if (fb) html += `<div class="p-3 mt-4 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Feedback:</span> ${esc(fb)}</div>`;
           if (q.explanation) html += `<div class="p-3 mt-2 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Explanation:</span> ${esc(q.explanation)}</div>`;
@@ -3041,12 +3144,13 @@ window.STUDY_RESOURCES = [];
        html += `</div>`;
        
        $('quiz-area').innerHTML = html;
-       if(!isAns) {
+       $('btn-q-bm').onclick = () => { toggleBookmark(q); renderQ(); };
+       if(!isAns || exam) {
           document.querySelectorAll('#quiz-area .option-card').forEach(el => {
              el.onclick = () => {
                 const val = el.dataset.val;
                 state.quiz.answers[state.quiz.index] = val;
-                if(val === q.answer) state.quiz.score++;
+                if(val === q.answer && !exam) state.quiz.score++;
                 saveQuizProgress();
                 renderQ();
              };
@@ -3059,7 +3163,7 @@ window.STUDY_RESOURCES = [];
        $('q-answered').innerText = `${Object.keys(state.quiz.answers).length}/${tot} answered`;
        // Disable Next on the last question (Finish is the terminal action) so we
        // never advance past the end and blank the quiz.
-       $('btn-q-next').disabled = !isAns || state.quiz.index >= tot - 1;
+       $('btn-q-next').disabled = (!isAns && !exam) || state.quiz.index >= tot - 1;
        $('btn-q-prev').disabled = state.quiz.index === 0;
     };
 
@@ -3074,27 +3178,33 @@ window.STUDY_RESOURCES = [];
        $('res-review').innerHTML = '';
        showStep('step-quiz');
        renderQ();
+       startQuizTimer();
        toast('Quiz resumed', 'success');
     };
     
-    $('btn-q-finish').onclick = async () => {
+    const finishQuiz = async (auto) => {
        const total = state.quiz.data.length;
        const answered = Object.keys(state.quiz.answers).length;
-       if(answered < total && !confirm(`You've answered ${answered} of ${total} questions. Finish anyway?`)) return;
-       const score = state.quiz.score;
+       if(!auto && answered < total && !confirm(`You've answered ${answered} of ${total} questions. Finish anyway?`)) return;
+       stopQuizTimer();
+       // v3.65: counted from the answers (exam mode scores only at the end)
+       const score = state.quiz.data.reduce((n, q, i) => n + (q.answer && state.quiz.answers[i] === q.answer ? 1 : 0), 0);
        const percent = Math.round((score/total)*100);
        const finishBtn = $('btn-q-finish');
        finishBtn.disabled = true;
-       if(!state.demo) {
+       trackMistakes();
+       if (!answered) toast('No questions answered — this attempt was not saved', 'info');
+       if(!state.demo && answered) {
           // LOADING STATE: results screen appears immediately in "submitting" mode
           $('res-card').classList.add('hidden');
           $('res-loading').classList.remove('hidden');
           showStep('step-results');
-          const scoreReq = { email: state.email, subject: $('filter-faculty').value || 'General', college: 'Web', score, total, percentage: percent, at: new Date().toISOString() };
+          const scoreReq = { email: state.email, subject: state.quiz.subject || $('filter-faculty').value || 'General', college: (state.quiz.set || 'Mixed') + (state.quiz.exam ? ' (exam)' : ''), score, total, percentage: percent, at: new Date().toISOString() };
           const res = await api({ ...scoreReq, type: 'saveScore', token: state.token });
           // Session died mid-quiz (W2): route to the signed-out screen, never
           // leave a dead results board.
           if (isAuthError(res)) { finishBtn.disabled = false; hardResetSession(); return; }
+          if (res && res.success) state.history = [{ date: new Date().toLocaleString(), subject: scoreReq.subject, college: scoreReq.college, score, total, percentage: percent }].concat(state.history || []);
           if (!res || !res.success) { queueScore(scoreReq); toast("Offline — your score is saved on this device and will sync automatically", "info"); }
        }
        clearQuizProgress();
@@ -3120,7 +3230,104 @@ window.STUDY_RESOURCES = [];
           return `<div class="glass-card p-4 mb-3 break-words"><div class="font-semibold mb-2">${i + 1}. ${esc(q.q)}</div>${rows}${exp}</div>`;
        }).join('');
     };
+    $('btn-q-finish').onclick = () => finishQuiz(false);
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
+
+    // =====================================================================
+    // v3.65 — My Study: bookmarks, mistakes, progress by subject, leaderboard
+    // Bookmarks/mistakes live on this device (per account), like quiz resume.
+    // =====================================================================
+    const stKey = (k) => 'mcq_' + k + '_' + (state.demo ? 'demo' : (state.email || 'anon'));
+    const stGet = (k) => { try { const v = JSON.parse(localStorage.getItem(stKey(k)) || '[]'); return Array.isArray(v) ? v : []; } catch(e) { return []; } };
+    const stSet = (k, v) => { try { localStorage.setItem(stKey(k), JSON.stringify(v.slice(-300))); } catch(e) {} };
+    const isBookmarked = (q) => { const k = quizKey(q); return stGet('bm').some(x => quizKey(x) === k); };
+    const toggleBookmark = (q) => {
+       const k = quizKey(q), list = stGet('bm'), had = list.some(x => quizKey(x) === k);
+       stSet('bm', had ? list.filter(x => quizKey(x) !== k) : list.concat([q]));
+       toast(had ? 'Bookmark removed' : 'Bookmarked — find it under My Study', 'success');
+    };
+    const trackMistakes = () => {
+       let list = stGet('miss');
+       state.quiz.data.forEach((q, i) => {
+          const a = state.quiz.answers[i]; if (!a || !q.answer) return;
+          const k = quizKey(q);
+          list = list.filter(x => quizKey(x) !== k);
+          if (a !== q.answer) list.push(q); // answered right → mastered, leaves the list
+       });
+       stSet('miss', list);
+    };
+    const practiceFrom = (k, label) => {
+       const list = shuffle(dropLocked(stGet(k), state.lockedSets || [])).slice(0, QUIZ_MAX);
+       if (!list.length) return toast(k === 'bm' ? 'No bookmarks yet — tap ☆ on a question during a quiz' : 'No mistakes saved yet — great work!', 'info');
+       beginQuiz(list, { set: label });
+    };
+    $('btn-practice-mistakes').onclick = () => practiceFrom('miss', 'My mistakes');
+    $('btn-practice-bookmarks').onclick = () => practiceFrom('bm', 'Bookmarks');
+    const renderStudy = (withBoard) => {
+       const miss = stGet('miss'), bms = stGet('bm');
+       $('btn-practice-mistakes').textContent = `Practice my mistakes (${miss.length})`;
+       $('btn-practice-bookmarks').textContent = `Practice bookmarks (${bms.length})`;
+       // progress: account history (all devices) + questions seen here
+       const by = {};
+       (state.history || []).forEach(r => {
+          const s = String(r.subject || '').trim(); if (!s || s === 'General' || s === 'Mixed') return;
+          const o = by[s] || (by[s] = { n: 0, sum: 0, best: 0, recent: [] });
+          const p = Number(r.percentage) || 0; o.n++; o.sum += p; o.best = Math.max(o.best, p); if (o.recent.length < 3) o.recent.push(p);
+       });
+       let seen = []; try { seen = JSON.parse(localStorage.getItem(quizSeenKey()) || '[]'); } catch(e) {}
+       const subs = Object.keys(by).sort((a, b) => by[a].sum / by[a].n - by[b].sum / by[b].n);
+       $('study-progress').innerHTML = subs.length ? subs.map((s, i) => {
+          const o = by[s], avg = Math.round(o.sum / o.n);
+          const bank = (state.mcqs || []).filter(q => q.subject === s).length, saw = seen.filter(k => k.indexOf(s + '|') === 0).length;
+          return `<div><div class="flex justify-between gap-2"><span class="font-semibold">${esc(s)}${i === 0 && subs.length > 1 ? ' <span class="st-muted">· focus here</span>' : ''}</span><span>${avg}%</span></div>
+            <div class="progress-track my-1"><div class="progress-fill" style="width:${avg}%"></div></div>
+            <div class="st-muted">${o.n} quiz${o.n > 1 ? 'zes' : ''} · best ${o.best}% · last ${o.recent.join('%, ')}%${bank ? ` · seen ${Math.min(saw, bank)} of ${bank} questions` : ''}</div></div>`;
+       }).join('') : '<p class="st-muted">Finish a quiz with a faculty chosen to see your progress here.</p>';
+       $('study-bookmarks').innerHTML = bms.length ? bms.slice().reverse().map(q => `<div class="st-row"><div class="flex-1 min-w-0"><div class="truncate">${esc(q.q)}</div><div class="st-muted">${esc(q.subject || '')}${q.answer ? ' · answer ' + esc(q.answer) + '. ' + esc((q.options || [])['ABCD'.indexOf(q.answer)] || '') : ''}</div></div><button class="btn btn-secondary py-1 px-2 text-xs" data-k="${esc(quizKey(q))}">Remove</button></div>`).join('') : '<p class="st-muted">No bookmarks yet.</p>';
+       $('study-bookmarks').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { stSet('bm', stGet('bm').filter(x => quizKey(x) !== b.dataset.k)); renderStudy(false); });
+       if (withBoard) loadLeaderboard();
+    };
+    const loadLeaderboard = async () => {
+       const el = $('study-leaderboard');
+       if (state.demo) { el.innerHTML = '<p class="st-muted">Sign in to see the leaderboard.</p>'; return; }
+       el.innerHTML = skelRows(3, 40);
+       const r = await api({ type: 'getLeaderboard', email: state.email, token: state.token });
+       if (isAuthError(r)) return hardResetSession();
+       if (!r.success) { el.innerHTML = `<p class="st-muted">${esc(r.message || 'Could not load the leaderboard.')}</p>`; return; }
+       $('lb-hide').checked = !!r.hidden;
+       const row = (x) => `<div class="st-row${x.me ? ' me' : ''}"><b style="width:2.2rem">${x.rank <= 3 ? ['🥇', '🥈', '🥉'][x.rank - 1] : '#' + esc(x.rank)}</b><span class="flex-1 min-w-0 truncate">${esc(x.name)}${x.me ? ' (you)' : ''}</span><span class="st-muted">${esc(x.quizzes)} quiz${x.quizzes == 1 ? '' : 'zes'} · ${esc(x.avg)}%</span><b>${esc(x.points)}</b></div>`;
+       el.innerHTML = (r.top || []).length ? r.top.map(row).join('') : '<p class="st-muted">No scores this week yet — be the first!</p>';
+       if (r.me && !r.top.some(x => x.me)) el.innerHTML += row(Object.assign({}, r.me, { me: true }));
+       if (r.admin) el.innerHTML += '<p class="st-muted">Admins are not ranked.</p>';
+       else if (r.hidden) el.innerHTML += '<p class="st-muted">You are hidden from the leaderboard.</p>';
+    };
+    $('btn-lb-refresh').onclick = loadLeaderboard;
+    $('lb-hide').onchange = async () => {
+       const r = await api({ type: 'setLeaderboardPref', email: state.email, token: state.token, hidden: String($('lb-hide').checked) });
+       toast(r.message || (r.success ? 'Saved' : 'Failed'), r.success ? 'success' : 'error');
+       loadLeaderboard();
+    };
+
+    // v3.65 — Usage & sales (super admins)
+    const loadStats = async (fresh) => {
+       const el = $('admin-stats');
+       if (!el.dataset.loaded) el.innerHTML = skelRows(2, 60);
+       const r = await api({ type: 'getStats', email: state.email, token: state.token, fresh: fresh ? '1' : '' });
+       if (!r.success) { el.textContent = r.message || 'Could not load the stats.'; return; }
+       el.dataset.loaded = '1';
+       const t = (n, l) => `<div class="st-tile"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
+       const u = r.users || {}, q = r.quizzes || {}, c = r.codes || {}, max = Math.max(1, ...(r.daily || []).map(d => d.quizzes));
+       const list = (a, f) => (a || []).length ? a.map(f).join('') : '<p class="st-muted">None yet.</p>';
+       el.innerHTML = `<p class="st-muted mb-2">Students</p><div class="st-grid">${t(u.total, 'accounts')}${t(u.activeToday, 'active today')}${t(u.active7, 'active 7 days')}${t(u.signups7, 'sign-up requests 7 days')}${t(u.pending, 'waiting approval')}${t(u.blocked, 'blocked')}</div>
+         <p class="st-muted mt-4 mb-2">Quizzes</p><div class="st-grid">${t(q.today, 'today')}${t(q.last7, 'last 7 days')}${t(q.last30, 'last 30 days')}${t(q.avg7 + '%', 'average score (7 days)')}${t(q.total, 'all time')}</div>
+         <div class="st-bars mt-3" aria-label="Quizzes per day, last 14 days">${(r.daily || []).map(d => `<div title="${esc(d.day)}: ${esc(d.quizzes)}" style="height:${Math.round(d.quizzes / max * 100)}%"></div>`).join('')}</div>
+         <div class="flex justify-between st-muted"><span>${esc(((r.daily || [])[0] || {}).day || '')}</span><span>today</span></div>
+         <p class="st-muted mt-4 mb-2">Access codes (sales) — ${c.enabled ? 'ON' : 'OFF'}</p><div class="st-grid">${t(c.codes, 'codes created')}${t(c.seats, 'seats sold')}${t(c.redeemed, 'seats redeemed')}${t(c.redeemed7, 'redeemed 7 days')}${t(c.redeemed30, 'redeemed 30 days')}${t(c.premiumStudents, 'students with premium now')}${t(c.created30, 'codes made 30 days')}${t(c.cancelled, 'cancelled')}</div>
+         <div class="grid sm:grid-cols-2 gap-3 mt-4"><div><p class="st-muted mb-2">Top sets (30 days)</p><div class="space-y-2">${list(r.topSets, x => `<div class="st-row"><span class="flex-1 min-w-0 truncate">${esc(x.name)}</span><span class="st-muted">avg ${esc(x.avg)}%</span><b>${esc(x.quizzes)}</b></div>`)}</div></div>
+         <div><p class="st-muted mb-2">Most active students (7 days)</p><div class="space-y-2">${list(r.topStudents, x => `<div class="st-row"><span class="flex-1 min-w-0 truncate" title="${esc(x.email)}">${esc(x.name)}</span><b>${esc(x.quizzes)}</b></div>`)}</div></div></div>
+         <p class="st-muted mt-3">Updated ${esc(new Date(r.generatedAt || Date.now()).toLocaleTimeString())}${r.cached ? ' · refreshes every 5 minutes (press Refresh for now)' : ''}</p>`;
+    };
+    $('btn-stats-refresh').onclick = () => loadStats(true);
 
     // Both exits reuse hardResetSession so caches/roles can never leak (W2);
     // the sidebar one additionally reloads for a pristine boot.
@@ -3233,7 +3440,7 @@ window.STUDY_RESOURCES = [];
           try { return await fn.apply(this, args); } finally { b.removeAttribute('aria-busy'); }
        };
     };
-    ['btn-auth-action', 'btn-verify-otp', 'btn-otp-resend', 'btn-save-profile', 'btn-apply-referral', 'btn-add-mcq', 'btn-delete-mcq', 'btn-add-admin',
+    ['btn-stats-refresh', 'btn-lb-refresh', 'btn-auth-action', 'btn-verify-otp', 'btn-otp-resend', 'btn-save-profile', 'btn-apply-referral', 'btn-add-mcq', 'btn-delete-mcq', 'btn-add-admin',
      'btn-export-data', 'btn-remove-referral', 'btn-delete-account', 'btn-totp-setup', 'btn-totp-confirm', 'btn-totp-disable'].forEach(withBusy);
 
     // --- Footer / notices (v3.48) ---
