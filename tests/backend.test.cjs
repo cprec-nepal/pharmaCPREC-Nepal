@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.52');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.59');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -344,5 +344,99 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   const busyRid = '0123456789abcdef01234567';
   ok('busy reply is not cached', post({type:'saveScore', email:'batch@pw.com', token:'x', rid:busyRid}).busy === true && cacheStore['rid_' + busyRid + '_batch@pw.com'] === undefined);
   global.__lockFree = true;
+}
+
+// ---- v3.59: access codes & premium content ----
+{
+  clearCache();
+  const now = new Date();
+  const mkUser = (em, role, tok) => book.EmailVerifications.appendRow([em, '', 'Verified', '', tok, 1, '', 'Yes', '', role, em.split('@')[0], now, now, '', '', '', '', '', 'X' + tok, 0]);
+  mkUser('buyer@x.np', 'User', 'tok-buyer'); mkUser('buyer2@x.np', 'User', 'tok-buyer2'); mkUser('buyer3@x.np', 'User', 'tok-buyer3');
+  mkUser('staff@x.np', 'Admin', 'tok-staff');
+  const sRow = rowOf(SUPER); sRow[4] = 'tok-super'; sRow[11] = now;
+  book.AdminSettings.rows.find(x => x[0] === SUPER)[4] = 'tok-super';
+  const S = { email: SUPER, token: 'tok-super' }, B = { email: 'buyer@x.np', token: 'tok-buyer' };
+  global.STUDY_SETS_DATA_ = [
+    { q: 'Free Q1', options: ['a','b','c','d'], answer: 'A', subject: 'Pharmacy', college: 'Free Set', qnumber: 1 },
+    { q: 'Prem Q1', options: ['a','b','c','d'], answer: 'B', subject: 'Pharmacy', college: 'Gold Set', qnumber: 1 },
+    { q: 'Prem Q2', options: ['a','b','c','d'], answer: 'C', subject: 'Pharmacy', college: 'Gold Set', qnumber: 2 }];
+
+  let q = call({ type: 'getMCQs', ...B });
+  ok('nothing premium after upgrade → all questions served', q.success && q.mcqs.some(x => x.q === 'Prem Q1') && q.locked.length === 0);
+  let p = call({ type: 'getProfile', ...B });
+  ok('profile reports no access and nothing premium', p.success && p.profile.access.quiz === '' && p.profile.premium.sets === 0 && p.profile.liveLocked === false, p.profile);
+
+  ok('regular admin cannot generate codes', !call({ type: 'generateAccessCodes', email: 'staff@x.np', token: 'tok-staff', count: 1, days: 30 }).success);
+  ok('student cannot mark content premium', !call({ type: 'setPremium', ...B, kind: 'set', key: 'Pharmacy || Gold Set', premium: '1' }).success);
+  ok('super admin marks a set premium', call({ type: 'setPremium', ...S, kind: 'set', key: 'Pharmacy || Gold Set', premium: '1' }).success);
+  const cfg = call({ type: 'getPremiumConfig', ...S });
+  ok('premium config lists server sets with counts', cfg.success && cfg.sets.find(x => x.key === 'Pharmacy || Gold Set').premium === true && cfg.sets.find(x => x.key === 'Pharmacy || Gold Set').count === 2);
+
+  q = call({ type: 'getMCQs', ...B });
+  ok('premium set withheld from a student without access', q.success && !q.mcqs.some(x => /^Prem/.test(x.q)) && q.mcqs.some(x => x.q === 'Free Q1'));
+  ok('…and announced as locked with its size', q.locked.length === 1 && q.locked[0].college === 'Gold Set' && q.locked[0].count === 2, q.locked);
+  ok('admins still get every set', call({ type: 'getMCQs', email: 'staff@x.np', token: 'tok-staff' }).mcqs.some(x => x.q === 'Prem Q1'));
+
+  ok('days must be 1–1095', !call({ type: 'generateAccessCodes', ...S, kind: 'single', count: 1, days: 0 }).success);
+  ok('redeem-by must be in the future', !call({ type: 'generateAccessCodes', ...S, kind: 'single', count: 1, days: 30, redeemBy: '2001-01-01' }).success);
+  let g = call({ type: 'generateAccessCodes', ...S, kind: 'single', count: 3, days: 30, scope: 'quiz', label: '=HYPERLINK("x") eSewa Nov' });
+  const singles = g.codes;
+  ok('3 single quiz codes created', g.success && g.codes.length === 3 && g.codes.every(c => /^ALH-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(c)), g);
+  ok('codes are unique', new Set(g.codes).size === 3);
+  const stored = book.AccessCodes.rows.slice(1);
+  ok('only hashes + 4-char hints are stored (never the code)', stored.length === 3 && stored.every(r => /^[0-9a-f]{64}$/.test(r[0]) && String(r[1]).length === 4) && !JSON.stringify(book.AccessCodes.rows).includes(g.codes[0].slice(4, 13)));
+  ok('label stored as plain text (formula-proofed like other inputs)', String(stored[0][7]) === '=HYPERLINK("x") eSewa Nov');
+  ok('generation audited without the codes', book.AuditLog.rows.some(r => r[2] === 'generateAccessCodes') && !JSON.stringify(book.AuditLog.rows).includes(g.codes[1]));
+
+  let r1 = call({ type: 'redeemAccessCode', ...B, code: g.codes[0].toLowerCase().replace(/-/g, ' ') });
+  ok('student redeems (case/spacing-insensitive)', r1.success && r1.scope === 'quiz' && r1.access.quiz && !r1.access.materials, r1);
+  const exp1 = new Date(r1.access.quiz).getTime();
+  ok('access lasts the chosen 30 days', Math.abs(exp1 - (Date.now() + 30 * 86400000)) < 60000);
+  q = call({ type: 'getMCQs', ...B });
+  ok('premium set now served', q.mcqs.some(x => x.q === 'Prem Q2') && q.locked.length === 0);
+  ok('same code cannot be used twice', /already used/.test(call({ type: 'redeemAccessCode', ...B, code: g.codes[0] }).message));
+  ok('single code is one seat — a friend cannot reuse it', /already been used/.test(call({ type: 'redeemAccessCode', email: 'buyer2@x.np', token: 'tok-buyer2', code: g.codes[0] }).message));
+  const r2 = call({ type: 'redeemAccessCode', ...B, code: g.codes[1] });
+  ok('second code extends (days stack)', r2.success && Math.abs(new Date(r2.access.quiz).getTime() - (exp1 + 30 * 86400000)) < 60000, r2);
+  ok('anonymous redeem refused', !call({ type: 'redeemAccessCode', code: g.codes[2] }).success);
+
+  // batch code with seats, all-access
+  g = call({ type: 'generateAccessCodes', ...S, kind: 'batch', count: 1, seats: 2, days: 90, scope: 'all', label: 'ABC College' });
+  ok('batch code (2 seats) created', g.success && g.codes.length === 1 && book.AccessCodes.rows.at(-1)[3] === 2);
+  ok('student 2 takes seat 1', call({ type: 'redeemAccessCode', email: 'buyer2@x.np', token: 'tok-buyer2', code: g.codes[0] }).success);
+  const r3 = call({ type: 'redeemAccessCode', email: 'buyer3@x.np', token: 'tok-buyer3', code: g.codes[0] });
+  ok('student 3 takes seat 2 — all-access unlocks quiz, materials and live', r3.success && r3.access.quiz && r3.access.materials && r3.access.live, r3);
+  ok('no seats left for a third student', /all 2 students/.test(call({ type: 'redeemAccessCode', ...B, code: g.codes[0] }).message));
+
+  // list + revoke
+  const lst = call({ type: 'listAccessCodes', ...S });
+  const batchRow = lst.codes.find(c => c.kind === 'batch');
+  ok('list shows seats used and who redeemed', lst.success && batchRow.used === 2 && batchRow.redeemedBy.sort().join() === 'buyer2@x.np,buyer3@x.np' && !('code' in batchRow));
+  ok('regular admin cannot list codes', !call({ type: 'listAccessCodes', email: 'staff@x.np', token: 'tok-staff' }).success);
+  const single3 = lst.codes.find(c => c.kind === 'single' && c.used === 0);
+  ok('revoke a code', call({ type: 'revokeAccessCode', ...S, id: single3.id }).success);
+  clearCache();
+  ok('revoked code cannot be redeemed', single3.hint === singles[2].slice(-4) && /cancelled/.test(call({ type: 'redeemAccessCode', email: 'buyer2@x.np', token: 'tok-buyer2', code: singles[2] }).message));
+
+  // brute force
+  clearCache();
+  for (let i = 0; i < 5; i++) call({ type: 'redeemAccessCode', email: 'buyer2@x.np', token: 'tok-buyer2', code: 'ALH-AAAA-BBBB-CCC' + i });
+  ok('5 wrong codes → 15-minute lock', /Too many wrong codes/.test(call({ type: 'redeemAccessCode', email: 'buyer2@x.np', token: 'tok-buyer2', code: 'ALH-ZZZZ-ZZZZ-ZZZZ' }).message));
+  clearCache();
+
+  // materials + live
+  book.PdfLibrary.appendRow(['doc-prem', 'Gold Notes', 'Notes', '', 1024, 1, 500000, SUPER, now, 'TRUE', '']);
+  book.PdfChunks.appendRow(['doc-prem', 0, '#QUJD']);
+  ok('mark material premium', call({ type: 'setPremium', ...S, kind: 'material', key: 'doc-prem', premium: '1' }).success);
+  let lib = call({ type: 'getPdfLibrary', ...B });
+  ok('quiz-only buyer sees material as locked', lib.entries.find(x => x.id === 'doc-prem').locked === true);
+  ok('…and cannot download it', call({ type: 'getPdfChunk', ...B, id: 'doc-prem', part: '0' }).locked === true);
+  ok('all-access student can open it', call({ type: 'getPdfChunk', email: 'buyer3@x.np', token: 'tok-buyer3', id: 'doc-prem', part: '0' }).data === 'QUJD');
+  ok('mark Live Quiz premium', call({ type: 'setPremium', ...S, kind: 'live', premium: '1' }).success);
+  ok('Live locked for quiz-only buyer', call({ type: 'getProfile', ...B }).profile.liveLocked === true);
+  ok('Live open for all-access student', call({ type: 'getProfile', email: 'buyer3@x.np', token: 'tok-buyer3' }).profile.liveLocked === false);
+  ok('Live never locked for admins', call({ type: 'getProfile', email: 'staff@x.np', token: 'tok-staff' }).profile.liveLocked === false);
+  ok('un-mark: set free again', call({ type: 'setPremium', ...S, kind: 'set', key: 'Pharmacy || Gold Set', premium: '0' }).success && call({ type: 'getMCQs', email: 'buyer2@x.np', token: 'tok-buyer2' }).locked.length === 0);
+  delete global.STUDY_SETS_DATA_;
 }
 done();
