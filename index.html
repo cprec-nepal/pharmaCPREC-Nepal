@@ -647,7 +647,7 @@
               </div>
               <div id="access-codes-list" class="space-y-2 text-sm"></div>
               <h4 class="font-semibold text-sm mt-6 mb-1">Premium content</h4>
-              <p class="text-xs text-[var(--fg-muted)] mb-3">Tick what needs an access code; unticked items stay free. Admins always have full access. The NPC sample set built into the page is always free.</p>
+              <p class="text-xs text-[var(--fg-muted)] mb-3">Tick what needs an access code; unticked items stay free. Admins always have full access. Check it from a student account in a private window.</p>
               <div id="premium-config" class="space-y-4 text-sm"></div>
             </div>
 
@@ -788,7 +788,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.59</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.60</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1037,7 +1037,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.59';
+    const APP_VERSION = '3.60';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1148,7 +1148,7 @@ window.STUDY_RESOURCES = [];
        try { localStorage.setItem('mcq_cache_' + key, JSON.stringify({ ts: Date.now(), data })); } catch(e) {}
     };
     const cacheClear = () => {
-       ['mcqs_v2', 'filters'].forEach(k => localStorage.removeItem('mcq_cache_' + k));
+       ['mcqs_v2', 'filters', 'mcqs', 'locked'].forEach(k => localStorage.removeItem('mcq_cache_' + k)); // v3.60: + old prefetch copy, locked list
     };
 
     // --- Instant user identity: profile cached at login, hydrated before the
@@ -1158,6 +1158,13 @@ window.STUDY_RESOURCES = [];
     };
     const loadProfileCache = () => {
        try { return JSON.parse(localStorage.getItem('mcq_profile') || 'null'); } catch(e) { return null; }
+    };
+
+    // v3.60: premium (locked) sets are removed from every source, incl. the bundled copy
+    const setKeyOf = (q) => `${String(q.subject || '').trim()}|${String(q.college || q.level || '').trim()}`;
+    const dropLocked = (list, locked) => {
+       const ks = new Set((locked || []).map(setKeyOf));
+       return ks.size ? (list || []).filter(q => !ks.has(setKeyOf(q))) : (list || []);
     };
 
     // Merge backend questions over the bundled NPC set; dedupe by subject|college|qnumber
@@ -1174,10 +1181,10 @@ window.STUDY_RESOURCES = [];
     try {
        // v3.48: getMCQs needs a signed-in session — only prefetch when one is stored.
        const pfEmail = localStorage.getItem('mcq_email'), pfToken = localStorage.getItem('mcq_token');
-       if (pfEmail && pfToken) prefetchMcqs = api({ type: 'getMCQs', email: pfEmail, token: pfToken }).then(r => {
-          if (r.success && Array.isArray(r.mcqs) && r.mcqs.length) cacheSet('mcqs', r.mcqs);
-          return r;
-       }).catch(() => ({ success: false }));
+       // v3.60: the reply belongs to the account stored at page load — tagged so a
+       // different account signing in later in this tab never receives it.
+       if (pfEmail && pfToken) prefetchMcqs = api({ type: 'getMCQs', email: pfEmail, token: pfToken })
+          .then(r => Object.assign(r || {}, { forEmail: pfEmail })).catch(() => ({ success: false }));
        prefetchFilters = api({ type: 'getFilters' }).then(r => {
           if (r.success && Array.isArray(r.subjects) && r.subjects.length) cacheSet('filters', { subjects: r.subjects, colleges: r.colleges || [] });
           return r;
@@ -1217,6 +1224,7 @@ window.STUDY_RESOURCES = [];
        state.demo = false;
        state.profile = {};
        state.mcqs = []; state.history = []; state.lockedSets = [];
+       prefetchMcqs = null; // v3.60: never hand the previous account's question bank to the next sign-in
        state.quiz = { index: 0, data: [], answers: {}, score: 0 };
        state.pdfLib = [];
        $('btn-logout-top').classList.add('hidden');
@@ -2134,9 +2142,11 @@ window.STUDY_RESOURCES = [];
        // ready before any network call. Fresh data still arrives in background.
        const cachedMcqs = cacheGet('mcqs_v2');
        const cachedFilters = cacheGet('filters');
-       state.mcqs = (cachedMcqs && cachedMcqs.data.length)
+       const cachedLocked = cacheGet('locked');
+       state.lockedSets = (cachedLocked && Array.isArray(cachedLocked.data)) ? cachedLocked.data : [];
+       state.mcqs = dropLocked((cachedMcqs && cachedMcqs.data.length)
           ? cachedMcqs.data
-          : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
+          : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]), state.lockedSets);
        updateUI();
        if (cachedFilters) {
           $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + cachedFilters.data.subjects.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
@@ -2157,7 +2167,8 @@ window.STUDY_RESOURCES = [];
        // via the pre-auth prefetch (started at page load) when available.
        // Prefetch promises are consumed once — later initDashboard calls
        // (e.g. after Add/Delete MCQ) always fetch fresh.
-       const pm = prefetchMcqs; prefetchMcqs = null;
+       let pm = prefetchMcqs; prefetchMcqs = null;
+       if (pm) pm = pm.then(r => (r && r.forEmail === state.email) ? r : api({ type: 'getMCQs', email: state.email, token: state.token }));
        const pf = prefetchFilters; prefetchFilters = null;
        const [pRes, mRes, fRes, hRes] = await Promise.all([
           api({ type: 'getProfile', email: state.email, token: state.token }),
@@ -2183,8 +2194,12 @@ window.STUDY_RESOURCES = [];
        // may leave the free list empty, so an empty list is accepted then).
        if(mRes.success && Array.isArray(mRes.mcqs) && (mRes.mcqs.length || Array.isArray(mRes.locked))) {
           cacheSet('mcqs_v2', mRes.mcqs);
-          const merged = mergeMcqs(mRes.mcqs, [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
-          const locked = Array.isArray(mRes.locked) ? mRes.locked : [];
+          const bundled = [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])];
+          // v3.60: a premium set must also hide the copy built into this page
+          const locked = (Array.isArray(mRes.locked) ? mRes.locked : []).map(x => Object.assign({}, x, {
+             count: Number(x.count) || bundled.filter(q => setKeyOf(q) === setKeyOf(x)).length }));
+          cacheSet('locked', locked);
+          const merged = dropLocked(mergeMcqs(mRes.mcqs, bundled), locked);
           if (JSON.stringify(merged) !== JSON.stringify(state.mcqs) || JSON.stringify(locked) !== JSON.stringify(state.lockedSets || [])) {
              state.mcqs = merged;
              state.lockedSets = locked;
@@ -2772,8 +2787,10 @@ window.STUDY_RESOURCES = [];
          </div>`).join('');
     }
     window.revokeAccessCode = async (id, hint) => {
-       if (!confirm('Cancel code …' + hint + '? Nobody new can redeem it; students who already used it keep their access.')) return;
-       const res = await api({ type: 'revokeAccessCode', email: state.email, token: state.token, id });
+       if (!confirm('Cancel code …' + hint + '? Nobody new will be able to redeem it.')) return;
+       // v3.60: optionally end the access this code already gave (refund / shared code)
+       const removeAccess = confirm('Also remove access from students who already redeemed …' + hint + '?\n\nOK = remove their access now · Cancel = let them keep it until it expires');
+       const res = await api({ type: 'revokeAccessCode', email: state.email, token: state.token, id, removeAccess: removeAccess ? '1' : '0' });
        toast(res.message || (res.success ? 'Cancelled' : 'Failed'), res.success ? 'success' : 'error');
        loadAccessCodes();
     };
@@ -2782,6 +2799,16 @@ window.STUDY_RESOURCES = [];
        el.innerHTML = skelRows(2, 40);
        const res = await api({ type: 'getPremiumConfig', email: state.email, token: state.token });
        if (!res.success) { el.innerHTML = `<p class="text-xs text-[var(--fg-muted)]">${esc(res.message === 'Invalid Request' ? 'Needs the v3.59 Code.gs in Apps Script.' : (res.message || 'Could not load.'))}</p>`; return; }
+       // v3.60: the set(s) built into the page can be made premium too
+       const bundleCounts = {};
+       (window.NPC_MCQS || []).forEach(q => { const k = String(q.subject || '').trim() + ' || ' + String(q.college || q.level || '').trim(); bundleCounts[k] = (bundleCounts[k] || 0) + 1; });
+       res.sets = res.sets || [];
+       Object.keys(bundleCounts).forEach(k => {
+          const have = res.sets.find(x => x.key === k);
+          if (have) { have.bundled = bundleCounts[k]; return; }
+          const at = k.indexOf(' || ');
+          res.sets.push({ key: k, subject: k.slice(0, at), college: k.slice(at + 4), count: 0, bundled: bundleCounts[k], premium: false });
+       });
        const row = (kind, key, label, sub, on) => `<label class="flex items-center gap-3 p-2 rounded-lg bg-[rgba(255,255,255,0.04)] cursor-pointer">
             <input type="checkbox" class="premium-toggle" data-kind="${kind}" data-key="${esc(key)}" ${on ? 'checked' : ''} style="width:18px;height:18px;accent-color:#079b73;flex-shrink:0">
             <span class="min-w-0 flex-1"><span class="text-sm">${esc(label)}</span>${sub ? `<span class="block text-[11px] text-[var(--fg-muted)]">${esc(sub)}</span>` : ''}</span>
@@ -2790,7 +2817,7 @@ window.STUDY_RESOURCES = [];
        const head = (t) => `<div class="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">${t}</div>`;
        const none = (t) => `<p class="text-xs text-[var(--fg-muted)]">${t}</p>`;
        el.innerHTML = `<div>${head('Live Quiz')}${row('live', 'live', 'Joining a live quiz needs an access code', 'Hosting (admins) is never blocked', res.live)}</div>
-          <div>${head('Quiz sets')}<div class="space-y-1">${(res.sets || []).map(x => row('set', x.key, x.subject + ' — ' + (x.college || '(no set name)'), x.count + ' questions', x.premium)).join('') || none('No sets in the question bank yet.')}</div></div>
+          <div>${head('Quiz sets')}<div class="space-y-1">${(res.sets || []).map(x => row('set', x.key, x.subject + ' — ' + (x.college || '(no set name)'), (x.count ? x.count + ' questions' : '') + (x.bundled ? (x.count ? ' · ' : '') + x.bundled + ' built into the page' : '') || '0 questions', x.premium)).join('') || none('No sets in the question bank yet.')}</div></div>
           <div>${head('Study materials')}<div class="space-y-1">${(res.materials || []).map(m => row('material', m.id, m.name, m.category, m.premium)).join('') || none('No uploaded materials yet.')}</div></div>`;
        el.querySelectorAll('.premium-toggle').forEach(cb => cb.onchange = async () => {
           cb.disabled = true;
