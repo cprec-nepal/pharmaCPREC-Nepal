@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.55 — 2026-11-27 · Live Quiz in the app
+- **Sidebar:** new **Live Quiz** item (marked NEW) for every signed-in user. It opens `live-quiz.html`, which uses the same sign-in.
+- **Admin panel:** a **Live Quiz** card at the top with a **Host a live quiz** button (`live-quiz.html#host`).
+- On the Apps Script `/exec` copy, both links point to the website, since relative links there would lead to Google.
+- **Live quiz page:**
+  - New "← Dashboard" link.
+  - If the live server can't be reached, students see "Live quiz is not available right now". Admins see the setup steps.
+- The live quiz still needs the Cloudflare Worker deployed. The domain is back on GitHub Pages (`CNAME` restored), so set `<meta name="live-server">` to the Worker's workers.dev address, or route `/live/*` through the Worker.
+
 ## v3.54 — 2026-11-27 · Live quiz hardening (PR #71 follow-up)
 The live quiz from PR #71 (Cloudflare Durable Object, not yet deployed) was fixed before first use. The main app (`index.html`, `Code.gs`) is unchanged.
 - **Rooms no longer lose their state.** Cloudflare clears an idle Durable Object from memory after about 10 seconds, even while players stay connected. The prototype kept everything in memory, so a quiet lobby or a pause between questions wiped the players, questions and scores.

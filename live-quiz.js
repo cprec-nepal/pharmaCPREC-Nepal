@@ -143,9 +143,9 @@
       if (closedOnPurpose || ev.code === 4000 || ev.code === 4001 || ev.code === 4003) return;
       if (!everJoined) {
         forgetRoom();
-        banner(LIVE_SERVER || LOCAL
-          ? 'Could not reach the live quiz server. Please try again in a moment.'
-          : 'Could not reach the live quiz server. The live quiz runs on the Cloudflare Worker — open this page from the Worker address, or ask an admin to set the live-server address in live-quiz.html.', 'error');
+        banner(LIVE_SERVER || LOCAL || session().role !== 'Admin'
+          ? 'Live quiz is not available right now. Please try again later.'
+          : 'Could not reach the live quiz server. The live quiz runs on the Cloudflare Worker: deploy it (npx wrangler deploy) and either route this domain through it or put its workers.dev address in <meta name="live-server"> in live-quiz.html.', 'error');
         return;
       }
       if (retries < 6) {

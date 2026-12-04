@@ -358,6 +358,12 @@
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
               Study Materials
             </button>
+            <!-- v3.55: live multiplayer quiz (separate page; uses the same sign-in) -->
+            <a id="btn-nav-live" href="live-quiz.html" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+              Live Quiz
+              <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
+            </a>
             <button id="btn-nav-admin" onclick="showPanel('panel-admin')" class="hidden w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
@@ -581,6 +587,15 @@
               <button id="btn-refresh-admin" class="btn btn-secondary py-2 px-3 text-xs">Refresh All</button>
             </div>
 
+            <!-- Live Quiz (v3.55) -->
+            <div class="mb-8 flex flex-wrap items-center gap-3 p-4 rounded-xl border border-[color:var(--card-border)]">
+              <div class="flex-1">
+                <h4 class="font-semibold text-sm mb-1">Live Quiz</h4>
+                <p class="text-xs text-[var(--fg-muted)]">Run a real-time quiz: upload questions (Excel/CSV), share a 6-letter room code, and students answer together with a live leaderboard.</p>
+              </div>
+              <a id="btn-admin-live" href="live-quiz.html#host" class="btn btn-primary">Host a live quiz</a>
+            </div>
+
             <!-- Pending Approvals -->
             <div class="mb-8">
               <h4 class="font-semibold text-sm mb-3">Pending Approvals</h4>
@@ -718,7 +733,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.53</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.55</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -967,7 +982,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.53';
+    const APP_VERSION = '3.55';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -2178,6 +2193,10 @@ window.STUDY_RESOURCES = [];
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
        $('btn-nav-admin').classList.toggle('hidden', !state.isAdmin);
+       // v3.55: the live quiz is a page on the website; from the Apps Script /exec copy, link to the site.
+       const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/' : '';
+       $('btn-nav-live').href = liveBase + 'live-quiz.html';
+       $('btn-admin-live').href = liveBase + 'live-quiz.html#host';
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        // Overview stats (history-driven)
        $('stat-referrals').innerText = p.referralsCount || 0;
