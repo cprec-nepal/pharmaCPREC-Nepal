@@ -220,8 +220,37 @@ export async function postToFacebook(file, message, env = process.env, fetchImpl
   form.append('access_token', token);
   const r = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(id)}/photos`, { method: 'POST', body: form });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error('Facebook refused the post: ' + fbError(j, r));
+  if (!r.ok || j.error) throw new Error('Facebook refused the post: ' + fbError(j, r) +
+    (/publish_actions/.test(fbError(j, r)) ? ' — FB_PAGE_ID must be the Page id and FB_PAGE_TOKEN the Page\'s own access_token from me/accounts (docs/FACEBOOK-AUTOPOST.md, Part 5).' : ''));
   return { id: j.post_id || j.id };
+}
+
+// FB_PAGE_TOKEN must be the Page's own token (me/accounts → access_token).
+// People often paste the personal token from Graph API Explorer instead —
+// Facebook then answers "publish_actions … deprecated". Detect that and use
+// the Page token it unlocks, with a warning to fix the secret.
+export async function pageToken(env = process.env, fetchImpl = fetch, log = console.log) {
+  const { id, token } = fbCreds(env);
+  const get = async (p) => {
+    const r = await fetchImpl(`https://graph.facebook.com/v21.0/${p}${p.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(fbError(j, r));
+    return j;
+  };
+  let me;
+  try { me = await get('me?fields=id,name'); }
+  catch (e) { throw new Error('Facebook rejected FB_PAGE_TOKEN: ' + e.message + ' — make a new token (docs/FACEBOOK-AUTOPOST.md, Parts 4–6).'); }
+  if (String(me.id) === id) return token; // already the Page token
+  let pages = [];
+  try { pages = (await get('me/accounts?fields=id,name,access_token&limit=100')).data || []; } catch (e) { pages = []; }
+  const hit = pages.find(x => String(x.id) === id);
+  if (!hit || !hit.access_token) {
+    throw new Error(`FB_PAGE_TOKEN is a personal token (${me.name || me.id}), not the Page token, and it cannot manage Page ${id || '(FB_PAGE_ID empty)'}.` +
+      (pages.length ? ` Pages it can manage: ${pages.map(x => x.name + ' = ' + x.id).join(', ')} — put that id in FB_PAGE_ID.` : ' Give it the pages_show_list + pages_manage_posts permissions, or use the "access_token" from me/accounts.'));
+  }
+  if (env.GITHUB_ACTIONS) console.log('::add-mask::' + hit.access_token);
+  log(`::warning::FB_PAGE_TOKEN is your personal token, not the Page token. Posted as "${hit.name}" using the Page token it unlocks — but personal tokens expire. Replace FB_PAGE_TOKEN with the "access_token" shown for ${hit.name} in me/accounts (docs/FACEBOOK-AUTOPOST.md, Part 5).`);
+  return hit.access_token;
 }
 
 // Answer for yesterday's post, as a comment under that post.
@@ -247,6 +276,7 @@ export async function publish({ img, cap, date, today, prev, env = process.env, 
   if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId; // re-run the same day: keep the id
   if (!fbCreds(env).id || !fbCreds(env).token) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
   if (rec.fbPostId && !force) { log(`Already posted today (${rec.fbPostId}) — not posting twice.`); return rec; }
+  env = { ...env, FB_PAGE_ID: fbCreds(env).id, FB_PAGE_TOKEN: await pageToken(env, fetchImpl, log) };
   const r = await postToFacebook(img, cap, env, fetchImpl);
   rec.fbPostId = r.id; rec.postedAt = new Date().toISOString();
   log(`Posted to Facebook: ${r.id}`);
