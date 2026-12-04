@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.59');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.60');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -437,6 +437,21 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   ok('Live open for all-access student', call({ type: 'getProfile', email: 'buyer3@x.np', token: 'tok-buyer3' }).profile.liveLocked === false);
   ok('Live never locked for admins', call({ type: 'getProfile', email: 'staff@x.np', token: 'tok-staff' }).profile.liveLocked === false);
   ok('un-mark: set free again', call({ type: 'setPremium', ...S, kind: 'set', key: 'Pharmacy || Gold Set', premium: '0' }).success && call({ type: 'getMCQs', email: 'buyer2@x.np', token: 'tok-buyer2' }).locked.length === 0);
+  // v3.60: a premium set that only exists in the page's built-in copy
+  ok('super admin marks the bundled NPC set premium', call({ type: 'setPremium', ...S, kind: 'set', key: 'Pharmacy || NPC', premium: '1' }).success);
+  mkUser('nopay@x.np', 'User', 'tok-nopay');
+  q = call({ type: 'getMCQs', email: 'nopay@x.np', token: 'tok-nopay' });
+  ok('bundle-only premium set is announced as locked (so the app hides its copy)', q.locked.some(x => x.subject === 'Pharmacy' && x.college === 'NPC' && x.count === 0), q.locked);
+  const cfg2 = call({ type: 'getPremiumConfig', ...S });
+  ok('premium config keeps the ticked bundle-only set', cfg2.sets.some(x => x.key === 'Pharmacy || NPC' && x.premium === true && x.count === 0));
+  // v3.60: cancel a code AND end the access it gave
+  ok('all-access student has Live before cancel', call({ type: 'getProfile', email: 'buyer3@x.np', token: 'tok-buyer3' }).profile.liveLocked === false);
+  const rv = call({ type: 'revokeAccessCode', ...S, id: batchRow.id, removeAccess: '1' });
+  ok('cancel + remove access ends both students\' access (3 scopes each)', rv.success && rv.ended === 6, rv);
+  ok('…Live locked again', call({ type: 'getProfile', email: 'buyer3@x.np', token: 'tok-buyer3' }).profile.liveLocked === true);
+  ok('…premium material locked again', call({ type: 'getPdfChunk', email: 'buyer3@x.np', token: 'tok-buyer3', id: 'doc-prem', part: '0' }).locked === true);
+  ok('…removal audited', book.AuditLog.rows.some(r => r[2] === 'revokeAccessCode' && /access removed \(6\)/.test(r[4])));
+  ok('quiz-only buyer (different code) keeps access', call({ type: 'getProfile', ...B }).profile.access.quiz !== '');
   delete global.STUDY_SETS_DATA_;
 }
 done();

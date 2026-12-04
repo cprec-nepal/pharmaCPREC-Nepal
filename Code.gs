@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.59";
+const APP_VERSION_ = "3.60";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -1200,6 +1200,13 @@ function handleRequest(e) {
         if (qcfg.sets[k]) { (lockedMap[k] = lockedMap[k] || { subject: String(q.subject || "").trim(), college: String(q.college || "").trim(), count: 0 }).count++; }
         else freeQ.push(q);
       });
+      // v3.60: premium sets that exist only in the page's built-in copy (e.g. the
+      // bundled "Pharmacy || NPC" set) are listed too, so the app hides that copy.
+      Object.keys(qcfg.sets).forEach(k => {
+        if (lockedMap[k]) return;
+        const at = k.indexOf(" || ");
+        if (at > 0) lockedMap[k] = { subject: k.slice(0, at), college: k.slice(at + 4), count: 0 };
+      });
       return sendJSON({ success: true, mcqs: freeQ, locked: Object.keys(lockedMap).map(k => lockedMap[k]) });
     }
 
@@ -1819,8 +1826,19 @@ function handleRequest(e) {
       for (let i = 1; i < codes.length; i++) {
         if (String(codes[i][0]).slice(0, 16) === key) {
           sheets.access.getRange(i + 1, 12).setValue("Revoked");
-          audit_(email, "revokeAccessCode", "…" + String(codes[i][1]), String(codes[i][7] || ""));
-          return sendJSON({ success: true, message: "Code …" + String(codes[i][1]) + " cancelled. Students who already redeemed it keep their access." });
+          // v3.60: optionally end the access already given by this code (refund / misuse)
+          let ended = 0;
+          if (e.parameter.removeAccess === "1") {
+            const red = sheets.redemptions.getDataRange().getValues(), now = new Date();
+            for (let r = 1; r < red.length; r++) {
+              if (String(red[r][2]) === String(codes[i][0]) && red[r][7] && new Date(red[r][7]).getTime() > now.getTime()) {
+                sheets.redemptions.getRange(r + 1, 8).setValue(now.toISOString());
+                ended++;
+              }
+            }
+          }
+          audit_(email, "revokeAccessCode", "…" + String(codes[i][1]), String(codes[i][7] || "") + (e.parameter.removeAccess === "1" ? " · access removed (" + ended + ")" : ""));
+          return sendJSON({ success: true, ended: ended, message: "Code …" + String(codes[i][1]) + " cancelled. " + (e.parameter.removeAccess === "1" ? "Access removed from " + ended + " redemption(s)." : "Students who already redeemed it keep their access.") });
         }
       }
       return sendJSON({ success: false, message: "Unknown code." });
@@ -1836,6 +1854,11 @@ function handleRequest(e) {
       studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())).forEach(q => {
         const k = setKey_(q.subject, q.college);
         (counts[k] = counts[k] || { subject: String(q.subject || "").trim(), college: String(q.college || "").trim(), count: 0 }).count++;
+      });
+      // v3.60: keep ticked sets that are not in the server bank (built into the page)
+      Object.keys(cfg.sets).forEach(k => {
+        const at = k.indexOf(" || ");
+        if (!counts[k] && at > 0) counts[k] = { subject: k.slice(0, at), college: k.slice(at + 4), count: 0 };
       });
       const sets = Object.keys(counts).sort().map(k => ({ key: k, subject: counts[k].subject, college: counts[k].college, count: counts[k].count, premium: !!cfg.sets[k] }));
       const lib = sheets.pdfLib.getDataRange().getValues(), materials = [];

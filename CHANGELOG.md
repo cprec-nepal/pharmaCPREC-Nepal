@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.60 — 2026-11-27 · Fix: premium content was still open on the student side
+- **Same-tab account switch leak (main cause):** on page load the app pre-fetches the question bank for whoever was last signed in. After signing out with the header icon (no reload) and signing in as a student, that pre-fetched copy (e.g. the admin's full, unlocked bank) was handed to the student. The pre-fetch is now tied to its account and discarded on sign-out, and its leftover browser copy (`mcq_cache_mcqs`) is deleted.
+- **Built-in NPC set:** the 100-question "Pharmacy — NPC" set is also built into the page, so marking it premium on the server left the page's own copy open. When a set is premium the app now removes it from every source. The built-in set also appears under Premium content (showing "100 built into the page"), so it can be ticked even if it isn't in the question sheet. The last known locks are remembered, so they apply from the very first second after sign-in.
+- **Cancel code + remove access:** after confirming a cancel, a second question offers to also end the access students already got from that code (refunds, shared codes). It's recorded in the AuditLog.
+- **Deploy:** paste `Code.gs` + `index.html` into Apps Script and deploy a new version. The Live Quiz lock still needs the Worker redeploy (`npx wrangler deploy`) from v3.59.
+- Tests: backend 194, frontend 74.
+
 ## v3.59 — 2026-11-27 · Premium access codes (sell access offline)
 - **What it does:** a super admin marks quiz sets, study materials and/or Live Quiz as **Premium**. Students then need an access code to use them; everything not marked stays free, and nothing is premium until a super admin ticks it.
 - **Students:** the dashboard has a **Premium access** card. They type the code (`ALH-XXXX-XXXX-XXXX`), press **Redeem code**, and see what is unlocked and until when.
