@@ -83,7 +83,7 @@ test('Facebook: skipped without secrets, photo upload with them, errors reported
 test('publish: posts once a day, comments yesterday\'s answer, keeps the post id', async () => {
   const f = path.join(os.tmpdir(), 'dp-pub.png'); fs.writeFileSync(f, Buffer.from([137, 80, 78, 71]));
   const env = { FB_PAGE_ID: '55', FB_PAGE_TOKEN: 'tok' }, calls = [], logs = [];
-  const fake = async (url, init) => { calls.push({ url, msg: init.body.get('message') }); return { ok: true, json: async () => (/photos$/.test(url) ? { id: '1', post_id: '55_2' } : { id: 'c9' }) }; };
+  const fake = async (url, init) => { if (!init) return { ok: true, json: async () => ({ id: '55', name: 'Page' }) }; calls.push({ url, msg: init.body.get('message') }); return { ok: true, json: async () => (/photos$/.test(url) ? { id: '1', post_id: '55_2' } : { id: 'c9' }) }; };
   const today = dp.pick(list, '2027-01-10');
   const prev = { date: '2027-01-09', n: 44, q: today.y, fbPostId: '55_1' };
   const rec = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: fake, log: m => logs.push(m) });
@@ -100,7 +100,7 @@ test('publish: posts once a day, comments yesterday\'s answer, keeps the post id
   await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev: rec, env, fetchImpl: fake, force: true, log: () => {} });
   assert.equal(calls.length, 1);
   // a failing answer comment does not fail the day
-  const half = async (url) => /photos$/.test(url) ? { ok: true, json: async () => ({ post_id: '55_3' }) } : { ok: false, status: 403, json: async () => ({ error: { message: 'needs pages_manage_engagement' } }) };
+  const half = async (url, init) => !init ? { ok: true, json: async () => ({ id: '55' }) } : /photos$/.test(url) ? { ok: true, json: async () => ({ post_id: '55_3' }) } : { ok: false, status: 403, json: async () => ({ error: { message: 'needs pages_manage_engagement' } }) };
   const r3 = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: half, log: m => logs.push(m) });
   assert.equal(r3.fbPostId, '55_3'); assert.ok(logs.some(m => /Could not comment/.test(m)));
   // not connected → nothing sent
@@ -115,4 +115,20 @@ test('fbCreds cleans hand-pasted secrets', async () => {
   assert.equal(c.id, '1452178794652745');
   assert.equal(c.token, 'EAGabc123');
   assert.deepEqual(fbCreds({}), { id: '', token: '' });
+});
+
+test('pageToken: uses a Page token as is, swaps a personal token for the Page token, explains failures', async () => {
+  const { pageToken } = await import('../tools/daily-post.mjs');
+  const logs = [];
+  const res = (j, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => j });
+  // already a Page token
+  assert.equal(await pageToken({ FB_PAGE_ID: '77', FB_PAGE_TOKEN: 'P' }, async () => res({ id: '77' }), m => logs.push(m)), 'P');
+  // personal token → Page token from me/accounts, with a warning
+  const user = async (url) => /me\/accounts/.test(url) ? res({ data: [{ id: '77', name: 'Aushadhi License Hub', access_token: 'PAGETOK' }] }) : res({ id: '999', name: 'Someone' });
+  assert.equal(await pageToken({ FB_PAGE_ID: '77', FB_PAGE_TOKEN: 'U' }, user, m => logs.push(m)), 'PAGETOK');
+  assert.ok(logs.some(m => /personal token/.test(m) && /Aushadhi License Hub/.test(m)));
+  // wrong page id → lists the right one
+  await assert.rejects(pageToken({ FB_PAGE_ID: '12', FB_PAGE_TOKEN: 'U' }, user, () => {}), /Aushadhi License Hub = 77/);
+  // invalid token
+  await assert.rejects(pageToken({ FB_PAGE_ID: '77', FB_PAGE_TOKEN: 'bad' }, async () => res({ error: { message: 'Invalid OAuth access token', code: 190 } }, false), () => {}), /rejected FB_PAGE_TOKEN: Invalid OAuth access token \(code 190/);
 });
