@@ -581,6 +581,41 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 3. The numbers are cached for 5 minutes. Press **Refresh** to recount now.
 4. Leaderboard opt-outs are in EmailVerifications column V (`LeaderboardHidden` = `Yes`).
 
+### SOP-27 — Daily Facebook "Question of the Day" (v3.66)
+
+**What happens every day at 07:00 Nepal time:** GitHub Actions runs *Daily Facebook post* (`.github/workflows/daily-facebook-post.yml` → `tools/daily-post.mjs`):
+
+1. It makes `today.png` (question, options A–D, "Comment the correct answer", logo, website, email) and `caption.txt` (which also reveals yesterday's answer and explanation).
+2. It puts both on the GitHub release **daily-post**. The links never change:
+   - https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png
+   - https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt
+3. It posts to the Facebook Page, if the secrets below are set.
+
+**Post by hand:**
+1. Admin panel → *Daily Facebook post* → **Download image** and **Caption text**.
+2. Facebook Page → Create post → add the photo → paste the caption → Post.
+3. Optionally schedule the posts for the week in Meta Business Suite.
+
+**Post automatically (one-time setup, about 15 minutes, by the Page admin):**
+1. Go to https://developers.facebook.com → **My Apps → Create app** → type *Business* (or "Other → Business"). Name it e.g. "Aushadhi daily post".
+2. In **Tools → Graph API Explorer**, choose the app and select *Get User Access Token* with the permissions **pages_show_list, pages_read_engagement, pages_manage_posts**. Generate it and log in as a Page admin.
+3. Make the token long-lived:
+   - Open **Access Token Debugger → Extend Access Token** to get a 60-day user token.
+   - In the Explorer, call `GET /me/accounts` with it.
+   - Copy your Page's `id` and `access_token`. A Page token obtained from a long-lived user token does not expire unless the password or permissions change.
+4. On GitHub, open the repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `FB_PAGE_ID` = the Page id
+   - `FB_PAGE_TOKEN` = the Page access token
+5. Test it: **Actions → Daily Facebook post → Run workflow**, tick *Also post to Facebook*. The run log shows `Posted: <id>`.
+6. If Facebook refuses, the run fails with Facebook's message, e.g. an expired token. Repeat steps 2–4.
+
+**Notes:**
+- The scheduled run posts automatically once the secrets exist. A manual run only posts when the box is ticked.
+- GitHub pauses scheduled workflows in a repository with no commits for 60 days. Re-enable it in the Actions tab if that happens.
+- Questions come from the public NPC model set, in a fixed order with no repeats until all have been used.
+- For a special day, add a dated question to `social/daily-questions.json` (`social/README.md`). It is public, so never put premium questions there.
+- Preview a day locally: `npm i --no-save puppeteer-core && node tools/daily-post.mjs --date 2026-12-25` (needs Chrome; output goes to `daily-post/`).
+
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
 
 > **v3.65:**
@@ -776,6 +811,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.61 | 2026-11-27 | CPREC Nepal | **Access codes discoverability.** `index.html`: sidebar `btn-nav-access` (super admins) → Admin panel, scrolled to `admin-access-wrap`; `admin-access-note` for non-super admins; `btn-access-generate` no longer calls `confirm()`; `access-summary-line` live preview; `access-gen-status` inline result/error (outdated backend → paste Code.gs), result scrolled into view. `Code.gs` version 3.61 (no logic change). Frontend tests 80. |
 | 3.62 | 2026-11-27 | CPREC Nepal | **Super admin added: manish.thapaliya@cprecnepal.org.np** (`isSuperAdmin` in `Code.gs`, `SUPER_ADMINS` + the admin-access note in `index.html`). `isAdmin` now also accepts a super-admin email with a valid Verify-sheet session; `verifyCode` returns role `Admin` for super admins. Tests: backend 200, frontend 81. |
 | 3.63 | 2026-11-27 | CPREC Nepal | **Roles & blocking.** `Code.gs`: `isAdminRole_` (case/space-insensitive `admin`/`administrator`), `isBlocked_`, `adminRowOn_` (AdminSettings Status Inactive/Disabled/Blocked/Removed/Revoked switches the row off). `isValidUser`/`isAdmin` refuse blocked accounts; the central session gate ends a blocked session (clears token, `sessionExpired` + `blocked`). `toggleBlock` refuses super admins and self. `verifyCode` normalises role. `getProfile` returns `role`; the client follows role changes and shows the block reason (`lastAuthMsg`). Tests: backend 212, frontend 84. |
+| 3.66 | 2026-11-27 | CPREC Nepal | **Daily Facebook post.** `tools/daily-post.mjs`: seeded daily rotation of the public NPC set (dated overrides from `social/daily-questions.json`; `--prev today.json` for exact answer reveal), 1080×1350 PNG rendered with puppeteer-core (logo embedded, text escaped, auto-shrink for long questions), caption with yesterday's answer, `postToFacebook` (Graph API v21.0 `/{page}/photos`, multipart). Workflow `daily-facebook-post.yml` (cron 01:15 UTC, manual dispatch with date/post), publishes to release `daily-post`, artifact 30 days, posts when `FB_PAGE_ID`/`FB_PAGE_TOKEN` secrets exist. Admin panel card with preview + download links. Tests: `tests/daily-post.test.mjs` (8), frontend 116. |
 | 3.65 | 2026-11-27 | CPREC Nepal | **Many users + student features + stats.** `Code.gs`: Reads in `READ_ONLY_TYPES_` skip the script lock; `lockForWrite_` takes it briefly only for session clean-up. · Per-request memo of the EmailVerifications/AdminSettings reads, dropped on any write. · `mcqBank_` caches the parsed bank in CacheService (chunked, 5 min; key = generation from addMCQ/deleteMCQ + row/col counts). · `getMCQs` returns `ver` and answers `{same:true}` when the client's `ver` matches. · `saveScore` clamps the score/total and recomputes the percentage; total 0 is refused. · New: `getLeaderboard` (7-day points, masked names, hashed ids, cached 5 min), `setLeaderboardPref` (col V) and `getStats` (super admin, cached 5 min, `fresh=1`). `index.html`: Exam mode (`beginQuiz`, `startQuizTimer`, `finishQuiz(auto)`). · My Study panel (bookmarks / mistakes in localStorage per account, progress from history, leaderboard). · Admin Usage & sales card. · `mcqReq` bank versioning; busy retry ×3 with jitter. · `loadHistory` keeps the list on failure; real subject/set in saveScore. |
 | 3.64 | 2026-11-27 | CPREC Nepal | **Access codes master switch + super admin protection.** `Code.gs`: `premiumRaw_` (reads the PremiumContent row `codes / enabled`; no row = ON) and `premiumCfg_` (empty config while OFF, so every gate opens). `setPremium kind=codes`; `getPremiumConfig.enabled`; `getProfile.codesEnabled`; `redeemAccessCode` refused while OFF; `forceLogout` refuses super admins; `getUsers` flags `superAdmin`. `index.html`: `codes-switch` card (`renderCodesSwitch`), Premium access card hidden while OFF and for admins/super admins, no Block/Force Logout buttons on super admins or yourself. Tests: backend 227, frontend 93. |
 

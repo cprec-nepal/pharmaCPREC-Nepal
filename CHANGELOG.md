@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.66 — 2026-11-27 · Daily Facebook "Question of the Day"
+- **A Facebook post is made automatically every morning at 07:00 Nepal time** (GitHub Actions → *Daily Facebook post*):
+  - **The image** (1080×1350, Facebook portrait) has the Aushadhi / CPREC Nepal logo, "Question of the Day #N", the question with options A–D, **"Comment the correct answer A, B, C or D below!"**, the website and support@aushadhi.cprecnepal.org.np.
+  - **The caption** is ready to paste: the question and options, the comment request, **yesterday's answer with its explanation**, the website, the email and hashtags.
+- **Download:** Admin panel → *Daily Facebook post* (preview, **Download image**, **Caption text**). The permanent links always show today's post: `…/releases/download/daily-post/today.png` and `caption.txt`.
+- **Automatic posting to the Facebook Page:** add the repository secrets `FB_PAGE_ID` and `FB_PAGE_TOKEN` (SOP-27). Without them nothing is posted, and you download and post by hand.
+- **Questions:** the public NPC model set (74 questions with explanations) in a fixed order, with no repeats within a cycle. Add special-day questions in `social/daily-questions.json` (see `social/README.md`). The premium bank is never used.
+- **Make one now:** Actions → *Daily Facebook post* → Run workflow. You can pick a date, and tick "post" to also publish it.
+- New: `tools/daily-post.mjs`, `.github/workflows/daily-facebook-post.yml`, `tests/daily-post.test.mjs` (8 tests). Frontend tests: 116.
+
 ## v3.65 — 2026-11-27 · Faster with many users, My Study, timed exams, stats dashboard
 - **Handles many students at once:**
   - Read requests (questions, profile, history, materials, admin lists) no longer wait in the one-at-a-time write queue.

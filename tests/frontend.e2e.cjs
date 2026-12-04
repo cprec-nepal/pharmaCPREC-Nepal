@@ -55,7 +55,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('CSP meta applied on own domain (F-09)', csp && /default-src 'self'/.test(csp.content) && /object-src 'none'/.test(csp.content));
   ok('referrer policy meta', doc.querySelector('meta[name="referrer"]').content === 'strict-origin-when-cross-origin');
   const foot = doc.getElementById('site-footer');
-  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.65') && !!foot.querySelector('a[href$="privacy.html"]') && !!foot.querySelector('a[href$="terms.html"]'));
+  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.66') && !!foot.querySelector('a[href$="privacy.html"]') && !!foot.querySelector('a[href$="terms.html"]'));
   ok('storage notice shown then dismissed (F-03)', doc.getElementById('storage-notice').style.display === 'block' && (doc.getElementById('btn-storage-ok').click(), doc.getElementById('storage-notice').style.display === 'none') && w.localStorage.getItem('mcq_notice_ok') === '1');
   ok('PWA manifest linked on own domain', !!doc.querySelector('link[rel="manifest"][href="manifest.webmanifest"]'));
   ok('no anonymous getMCQs prefetch', !calls.some(c => c.p.type === 'getMCQs'));
@@ -67,7 +67,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   doc.getElementById('auth-accept-terms').checked = true;
   doc.getElementById('btn-auth-action').click(); await sleep(30);
   const reg = calls.find(c => c.p.type === 'registerUser');
-  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.65');
+  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.66');
   ok('referral disclosure shown on register form (F-13)', /credited with your sign-up/.test(doc.getElementById('referral-input-group').textContent));
   ok('back to login after request: referral + terms block hidden', doc.getElementById('referral-input-group').classList.contains('hidden'));
   w.eval("state.mode='login'; state.method='password';");
@@ -336,5 +336,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // question bank version
   w.eval("localStorage.setItem('mcq_cache_mcqs_v2', JSON.stringify({ts: Date.now(), data:[{q:'X'}]})); localStorage.setItem('mcq_cache_mcqs_ver', JSON.stringify({ts: Date.now(), data:{email:'stu@x.com', ver:'abc123'}}));");
   ok('getMCQs sends the version this device holds (same account only)', w.eval("mcqReq('stu@x.com','t').ver") === 'abc123' && w.eval("mcqReq('else@x.com','t').ver") === undefined);
+  // v3.66: daily Facebook post card
+  w.eval("state.demo=false; state.email='other@cprecnepal.org.np'; state.token='t'; state.isAdmin=true;"); await w.eval('loadAdminData()'); await sleep(10);
+  const fbi = doc.getElementById('fb-post-img');
+  ok('Facebook post card: preview loads from the daily-post release, download + caption links', /releases\/download\/daily-post\/today\.png\?d=\d{4}-\d{2}-\d{2}$/.test(fbi.src) && !!doc.querySelector('#fb-post-wrap a[href$="daily-post/today.png"]') && !!doc.querySelector('#fb-post-wrap a[href$="daily-post/caption.txt"]'));
+  fbi.onerror(); ok('no post yet → says how to make one', /Make one now/.test(doc.getElementById('fb-post-status').textContent) && fbi.classList.contains('hidden'));
   console.log(`\n${n} passed, ${f} failed`); process.exit(f ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
