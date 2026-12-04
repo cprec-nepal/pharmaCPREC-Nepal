@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- v3.54: everything on this page comes from this site (no CDN scripts). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://pharmacprec-nepal.mthapaliya0512.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'" />
 <!-- Live quiz server. Leave empty when this page is served by the Cloudflare
      Worker (same address). If the page is served by GitHub Pages instead, put
-     the Worker address here, e.g. https://pharmacprec-nepal.<account>.workers.dev -->
-<meta name="live-server" content="" />
+     the Worker address here (v3.56: set to the production Worker; keep it in
+     sync with connect-src above and LIVE_CSP in worker/worker.js) -->
+<meta name="live-server" content="https://pharmacprec-nepal.mthapaliya0512.workers.dev" />
 <title>Aushadhi Live Quiz</title>
 <link rel="icon" href="favicon.ico" />
 <link rel="stylesheet" href="live-quiz.css" />
@@ -33,7 +34,7 @@
       <div class="brand w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold">A</div>
       <div>
         <h1 class="text-xl font-bold text-slate-900">Aushadhi Live Quiz</h1>
-        <p class="text-xs text-slate-500"><span id="whoami">Real-time multiplayer</span> · v3.55 · <a href="./" class="text-emerald-600 hover:underline">← Dashboard</a></p>
+        <p class="text-xs text-slate-500"><span id="whoami">Real-time multiplayer</span> · v3.56 · <a href="./" class="text-emerald-600 hover:underline">← Dashboard</a></p>
       </div>
     </div>
     <div id="conn-badge" class="text-xs px-3 py-1 rounded-full bg-slate-200 text-slate-600">disconnected</div>

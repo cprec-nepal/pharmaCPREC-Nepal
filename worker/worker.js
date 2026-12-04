@@ -67,7 +67,7 @@ const ASSET_TYPES = {
 const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests";
 const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
-const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://pharmacprec-nepal.mthapaliya0512.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
 const SW_CSP = "default-src 'none'; connect-src 'self'; script-src 'self'";
 function securityHeaders_(headers, csp) {
