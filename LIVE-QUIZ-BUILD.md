@@ -1,34 +1,86 @@
-# Aushadhi Live Quiz — Build Spec & Deploy Guide (v3.50)
+# Aushadhi Live Quiz — Build Spec & Deploy Guide (v3.54)
 
 Real-time multiplayer quiz for the Aushadhi License Hub, built on a Cloudflare
 Durable Object (`LiveRoom`) with hibernatable WebSockets. One `LiveRoom`
 instance per quiz session; the room code is the Durable Object name, so every
 client that knows the code routes to the same instance.
 
+## v3.54 changes (read this first)
+
+The v3.50 prototype (PR #71) was hardened before first deploy:
+
+1. **Room state survives hibernation.** Cloudflare evicts an idle Durable
+   Object from memory after ~10 s without events *even while its WebSockets
+   stay open*, then re-runs the constructor on the next message. The prototype
+   kept everything in memory, so a quiet lobby or a pause between questions
+   wiped the roster, questions and scores. Now:
+   - `meta`, `q:0000…` (questions) and `p:<id>` (one key per player) live in
+     DO storage, loaded in the constructor via `blockConcurrencyWhile`;
+   - who-is-who on each socket is in the socket attachment;
+   - the question timer is a DO **alarm** (`alarm()`), not `setTimeout`.
+2. **Sign-in required.** The first socket message is
+   `{type:'auth', email, token}` (the session the main app keeps in
+   localStorage). The room checks it with Apps Script `getProfile` (which also
+   enforces the 30-day / 24-hour session expiry). **Only admins can host** —
+   checked with the admin-only `diagnose` report. Display names come from the
+   profile; there is no name box. No `Code.gs` change is needed.
+3. **Nothing from third-party CDNs.** SheetJS was replaced by `xlsx-rows.js`
+   (reads .xlsx with the JSZip copy already in `/vendor`, and CSV); Tailwind's
+   CDN script by a compiled `live-quiz.css`; the template is a static file;
+   the page script is `live-quiz.js`, so the page runs under a strict CSP
+   (`script-src 'self'`, no inline handlers).
+4. **Fairer play.** The answer receipt no longer reveals the correct option
+   (it is revealed to everyone at time-up, with each player's own result and
+   rank); the countdown uses the server's "time left" rather than comparing
+   clocks; the host never scores in their own room; one connection per person
+   (a new tab replaces the old one); reconnect and page reload rejoin with the
+   score kept.
+5. **Automatic clean-up.** Storage is deleted 30 min after the results,
+   10 min after the last person leaves, or 3 h after the last activity.
+   Emails are stored only as a SHA-256 id. (Privacy Policy v1.3, section 4/7.)
+
+### Where the page runs
+
+The live quiz needs the Worker. Two ways:
+
+- **Domain routed through the Worker** (recommended — see SOP v3.36): open
+  `https://aushadhi.cprecnepal.org.np/live-quiz.html`. The Worker serves the
+  page, its scripts and `/live/ws` from the same address. Nothing to configure.
+- **Domain stays on GitHub Pages**: deploy the Worker (`npx wrangler deploy`),
+  then put its address in `live-quiz.html`:
+  `<meta name="live-server" content="https://pharmacprec-nepal.<account>.workers.dev">`.
+  Players open the page on the domain (where they are signed in) and it talks
+  to the Worker for the live part.
+
 ## What's in this package
 
 ```
 live-quiz/
 ├── worker/
-│   ├── liveroom.mjs     NEW  — LiveRoom Durable Object class
-│   └── worker.js        PATCHED — your existing proxy + /live/create + /live/ws routes
-├── wrangler.toml        PATCHED — LIVE_ROOM binding + migration
-├── live-quiz.html       NEW  — standalone demo client (host + participant, Excel upload)
-├── quiz-parser.js       NEW  — pure Excel→questions parser (single source of truth; browser + Node)
-├── live-quiz-template.xlsx  NEW  — ready-to-use Excel template (headers + example rows)
+│   ├── liveroom.mjs     LiveRoom Durable Object (storage-backed, sign-in, alarms)
+│   └── worker.js        your existing proxy + /live/create + /live/ws + live-quiz assets
+├── wrangler.toml        LIVE_ROOM binding + migration
+├── live-quiz.html       client page (host + participant) — markup only, strict CSP
+├── live-quiz.js         client logic (sign-in, reconnect, countdown, Excel upload)
+├── live-quiz.css        compiled Tailwind (only the classes the page uses)
+├── xlsx-rows.js         .xlsx / .csv → rows (uses vendor/jszip.min.js; replaces SheetJS)
+├── quiz-parser.js       pure rows→questions parser (single source of truth; browser + Node)
+├── live-quiz-template.xlsx  ready-to-use Excel template (headers + example rows)
 ├── tools/
-│   └── make_template.py NEW  — regenerates the template .xlsx + the parser test fixture
+│   └── make_template.py regenerates the template .xlsx + the parser test fixture
 ├── tests/
-│   ├── live.test.mjs         NEW  — 10 LiveRoom unit tests (all passing)
-│   ├── quiz-parser.test.mjs  NEW  — 19 parser tests incl. end-to-end from .xlsx fixture
-│   └── fixtures/template-rows.json  — real rows read back from the template .xlsx
+│   ├── live.test.mjs         19 LiveRoom tests incl. hibernation (fresh object on the same storage)
+│   ├── xlsx-rows.test.mjs    6 reader tests (template, Excel-style shared strings, openpyxl, CSV)
+│   ├── quiz-parser.test.mjs  19 parser tests incl. end-to-end from .xlsx fixture
+│   └── fixtures/             template-rows.json, excel-style.xlsx, tricky.xlsx
 └── LIVE-QUIZ-BUILD.md   this file
 ```
 
 ## Host question input — Excel upload
 
-The host loads questions by uploading an `.xlsx` / `.xls` / `.csv` file (drag &
-drop or click). Parsing happens entirely in the browser with SheetJS — **no
+The host loads questions by uploading an `.xlsx` / `.csv` file (drag &
+drop or click; old binary `.xls` must be saved as `.xlsx`). Parsing happens
+entirely in the browser with `xlsx-rows.js` + `quiz-parser.js` — **no
 file leaves the host's device** — and the resulting question array is sent
 over the WebSocket in the `start` message. A JSON-paste fallback is kept under
 "Advanced" for power users.
@@ -59,9 +111,8 @@ the accepted formats.
 
 ### Template
 
-`live-quiz-template.xlsx` is included. The host can also click **"Download
-template"** in the demo UI to generate it on the fly from the browser. To
-regenerate from source:
+`live-quiz-template.xlsx` is included; **"Download template"** in the page
+downloads that file. To regenerate from source:
 
 ```bash
 python3 tools/make_template.py      # writes live-quiz-template.xlsx + tests/fixtures/template-rows.json
@@ -80,7 +131,7 @@ missing-column detection, and row-level errors.
 
 ```
 Browser (index.html / live-quiz.html)
-   │  WebSocket  wss://aushadhi.cprecnepal.org.np/live/ws?room=XXXXXX&role=…&name=…
+   │  WebSocket  wss://aushadhi.cprecnepal.org.np/live/ws?room=XXXXXX&role=host|participant  (then {type:'auth', email, token})
    ▼
 Cloudflare Worker (worker.js)
    ├── /live/create  (POST)  → mint a 6-char room code
@@ -96,9 +147,8 @@ LiveRoom Durable Object (liveroom.mjs)   — one instance per room code
    • reconnect-by-name: a dropped participant rejoins and keeps their score
 ```
 
-No PII is persisted to durable storage — room state lives only in memory for
-the life of the active session and is discarded when the room empties, which is
-the desired behaviour for a live quiz.
+Room state is kept in the Durable Object's own storage (so it survives
+hibernation) and deleted automatically when the room ends — see "v3.54 changes".
 
 ## Message protocol (JSON over WebSocket)
 
@@ -106,6 +156,7 @@ the desired behaviour for a live quiz.
 
 | type | fields | who | purpose |
 |---|---|---|---|
+| `auth` | `email`, `token` | any | **first message** — sign in with the Aushadhi session |
 | `start` | `questions[]`, `durationMs` | host | begin the quiz (lobby → playing) |
 | `answer` | `index`, `option` | participant | submit an answer for the current question |
 | `next` | — | host | advance to the next question |
@@ -117,14 +168,18 @@ the desired behaviour for a live quiz.
 
 | type | fields | who receives | purpose |
 |---|---|---|---|
-| `joined` | `sessionId`, `role`, `phase`, `currentIndex`, `total`, `participantCount`, (`yourScore`) | the joiner | connection acknowledged |
+| `hello` | `needAuth` | the joiner | socket open — send `auth` |
+| `auth-failed` | `message`, `sessionExpired` | the joiner | sign-in refused (socket closed, code 4003) |
+| `joined` | `role`, `name`, `phase`, `currentIndex`, `total`, `participantCount`, `yourScore`, `notice` | the joiner | signed in; name from the profile |
 | `roster` | `participants[]` | host | current participant list |
 | `participant-joined` / `participant-left` | `name`, `count` | everyone else | roster change |
-| `host-left` | — | participants | host disconnected |
-| `question` | `index`, `total`, `question`, `options`, `durationMs`, `startTime` | everyone | new question pushed |
-| `answer-ack` | `index`, `correct`, `answer`, `yourScore` | the answerer | per-answer feedback |
-| `time-up` | `index`, `answer`, `explanation`, `leaderboard` | everyone | question closed + scores so far |
-| `results` | `podium[]`, `leaderboard[]` | everyone | final podium |
+| `host-left` / `host-back` | — | participants | host disconnected / returned |
+| `question` | `index`, `total`, `question`, `options`, `durationMs`, `startTime`, `remainingMs`, `answered` | everyone | new question pushed (also on reconnect) |
+| `answer-ack` | `index`, `locked` | the answerer | answer received — correctness is **not** revealed yet |
+| `answered` | `count`, `of` | host | answer progress |
+| `time-up` | `index`, `answer`, `explanation`, `leaderboard`, `yourAnswer`, `yourCorrect`, `yourScore`, `yourRank` | everyone (personalised) | question closed |
+| `results` | `podium[]`, `leaderboard[]`, `players`, `yourScore`, `yourRank` | everyone (personalised) | final podium |
+| `room-closed` | `message` | everyone | room expired and was deleted |
 | `error` | `message` | the sender | protocol/guard error |
 | `pong` | — | the pinger | keepalive reply |
 
@@ -190,11 +245,10 @@ touching the production SPA. To ship it to candidates, port the two views into
 `index.html` as new routes/screens:
 
 - **Host screen**: reached from the admin panel (admin-only). Loads questions
-  from the existing MCQ bank (`mcqs-npc.json` / the `MCQs` sheet) instead of
-  the demo textarea, then calls `POST /live/create` and connects as host.
+  from the server-side question sets (`getMCQs`, signed-in) instead of the
+  file upload, then connects as host.
 - **Participant screen**: reached from the dashboard ("Join a live quiz").
-  Reuses the candidate's logged-in name (no manual name entry) and connects
-  with the room code they enter.
+  Already uses the signed-in profile name (v3.54).
 
 The WebSocket plumbing (`connect`, `handleMessage`, `send`, the countdown) in
 `live-quiz.html` is framework-free and copies straight into the SPA — wrap it
@@ -202,11 +256,10 @@ in your existing Tailwind component structure.
 
 ### Feeding the MCQ bank to the host
 
-The host `start` message takes a `questions[]` array. To pull from your
-existing NPC bank, fetch `mcqs-npc.json` (already in the repo) and map each
-entry to `{ question, options, answer, explanation }` — the schema already
-matches (`subject`/`college`/`qnumber` are metadata you can drop for the live
-session, or use to filter by faculty first).
+The host `start` message takes a `questions[]` array. To pull from the
+question bank, call the existing signed-in `getMCQs` endpoint (the public
+`mcqs-npc.json` / `mcqs.xlsx` files were removed in v3.49) and map each entry
+to `{ question, options, answer, explanation }`.
 
 ### Persisting final scores to Sheets (optional, recommended)
 
@@ -221,22 +274,18 @@ new mode — out of scope for this package, but a clean follow-up PR.
 - **Durable Object concurrent connections**: a single `LiveRoom` comfortably
   holds a few hundred concurrent WebSocket connections. For typical
   Friday-night revision sessions (20–100 candidates) this is plenty.
-- **In-memory state**: if the DO is evicted while idle (all sockets closed),
-  the room is gone. This is intentional — there is nothing to recover.
-  Active sessions with live sockets are not evicted.
-- **Reconnect-by-name**: a participant who drops and rejoins with the same
-  name + room code keeps their score and is pushed the current question. If
-  someone is already connected with that name, the rejoiner gets a fresh
-  session instead of hijacking the active one.
-- **Question timer**: uses `setTimeout` inside the DO. It is reliable while
-  the DO is active (which it is during play). If you later want timer
-  survival across DO hibernation, move the deadline into
-  `state.storage` and re-arm on wake — not needed for the MVP.
-- **No auth on /live/ws**: the MVP does not require an Aushadhi session to
-  join a live quiz (anyone with the room code can join). For production,
-  validate the candidate's session token in `handleLive_` before forwarding
-  to the DO — add a `token` query param and check it against the Apps Script
-  session, the same way `saveScore` does after v3.47.
+- **Storage-backed state (v3.54)**: survives hibernation; deleted
+  automatically (30 min after results / 10 min after everyone leaves / 3 h idle).
+- **Reconnect by account**: a participant who drops and rejoins keeps their
+  score and is shown the current question (or its result). A second tab or
+  device for the same account replaces the first connection.
+- **Question timer**: a Durable Object alarm, so it fires even if the object
+  was evicted.
+- **Sign-in**: one Apps Script `getProfile` call per connection (read-only, so
+  it is answered even when the script is busy writing); hosts add one
+  `diagnose` call. 100 players joining at once means ~100 quick reads.
+- **Limits**: up to 200 questions per room; leaderboards sent to clients are
+  capped at 100 rows.
 
 ## Security notes (carry-forward from the QA report)
 
@@ -244,30 +293,26 @@ new mode — out of scope for this package, but a clean follow-up PR.
   security headers (HSTS, CSP, nosniff, etc.) for non-WebSocket replies.
   WebSocket 101 responses intentionally bypass those (the upgrade handshake
   doesn't use them).
-- `name` and all question text are length-capped and sanitized in the DO
-  (`sanitizeName_`, `normalizeQuestion_`) before being broadcast, so a
-  participant cannot inject markup into another participant's screen via the
-  roster or leaderboard. The demo HTML also escapes all rendered text.
-- No PII is written to durable storage — room state is memory-only — so the
-  live quiz adds no new data-retention surface to the Privacy Policy.
+- Names and all question text are length-capped and sanitized in the DO
+  (`sanitizeName_`, `normalizeQuestion_`), and the page renders every
+  server-supplied string with `textContent` (never `innerHTML`).
+- Tokens are sent in the first WebSocket message, not in the URL, and are
+  never stored. Storage holds display names and scores keyed by a SHA-256 id
+  of the email — see Privacy Policy v1.3 (sections 4 and 7).
+- The live-quiz page loads only same-origin files under a strict CSP.
 
 ## Effort to production
 
-- **This package**: the DO + Worker routing + demo client + tests — done.
-- **Port to `index.html`**: ~1 day (copy the two views, wire to the MCQ bank,
-  reuse the logged-in candidate name).
-- **Auth gate on `/live/ws`**: ~half day (validate session token in
-  `handleLive_`).
+- **Done (v3.54)**: DO + Worker routing + client + sign-in + persistence + tests.
+- **Port to `index.html`**: ~1 day (links from the admin panel / dashboard,
+  host questions from the question bank).
 - **Score persistence to Sheets**: ~half day (add `mode: 'live'` to
   `saveScore` in `Code.gs`).
-- **Testing in staging**: ~1 day (load test with 50 concurrent participants).
-
-Total to production-ready: roughly 3 focused days on top of this package.
+- **Testing in staging**: ~1 day (`wrangler dev` + a 50-player load test).
 
 ## Versioning note
 
-This is **v3.50** in your version cadence. When you merge it, follow your
-existing pattern: open a PR titled "Live quiz — Cloudflare Durable Object
-(v3.50)", describe the new routes + DO + migration, and run
-`node --test tests/live.test.mjs` as the verification step (mirrors your
-existing `tests/` harness pattern from v3.47).
+Written as v3.50 (PR #71, merged alongside v3.53's QR change); hardened and
+re-versioned as **v3.54**. Verify with
+`node --test tests/live.test.mjs tests/xlsx-rows.test.mjs tests/quiz-parser.test.mjs`
+and `node tests/worker.test.mjs`.

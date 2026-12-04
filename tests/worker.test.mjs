@@ -33,4 +33,31 @@ r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getMCQs'
 globalThis.setTimeout = realST; globalThis.fetch = realFetch;
 const tj = await r.json();
 ok('hung upstream → 504 JSON timeout (v3.49)', r.status === 504 && tj.timeout === true && r.headers.get('cache-control') === 'no-store');
+// v3.54: live-quiz assets come from the repo (never the Apps Script proxy), with a strict CSP.
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.html'), {});
+let csp = r.headers.get('content-security-policy') || '';
+ok('live-quiz page served from repo with its own CSP (v3.54)', r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && /script-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && !/unsafe-inline'[^;]*;?\s*$/.test(csp.split('script-src')[1].split(';')[0]) && calls.at(-1).u.endsWith('/live-quiz.html'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.js'), {});
+ok('live-quiz script served as JavaScript', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/jszip.min.js'), {});
+ok('vendor scripts served from repo', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && calls.at(-1).u.startsWith('https://raw.githubusercontent.com/'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz-template.xlsx'), {});
+ok('template served as xlsx', r.status === 200 && /spreadsheetml/.test(r.headers.get('content-type')));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/../Code.gs'), {});
+ok('no path traversal into the repo', calls.at(-1).u.indexOf('Code.gs') === -1 || !calls.at(-1).u.startsWith('https://raw.githubusercontent.com/'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/sw.js'), {});
+csp = r.headers.get('content-security-policy') || '';
+ok('service worker served from repo as JS, may fetch same-origin (PR #73 domain move)', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && /connect-src 'self'/.test(csp) && calls.at(-1).u.endsWith('/sw.js'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/manifest.webmanifest'), {});
+ok('web manifest served from repo', r.status === 200 && /manifest\+json/.test(r.headers.get('content-type')));
+// Live routes
+let fwd = null;
+const env = { LIVE_ROOM: { idFromName: (n) => 'id-' + n, get: (id) => ({ fetch: async (req) => { fwd = { id, url: req.url }; return new Response('upgraded', { status: 200 }); } }) } };
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws?room=abc234&role=host', { headers: { Upgrade: 'websocket' } }), env);
+ok('/live/ws routes to the room Durable Object (code upper-cased)', fwd && fwd.id === 'id-ABC234' && (await r.text()) === 'upgraded');
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws?room=bad', { headers: { Upgrade: 'websocket' } }), env);
+ok('/live/ws rejects a bad room code', r.status === 400);
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/create', { method: 'POST' }), env);
+const rc = await r.json();
+ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.headers.get('cache-control') === 'no-store');
 process.exit(f ? 1 : 0);

@@ -5,6 +5,41 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.54 — 2026-11-27 · Live quiz hardening (PR #71 follow-up)
+The live quiz from PR #71 (Cloudflare Durable Object, not yet deployed) was fixed before first use. The main app (`index.html`, `Code.gs`) is unchanged.
+- **Rooms no longer lose their state.** Cloudflare clears an idle Durable Object from memory after about 10 seconds, even while players stay connected. The prototype kept everything in memory, so a quiet lobby or a pause between questions wiped the players, questions and scores.
+  - Room state is now saved in Durable Object storage and reloaded automatically.
+  - The question timer is a Durable Object alarm instead of `setTimeout`.
+- **Sign-in required.** Players sign in with their existing Aushadhi session, which is checked with Apps Script `getProfile`, including session expiry.
+  - Only admins can host, checked with the admin-only `diagnose`.
+  - Names on the leaderboard come from the profile.
+  - No `Code.gs` change is needed.
+- **No third-party scripts.**
+  - SheetJS is replaced by `xlsx-rows.js`, which reads .xlsx files with the vendored JSZip.
+  - The Tailwind CDN script is replaced by the compiled `live-quiz.css`.
+  - The template is now a static file.
+  - The page script is moved to `live-quiz.js` and runs under a strict CSP.
+  - The Worker serves these files and `/vendor/*.js` from the repo.
+- **Fairer play.**
+  - The correct option is revealed at time-up, not in the answer receipt.
+  - Each player sees their own result and rank.
+  - The countdown uses the server's time left.
+  - The host can't score in their own room.
+  - Each person has one connection; a new tab replaces the old one.
+  - Reconnecting or reloading the page rejoins with the score kept.
+- **Domain now served by the Worker (PR #73 removed `CNAME`).**
+  - The Worker now also serves `sw.js` and `manifest.webmanifest` from the repo. Before this, they were answered with the app page, which broke the installable app and offline mode.
+  - The offline cache is renamed `alh-v3.54`, so old copies cached under GitHub Pages are dropped.
+- **Clean-up and privacy.**
+  - Room data is deleted automatically: 30 minutes after the results, 10 minutes after everyone leaves, or 3 hours after the last activity.
+  - Emails are stored only as a SHA-256 id.
+  - Privacy Policy updated to v1.3.
+- **Tests:**
+  - `tests/live.test.mjs` has 19 tests, including hibernation: a fresh object is rebuilt on the same storage mid-game.
+  - New `tests/xlsx-rows.test.mjs` (6 tests).
+  - `tests/worker.test.mjs` has 20 tests (+10).
+  - A real-browser game with three players passed on a local server that rebuilt the room object for every event.
+
 ## v3.53 — 2026-11-27 · QR code for authenticator setup
 - **Settings › Authenticator app:** new **Show QR code** button. Scan it with Google/Microsoft Authenticator instead of typing the setup key.
 - The QR is drawn **in the browser** from the setup link using the vendored `vendor/qrcode.min.js` (qrcode-generator 1.4.4, MIT). The secret is never sent to an online QR service.
