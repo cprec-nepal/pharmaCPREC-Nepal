@@ -618,6 +618,13 @@
             <p id="admin-access-note" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)] text-xs text-[var(--fg-muted)]"><b>Access codes &amp; premium content</b> are managed by super admins only (admin@cprecnepal.org.np, manish.pharma0512@gmail.com, manish.thapaliya@cprecnepal.org.np). Sign in with one of those accounts to create codes.</p>
             <div id="admin-access-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-1">Access codes <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
+              <div id="codes-switch" class="flex flex-wrap items-center justify-between gap-3 p-3 mb-3 rounded-xl border border-[color:var(--card-border)]">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold">Access codes: <span id="codes-switch-state">…</span></div>
+                  <div id="codes-switch-help" class="text-[11px] text-[var(--fg-muted)]"></div>
+                </div>
+                <button id="btn-codes-switch" class="btn btn-primary py-1.5 px-4 text-xs" disabled>…</button>
+              </div>
               <p class="text-xs text-[var(--fg-muted)] mb-3">Sell access offline: create codes, send them to buyers, and they redeem them under <b>Premium access</b> on their dashboard. Codes are stored scrambled (hashed), so copy or download them right after creating — they can't be shown again.</p>
               <div class="grid sm:grid-cols-2 gap-3">
                 <select id="access-kind" class="input-field" aria-label="Code type">
@@ -795,7 +802,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.63</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.64</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1044,7 +1051,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.63';
+    const APP_VERSION = '3.64';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -2499,10 +2506,12 @@ window.STUDY_RESOURCES = [];
                  <div class="text-xs text-[var(--fg-muted)] truncate">${esc(u.email)} · ${esc(u.role || 'User')} · ${esc(u.activeStatus)}</div>
                </div>
              </div>
-             <div class="flex gap-2 flex-wrap">
+             ${(u.superAdmin || isSuperAdmin(u.email)) ? '<span class="text-[11px] px-2 py-0.5 rounded-full shrink-0" style="background:rgba(21,88,166,.12);color:#1558a6">Super admin — protected</span>'
+               : String(u.email || '').toLowerCase() === String(state.email || '').toLowerCase() ? '<span class="text-[11px] text-[var(--fg-muted)] shrink-0">You</span>'
+               : `<div class="flex gap-2 flex-wrap">
                <button class="btn btn-secondary py-1.5 px-3 text-xs" data-email="${esc(u.email)}" onclick="toggleBlockUser(this.dataset.email)">${u.isBlocked ? 'Unblock' : 'Block'}</button>
                <button class="btn btn-secondary py-1.5 px-3 text-xs" data-email="${esc(u.email)}" onclick="forceLogoutUser(this.dataset.email)">Force Logout</button>
-             </div>
+             </div>`}
            </div>
            <div class="text-xs text-[var(--fg-muted)] mt-2">Status: ${esc(u.status)} · Logins: ${esc(u.loginCount || 0)}${u.isBlocked ? ' · <span class="text-red-400 font-semibold">Blocked</span>' : ''}</div>
          </div>`).join('');
@@ -2752,7 +2761,9 @@ window.STUDY_RESOURCES = [];
        const p = state.profile || {}, acc = p.access || {}, pr = p.premium || {};
        const names = { quiz: 'Premium quiz sets', materials: 'Premium study materials', live: 'Live Quiz' };
        const active = Object.keys(names).filter(k => acc[k]);
-       const show = !state.demo && !!(p.accessAdmin || active.length || pr.sets || pr.materials || pr.live);
+       // v3.64: hidden while codes are switched off, and for admins/super admins (full access anyway)
+       const adminView = !!p.accessAdmin || state.isAdmin || isSuperAdmin(state.email);
+       const show = !state.demo && p.codesEnabled !== false && !adminView && !!(active.length || pr.sets || pr.materials || pr.live);
        $('access-card').classList.toggle('hidden', !show);
        if (!show) return;
        $('access-list').innerHTML = active.map(k => `<span class="text-xs px-3 py-1 rounded-full" style="background:rgba(7,155,115,.12);color:#079b73">✓ ${esc(names[k])} · until ${esc(fmtDay(acc[k]))}</span>`).join('');
@@ -2819,6 +2830,7 @@ window.STUDY_RESOURCES = [];
        el.innerHTML = skelRows(2, 40);
        const res = await api({ type: 'getPremiumConfig', email: state.email, token: state.token });
        if (!res.success) { el.innerHTML = `<p class="text-xs text-[var(--fg-muted)]">${esc(res.message === 'Invalid Request' ? 'Needs the v3.59 Code.gs in Apps Script.' : (res.message || 'Could not load.'))}</p>`; return; }
+       renderCodesSwitch(res.enabled);
        // v3.60: the set(s) built into the page can be made premium too
        const bundleCounts = {};
        (window.NPC_MCQS || []).forEach(q => { const k = String(q.subject || '').trim() + ' || ' + String(q.college || q.level || '').trim(); bundleCounts[k] = (bundleCounts[k] || 0) + 1; });
@@ -2846,6 +2858,28 @@ window.STUDY_RESOURCES = [];
           loadPremiumConfig();
        });
     }
+    // v3.64: master ON/OFF switch for the whole paid-access system
+    function renderCodesSwitch(enabled) {
+       const btn = $('btn-codes-switch'), known = enabled === true || enabled === false;
+       btn.disabled = !known;
+       if (!known) { $('codes-switch-state').textContent = 'needs the latest Code.gs'; $('codes-switch-help').textContent = 'Paste Code.gs v3.64 into Apps Script to use this switch.'; btn.textContent = 'Turn on'; return; }
+       btn.dataset.on = enabled ? '1' : '0';
+       $('codes-switch-state').textContent = enabled ? 'ON' : 'OFF';
+       $('codes-switch-state').style.color = enabled ? '#079b73' : '#dc2626';
+       $('codes-switch-help').textContent = enabled
+          ? 'Premium items need a code; students see the Premium access card.'
+          : 'Everything is free and the Premium access card is hidden. Your premium ticks and codes are kept.';
+       btn.textContent = enabled ? 'Turn off' : 'Turn on';
+       btn.className = 'btn ' + (enabled ? 'btn-danger' : 'btn-primary') + ' py-1.5 px-4 text-xs';
+    }
+    $('btn-codes-switch').onclick = async () => {
+       const btn = $('btn-codes-switch'), turnOn = btn.dataset.on !== '1';
+       if (!turnOn && !confirm('Turn access codes OFF? All premium content becomes free until you turn them on again.')) return;
+       btn.disabled = true;
+       const r = await api({ type: 'setPremium', email: state.email, token: state.token, kind: 'codes', key: 'enabled', premium: turnOn ? '1' : '0' });
+       toast(r.message || (r.success ? 'Saved' : 'Failed'), r.success ? 'success' : 'error');
+       loadPremiumConfig();
+    };
     $('access-kind').onchange = () => {
        const batch = $('access-kind').value === 'batch';
        $('access-seats-wrap').classList.toggle('hidden', !batch);

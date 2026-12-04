@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.63";
+const APP_VERSION_ = "3.64";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -569,17 +569,26 @@ function handleRequest(e) {
       return "ALH-" + t.slice(0, 4) + "-" + t.slice(4, 8) + "-" + t.slice(8, 12);
     }
     function setKey_(subject, college) { return String(subject || "").trim() + " || " + String(college || "").trim(); }
-    function premiumCfg_() {
-      const cfg = { sets: {}, materials: {}, live: false };
+    // v3.64: master switch — PremiumContent row "codes | enabled | TRUE/FALSE".
+    // No row yet = ON (keeps the behaviour of v3.59–3.63). When OFF everything
+    // is free, the Premium access card is hidden and codes can't be redeemed;
+    // the ticked items are kept and come back when it is switched ON again.
+    function premiumRaw_() {
+      const cfg = { sets: {}, materials: {}, live: false, enabled: true };
       const rows = sheets.premium.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][2]).toUpperCase() !== "TRUE") continue;
-        const t = String(rows[i][0] || ""), k = String(rows[i][1] || "");
+        const t = String(rows[i][0] || ""), k = String(rows[i][1] || ""), on = String(rows[i][2]).toUpperCase() === "TRUE";
+        if (t === "codes") { cfg.enabled = on; continue; }
+        if (!on) continue;
         if (t === "set" && k) cfg.sets[k] = true;
         else if (t === "material" && k) cfg.materials[k] = true;
         else if (t === "live") cfg.live = true;
       }
       return cfg;
+    }
+    function premiumCfg_() {
+      const raw = premiumRaw_();
+      return raw.enabled ? raw : { sets: {}, materials: {}, live: false, enabled: false };
     }
     function accessOf_(email) {
       const out = { quiz: 0, materials: 0, live: 0 };
@@ -625,7 +634,7 @@ function handleRequest(e) {
           ...(function () {
             const cfg = premiumCfg_(), acc = accessOf_(em_(email)), adm = isAdmin(email, token);
             return {
-              access: accessIso_(acc), accessAdmin: adm,
+              access: accessIso_(acc), accessAdmin: adm, codesEnabled: cfg.enabled,
               role: adm ? "Admin" : "User", // v3.63: the app follows role changes made in the sheet
               premium: { sets: Object.keys(cfg.sets).length, materials: Object.keys(cfg.materials).length, live: cfg.live },
               liveLocked: cfg.live && !adm && !(acc.live > Date.now())
@@ -1434,7 +1443,7 @@ function handleRequest(e) {
         isBlocked: isBlocked_(r[6]), loginCount: r[5] || 0, activeStatus: r[7] === "Yes" ? "Online" : "Offline",
         currentActivity: r[8] || "Idle", role: r[9] || "User", fullName: r[10] || "",
         loginTime: r[11] ? new Date(r[11]).toLocaleString() : "", lastActive: r[12] ? new Date(r[12]).toLocaleString() : "", duration: r[13] || "--",
-        avatar: r[15] || ""
+        avatar: r[15] || "", superAdmin: isSuperAdmin(em_(r[0])) // v3.64: no action buttons on these
       }));
       return sendJSON({ success: true, users });
     }
@@ -1460,6 +1469,7 @@ function handleRequest(e) {
     if (type === "forceLogout") {
       const { email, token, targetEmail } = e.parameter;
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (isSuperAdmin(targetEmail)) return sendJSON({ success: false, message: "Super admin accounts can't be signed out by others." }); // v3.64
       const rows = sheets.verify.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (em_(rows[i][0]) === targetEmail) {
@@ -1750,6 +1760,7 @@ function handleRequest(e) {
     if (type === "redeemAccessCode") {
       const { email, token } = e.parameter;
       if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (!premiumRaw_().enabled) return sendJSON({ success: false, message: "Access codes are switched off right now — all content is free. Keep your code; it will work when codes are switched on again." });
       const rc = CacheService.getScriptCache(), failKey = "redeem_fail_" + email;
       const fails = Number(rc.get(failKey)) || 0;
       if (fails >= 5) return sendJSON({ success: false, message: "Too many wrong codes. Please wait 15 minutes and try again." });
@@ -1876,7 +1887,7 @@ function handleRequest(e) {
     if (type === "getPremiumConfig") {
       const { email, token } = e.parameter;
       if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can change premium content." });
-      const cfg = premiumCfg_();
+      const cfg = premiumRaw_(); // v3.64: show the ticks even while codes are switched off
       const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
       const counts = {};
       studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())).forEach(q => {
@@ -1894,22 +1905,23 @@ function handleRequest(e) {
         if (String(lib[i][9]).toUpperCase() === "FALSE") continue;
         materials.push({ id: String(lib[i][0]), name: String(lib[i][1]), category: String(lib[i][2] || "Notes"), premium: !!cfg.materials[String(lib[i][0])] });
       }
-      return sendJSON({ success: true, sets, materials, live: cfg.live });
+      return sendJSON({ success: true, sets, materials, live: cfg.live, enabled: cfg.enabled });
     }
 
     if (type === "setPremium") {
       const { email, token } = e.parameter;
       if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can change premium content." });
       const kind = String(e.parameter.kind || ""), on = e.parameter.premium === "1";
-      if (["set", "material", "live"].indexOf(kind) === -1) return sendJSON({ success: false, message: "Unknown item." });
-      const key = kind === "live" ? "live" : String(e.parameter.key || "").trim().slice(0, 300);
+      if (["set", "material", "live", "codes"].indexOf(kind) === -1) return sendJSON({ success: false, message: "Unknown item." });
+      const key = kind === "live" ? "live" : kind === "codes" ? "enabled" : String(e.parameter.key || "").trim().slice(0, 300);
       if (!key) return sendJSON({ success: false, message: "Unknown item." });
       const rows = sheets.premium.getDataRange().getValues();
       let found = -1;
       for (let i = 1; i < rows.length; i++) if (String(rows[i][0]) === kind && String(rows[i][1]) === key) { found = i + 1; break; }
       if (found > 0) sheets.premium.getRange(found, 3, 1, 3).setValues([[on ? "TRUE" : "FALSE", email, new Date()]]);
       else sheets.premium.appendRow([kind, safe_(key), on ? "TRUE" : "FALSE", email, new Date()]);
-      audit_(email, "setPremium", kind + ": " + key, on ? "premium" : "free");
+      audit_(email, "setPremium", kind + ": " + key, kind === "codes" ? (on ? "switched ON" : "switched OFF") : (on ? "premium" : "free"));
+      if (kind === "codes") return sendJSON({ success: true, enabled: on, message: on ? "Access codes switched ON — premium items now need a code." : "Access codes switched OFF — everything is free for now." });
       return sendJSON({ success: true, message: (kind === "live" ? "Live Quiz" : key) + (on ? " is now premium." : " is now free.") });
     }
 

@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.64 — 2026-11-27 · Master switch for access codes; super admins protected
+- **Access codes ON/OFF switch** (Admin → Access codes, super admins only):
+  - **OFF:** everything is free, the Premium access card is hidden, and redeeming is politely refused ("keep your code"). Your premium ticks and codes are kept.
+  - **ON:** premium items need a code again.
+  - Default is ON (no change for existing sites). Every switch is recorded in the AuditLog.
+- **Super admin accounts show no action buttons** in Admin → Users. Instead they get a "Super admin — protected" badge, and your own row says "You". The server also refuses Block and Force logout against super admins.
+- **No Premium access card for super admins or admins** — they already have full access.
+- Page size budget in the frontend test raised from 260 to 275 KB (the paid-access UI); study sets are still checked to stay out of the page.
+- Tests: backend 227, frontend 93.
+
 ## v3.63 — 2026-11-27 · Roles and blocking made reliable
 - **Blocking now takes effect immediately (security fix):** before, "Blocked" was only checked at sign-in, so a blocked student kept using the app with their existing session for up to 30 days. Now the next request ends the session, clears it, and shows "This account has been blocked…". This applies to the **Block** button and to typing `Blocked` in EmailVerifications column G. The live quiz refuses them too.
 - **Lock-out guard:** super-admin accounts can't be blocked, and admins can't block themselves.

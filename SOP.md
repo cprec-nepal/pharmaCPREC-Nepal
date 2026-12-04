@@ -561,6 +561,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 ### SOP-26A — Super Admin: Premium Access Codes (v3.59)
 
+0. **Master switch:** the top of Admin → Access codes shows **Access codes: ON/OFF**. OFF makes everything free (ticks and codes are kept); turn it ON to start charging.
 1. **Choose what is paid:** Admin → **Access codes** → *Premium content*. Tick Live Quiz, quiz sets or study materials. Unticked = free. Nothing is premium until ticked.
 2. **Take payment offline** (cash, eSewa, Khalti, bank) and note the buyer/reference.
 3. **Create codes:** (left menu → **Access codes**, super admins only) pick *Single* (one student per code) or *Batch* (one code, many seats for a class/college), what it unlocks, how many days access lasts after redeeming, a label (buyer / payment ref) and optionally a last redeem date → **Create codes**.
@@ -761,6 +762,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.61 | 2026-11-27 | CPREC Nepal | **Access codes discoverability.** `index.html`: sidebar `btn-nav-access` (super admins) → Admin panel, scrolled to `admin-access-wrap`; `admin-access-note` for non-super admins; `btn-access-generate` no longer calls `confirm()`; `access-summary-line` live preview; `access-gen-status` inline result/error (outdated backend → paste Code.gs), result scrolled into view. `Code.gs` version 3.61 (no logic change). Frontend tests 80. |
 | 3.62 | 2026-11-27 | CPREC Nepal | **Super admin added: manish.thapaliya@cprecnepal.org.np** (`isSuperAdmin` in `Code.gs`, `SUPER_ADMINS` + the admin-access note in `index.html`). `isAdmin` now also accepts a super-admin email with a valid Verify-sheet session; `verifyCode` returns role `Admin` for super admins. Tests: backend 200, frontend 81. |
 | 3.63 | 2026-11-27 | CPREC Nepal | **Roles & blocking.** `Code.gs`: `isAdminRole_` (case/space-insensitive `admin`/`administrator`), `isBlocked_`, `adminRowOn_` (AdminSettings Status Inactive/Disabled/Blocked/Removed/Revoked switches the row off). `isValidUser`/`isAdmin` refuse blocked accounts; the central session gate ends a blocked session (clears token, `sessionExpired` + `blocked`). `toggleBlock` refuses super admins and self. `verifyCode` normalises role. `getProfile` returns `role`; the client follows role changes and shows the block reason (`lastAuthMsg`). Tests: backend 212, frontend 84. |
+| 3.64 | 2026-11-27 | CPREC Nepal | **Access codes master switch + super admin protection.** `Code.gs`: `premiumRaw_` (reads the PremiumContent row `codes / enabled`; no row = ON) and `premiumCfg_` (empty config while OFF, so every gate opens). `setPremium kind=codes`; `getPremiumConfig.enabled`; `getProfile.codesEnabled`; `redeemAccessCode` refused while OFF; `forceLogout` refuses super admins; `getUsers` flags `superAdmin`. `index.html`: `codes-switch` card (`renderCodesSwitch`), Premium access card hidden while OFF and for admins/super admins, no Block/Force Logout buttons on super admins or yourself. Tests: backend 227, frontend 93. |
 
 ---
 
