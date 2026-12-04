@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.58 — 2026-11-27 · Fix: live quiz layout broken by a cached stylesheet
+- **Symptom (owner screenshot):** after v3.57, the live quiz header was squeezed into a tall left column beside the role card, the icons were huge and the footer floated at the top right.
+- **Cause:** the browser had the new page but its 10-minute-cached copy of the old `live-quiz.css`, which lacked the new layout classes. The live site was serving the correct file.
+- **Fix:**
+  - Every stylesheet/script on the live quiz page now loads with the release tag (`live-quiz.css?v=3.58`, etc.), so a new release always fetches fresh files.
+  - The Worker passes the tag through to its edge cache.
+  - The icons have fixed sizes, so they stay small even without CSS.
+- **Guard:** a worker test checks that every tag matches `APP_VERSION`, so a release can't forget to bump them (worker tests: 23).
+
 ## v3.57 — 2026-11-27 · Live quiz: logo and UI polish
 - **Header:** the Aushadhi logo (`assets/logo-mark-128.png`, same mark as the main app) in a white card header that links back to the app. Phones see a shorter "Live Quiz" title; computers also get a **← Dashboard** button.
 - **Connection badge:** shows a coloured status dot (grey disconnected, amber connecting, green connected).

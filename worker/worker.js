@@ -82,7 +82,8 @@ function securityHeaders_(headers, csp) {
 
 // Stream a repo image unchanged (never .text() — that corrupts binary data).
 async function serveAsset_(request, path) {
-  const upstream = await fetch(ASSET_ORIGIN + path, {
+  // v3.58: keep the ?v= release tag so the edge cache (keyed by URL) never serves an old copy after a release.
+  const upstream = await fetch(ASSET_ORIGIN + path + new URL(request.url).search, {
     method: request.method,
     cf: { cacheTtl: 3600, cacheEverything: true }
   });

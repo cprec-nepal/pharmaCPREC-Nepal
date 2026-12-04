@@ -70,4 +70,15 @@ ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.he
   const metaCsp = (page.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1] || '';
   ok('live-server is an https workers.dev address allowed by the page CSP and LIVE_CSP (v3.56)', /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(srv) && metaCsp.includes('connect-src \'self\' ' + wss + ';') && liveCsp.includes('connect-src \'self\' ' + wss + ';'));
 }
+// v3.58: release tag on live-quiz files — must match the app version, and the Worker keeps it upstream.
+{
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../live-quiz.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ver = (app.match(/const APP_VERSION = '([\d.]+)'/) || [])[1];
+  const refs = [...page.matchAll(/(?:href|src)="((?:vendor\/)?[\w.-]+\.(?:css|js))(\?v=[^"]*)?"/g)];
+  ok('every live-quiz css/js link carries ?v=APP_VERSION (v3.58)', !!ver && refs.length === 5 && refs.every(m => m[2] === '?v=' + ver));
+  const r2 = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.css?v=' + ver), {});
+  ok('Worker passes the release tag to the asset origin (fresh edge-cache key)', r2.status === 200 && calls.at(-1).u.endsWith('/live-quiz.css?v=' + ver));
+}
 process.exit(f ? 1 : 0);
