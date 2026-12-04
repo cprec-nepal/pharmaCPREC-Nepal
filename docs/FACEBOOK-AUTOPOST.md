@@ -1,5 +1,7 @@
 # Connect the Facebook Page for automatic daily posts — step by step
 
+> Annex A of the full SOP: [`docs/SOP-DAILY-FACEBOOK-POST.md`](SOP-DAILY-FACEBOOK-POST.md) (daily checks, token renewal, troubleshooting, pause/stop).
+
 **Who:** a person who is an **admin of the CPREC Nepal / Aushadhi Facebook Page** (full control) **and** an admin of the GitHub repository.
 **Time:** about 15–20 minutes, once.
 **Result:** every morning at 07:00 Nepal time the "Question of the Day" is posted to the Page automatically, and yesterday's answer is commented under yesterday's post.
