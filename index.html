@@ -615,7 +615,7 @@
             </div>
 
             <!-- Access codes & premium content (v3.59, super admins) -->
-            <p id="admin-access-note" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)] text-xs text-[var(--fg-muted)]"><b>Access codes &amp; premium content</b> are managed by super admins only (admin@cprecnepal.org.np, manish.pharma0512@gmail.com). Sign in with one of those accounts to create codes.</p>
+            <p id="admin-access-note" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)] text-xs text-[var(--fg-muted)]"><b>Access codes &amp; premium content</b> are managed by super admins only (admin@cprecnepal.org.np, manish.pharma0512@gmail.com, manish.thapaliya@cprecnepal.org.np). Sign in with one of those accounts to create codes.</p>
             <div id="admin-access-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-1">Access codes <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
               <p class="text-xs text-[var(--fg-muted)] mb-3">Sell access offline: create codes, send them to buyers, and they redeem them under <b>Premium access</b> on their dashboard. Codes are stored scrambled (hashed), so copy or download them right after creating — they can't be shown again.</p>
@@ -795,7 +795,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.61</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.62</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1012,7 +1012,7 @@ window.STUDY_RESOURCES = [];
        quiz: { index: 0, data: [], answers: {}, score: 0 }
     };
     // Mirrors isSuperAdmin() in Code.gs (backend enforces; this only controls UI visibility)
-    const SUPER_ADMINS = ["admin@cprecnepal.org.np", "manish.pharma0512@gmail.com"];
+    const SUPER_ADMINS = ["admin@cprecnepal.org.np", "manish.pharma0512@gmail.com", "manish.thapaliya@cprecnepal.org.np"];
     const isSuperAdmin = (email) => SUPER_ADMINS.includes((email || '').toLowerCase());
 
     // Bundled sample data so the app is fully usable without the backend.
@@ -1044,7 +1044,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.61';
+    const APP_VERSION = '3.62';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };

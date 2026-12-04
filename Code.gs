@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.61";
+const APP_VERSION_ = "3.62";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -392,7 +392,9 @@ function handleRequest(e) {
       for (let i = 1; i < verifyData.length; i++) {
         if (em_(verifyData[i][0]) === email && verifyData[i][4] === token && verifyData[i][9] === "Admin") return true;
       }
-      return false;
+      // v3.62: a super admin (fixed list in isSuperAdmin) with a valid session is
+      // always an admin, even if their sheet row still says "User".
+      return isSuperAdmin(em_(email)) && isValidUser(email, token);
     }
 
     function isValidUser(email, token) {
@@ -403,7 +405,7 @@ function handleRequest(e) {
     }
 
     function isSuperAdmin(email) {
-      const supers = ["admin@cprecnepal.org.np", "manish.pharma0512@gmail.com"];
+      const supers = ["admin@cprecnepal.org.np", "manish.pharma0512@gmail.com", "manish.thapaliya@cprecnepal.org.np"];
       return supers.includes(email);
     }
 
@@ -974,6 +976,7 @@ function handleRequest(e) {
       }
 
       if (foundRowIdx === -1) return sendJSON({ success: false, message: "User not found" });
+      if (isSuperAdmin(email)) role = "Admin"; // v3.62: super admins always sign in as Admin
 
       const auth = adminAuthInfo_(email, rows[foundRowIdx - 1]);
       const pwKey = "pw2fa_" + email;
