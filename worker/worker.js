@@ -41,6 +41,8 @@
  * sign in with an Aushadhi session (see liveroom.mjs). The live-quiz page, its
  * scripts/styles/template and /vendor scripts are served from the repo like
  * the other static assets; the page gets its own strict CSP (LIVE_CSP).
+ * sw.js and manifest.webmanifest are served the same way, so the installable
+ * app keeps working now that the domain is routed through this Worker (PR #73).
  */
 
 import { LiveRoom } from './liveroom.mjs';
@@ -52,12 +54,13 @@ const FALLBACK_UPSTREAM =
 
 const ASSET_ORIGIN =
   "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
-const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg)|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
+const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg)|manifest\.webmanifest|sw\.js|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
 const ASSET_TYPES = {
   png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
   webp: "image/webp", svg: "image/svg+xml",
   html: "text/html; charset=utf-8", md: "text/plain; charset=utf-8",
   js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
+  webmanifest: "application/manifest+json; charset=utf-8",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 };
 
@@ -65,6 +68,8 @@ const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upg
 const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
 const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+// The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
+const SW_CSP = "default-src 'none'; connect-src 'self'; script-src 'self'";
 function securityHeaders_(headers, csp) {
   headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   headers.set("x-content-type-options", "nosniff");
@@ -89,7 +94,7 @@ async function serveAsset_(request, path) {
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff"
   });
-  securityHeaders_(headers, path === "/live-quiz.html" ? LIVE_CSP : STATIC_CSP);
+  securityHeaders_(headers, path === "/live-quiz.html" ? LIVE_CSP : path === "/sw.js" ? SW_CSP : STATIC_CSP);
   return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
 }
 

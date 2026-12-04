@@ -45,6 +45,11 @@ r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz-temp
 ok('template served as xlsx', r.status === 200 && /spreadsheetml/.test(r.headers.get('content-type')));
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/../Code.gs'), {});
 ok('no path traversal into the repo', calls.at(-1).u.indexOf('Code.gs') === -1 || !calls.at(-1).u.startsWith('https://raw.githubusercontent.com/'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/sw.js'), {});
+csp = r.headers.get('content-security-policy') || '';
+ok('service worker served from repo as JS, may fetch same-origin (PR #73 domain move)', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && /connect-src 'self'/.test(csp) && calls.at(-1).u.endsWith('/sw.js'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/manifest.webmanifest'), {});
+ok('web manifest served from repo', r.status === 200 && /manifest\+json/.test(r.headers.get('content-type')));
 // Live routes
 let fwd = null;
 const env = { LIVE_ROOM: { idFromName: (n) => 'id-' + n, get: (id) => ({ fetch: async (req) => { fwd = { id, url: req.url }; return new Response('upgraded', { status: 200 }); } }) } };

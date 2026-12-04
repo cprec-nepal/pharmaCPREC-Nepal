@@ -5,7 +5,7 @@
  * Never touches the API (script.google.com), the Worker, uploads, or any
  * cross-origin request.
  */
-const CACHE = 'alh-v3.49';
+const CACHE = 'alh-v3.54';   // v3.54: new name → old shells cached under GitHub Pages are dropped
 const SHELL = ['./', './index.html', './privacy.html', './terms.html', './manifest.webmanifest', './assets/logo-512.png'];
 
 self.addEventListener('install', (e) => {

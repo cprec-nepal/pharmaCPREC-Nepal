@@ -27,6 +27,9 @@ The live quiz from PR #71 (Cloudflare Durable Object, not yet deployed) was fixe
   - The host can't score in their own room.
   - Each person has one connection; a new tab replaces the old one.
   - Reconnecting or reloading the page rejoins with the score kept.
+- **Domain now served by the Worker (PR #73 removed `CNAME`).**
+  - The Worker now also serves `sw.js` and `manifest.webmanifest` from the repo. Before this, they were answered with the app page, which broke the installable app and offline mode.
+  - The offline cache is renamed `alh-v3.54`, so old copies cached under GitHub Pages are dropped.
 - **Clean-up and privacy.**
   - Room data is deleted automatically: 30 minutes after the results, 10 minutes after everyone leaves, or 3 hours after the last activity.
   - Emails are stored only as a SHA-256 id.
@@ -34,7 +37,7 @@ The live quiz from PR #71 (Cloudflare Durable Object, not yet deployed) was fixe
 - **Tests:**
   - `tests/live.test.mjs` has 19 tests, including hibernation: a fresh object is rebuilt on the same storage mid-game.
   - New `tests/xlsx-rows.test.mjs` (6 tests).
-  - `tests/worker.test.mjs` has 18 tests (+8).
+  - `tests/worker.test.mjs` has 20 tests (+10).
   - A real-browser game with three players passed on a local server that rebuilt the room object for every event.
 
 ## v3.53 — 2026-11-27 · QR code for authenticator setup
