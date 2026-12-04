@@ -443,6 +443,20 @@
                </div>
              </div>
              <p class="text-[var(--fg-muted)] mt-6 text-sm">Select a faculty from the sidebar to start a new quiz session.</p>
+
+             <!-- Premium access (v3.59): redeem an access code -->
+             <div id="access-card" class="hidden mt-6 p-5 rounded-xl border border-[color:var(--card-border)]">
+               <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                 <h4 class="font-semibold">Premium access</h4>
+                 <span id="access-summary" class="text-xs text-[var(--fg-muted)]"></span>
+               </div>
+               <div id="access-list" class="flex flex-wrap gap-2 mb-3"></div>
+               <div class="flex flex-col sm:flex-row gap-3">
+                 <input type="text" id="access-code-input" class="input-field flex-1 font-mono uppercase" placeholder="ALH-XXXX-XXXX-XXXX" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Access code" />
+                 <button id="btn-redeem-code" class="btn btn-primary">Redeem code</button>
+               </div>
+               <p class="text-[11px] text-[var(--fg-muted)] mt-2">Got an access code from CPREC Nepal or your college? Enter it here to unlock premium quiz sets, study materials or Live Quiz. Help: <a href="mailto:support@aushadhi.cprecnepal.org.np" class="text-[var(--accent)]">support@aushadhi.cprecnepal.org.np</a></p>
+             </div>
           </div>
 
           <!-- Panel: Settings -->
@@ -596,6 +610,47 @@
               <a id="btn-admin-live" href="live-quiz.html#host" class="btn btn-primary">Host a live quiz</a>
             </div>
 
+            <!-- Access codes & premium content (v3.59, super admins) -->
+            <div id="admin-access-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
+              <h4 class="font-semibold text-sm mb-1">Access codes <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
+              <p class="text-xs text-[var(--fg-muted)] mb-3">Sell access offline: create codes, send them to buyers, and they redeem them under <b>Premium access</b> on their dashboard. Codes are stored scrambled (hashed), so copy or download them right after creating — they can't be shown again.</p>
+              <div class="grid sm:grid-cols-2 gap-3">
+                <select id="access-kind" class="input-field" aria-label="Code type">
+                  <option value="single">Single — one student per code</option>
+                  <option value="batch">Batch — one code, many seats (college / class)</option>
+                </select>
+                <select id="access-scope" class="input-field" aria-label="What the code unlocks">
+                  <option value="all">Unlocks: all premium content</option>
+                  <option value="quiz">Unlocks: premium quiz sets</option>
+                  <option value="materials">Unlocks: premium study materials</option>
+                  <option value="live">Unlocks: Live Quiz</option>
+                </select>
+                <label class="text-xs text-[var(--fg-muted)] flex flex-col gap-1">How many codes<input type="number" id="access-count" class="input-field" min="1" max="200" value="10" /></label>
+                <label id="access-seats-wrap" class="hidden text-xs text-[var(--fg-muted)] flex-col gap-1">Seats per code (students)<input type="number" id="access-seats" class="input-field" min="2" max="2000" value="50" /></label>
+                <label class="text-xs text-[var(--fg-muted)] flex flex-col gap-1">Access lasts (days after redeeming)<input type="number" id="access-days" class="input-field" min="1" max="1095" value="90" list="access-days-list" /></label>
+                <datalist id="access-days-list"><option value="30"></option><option value="90"></option><option value="180"></option><option value="365"></option></datalist>
+                <label class="text-xs text-[var(--fg-muted)] flex flex-col gap-1">Label (buyer, batch or payment ref)<input type="text" id="access-label" class="input-field" maxlength="80" placeholder="e.g. eSewa · Ram Thapa, or ABC College 2026" /></label>
+                <label class="text-xs text-[var(--fg-muted)] flex flex-col gap-1">Redeem by (optional)<input type="date" id="access-redeem-by" class="input-field" /></label>
+              </div>
+              <button id="btn-access-generate" class="btn btn-primary w-full mt-4">Create codes</button>
+              <div id="access-result" class="hidden mt-4 p-4 rounded-xl border border-[color:var(--card-border)]">
+                <p id="access-result-msg" class="text-xs font-semibold mb-2" style="color:#b45309"></p>
+                <textarea id="access-result-codes" readonly class="input-field font-mono text-sm" rows="6" aria-label="New access codes"></textarea>
+                <div class="flex flex-wrap gap-2 mt-2">
+                  <button id="btn-access-copy" class="btn btn-secondary py-1.5 px-3 text-xs">Copy all</button>
+                  <button id="btn-access-csv" class="btn btn-secondary py-1.5 px-3 text-xs">Download CSV</button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between mt-6 mb-2">
+                <h4 class="font-semibold text-sm">Codes created</h4>
+                <button id="btn-access-refresh" class="btn btn-secondary py-1.5 px-3 text-xs">Refresh</button>
+              </div>
+              <div id="access-codes-list" class="space-y-2 text-sm"></div>
+              <h4 class="font-semibold text-sm mt-6 mb-1">Premium content</h4>
+              <p class="text-xs text-[var(--fg-muted)] mb-3">Tick what needs an access code; unticked items stay free. Admins always have full access. The NPC sample set built into the page is always free.</p>
+              <div id="premium-config" class="space-y-4 text-sm"></div>
+            </div>
+
             <!-- Pending Approvals -->
             <div class="mb-8">
               <h4 class="font-semibold text-sm mb-3">Pending Approvals</h4>
@@ -733,7 +788,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.58</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.59</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -982,7 +1037,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.58';
+    const APP_VERSION = '3.59';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1161,7 +1216,7 @@ window.STUDY_RESOURCES = [];
        state.token = ''; state.email = ''; state.role = 'User'; state.isAdmin = false;
        state.demo = false;
        state.profile = {};
-       state.mcqs = []; state.history = [];
+       state.mcqs = []; state.history = []; state.lockedSets = [];
        state.quiz = { index: 0, data: [], answers: {}, score: 0 };
        state.pdfLib = [];
        $('btn-logout-top').classList.add('hidden');
@@ -1202,13 +1257,14 @@ window.STUDY_RESOURCES = [];
                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                  </span>
                  <div class="min-w-0">
-                   <div class="font-semibold text-sm leading-snug">${esc(r.title)}</div>
+                   <div class="font-semibold text-sm leading-snug">${esc(r.title)}${r.premium ? ` <span class="text-[11px] px-2 py-0.5 rounded-full" style="background:rgba(245,158,11,.15);color:#b45309;white-space:nowrap">${r.locked ? '🔒 Premium' : 'Premium'}</span>` : ''}</div>
                    <div class="text-[11px] text-[var(--fg-muted)] mt-0.5">${esc(r.category || 'Resource')}${r.pages ? ' · ' + esc(r.pages) + ' pages' : ''}${r.sizeKb ? ' · ' + esc(r.sizeKb) + ' KB' : ''}${r.quiz ? ' · quiz-ready' : ''}${r.uploaded ? ' · uploaded' : ''}</div>
                  </div>
                </div>
                <p class="text-xs text-[var(--fg-muted)] line-clamp-2">${esc(r.desc)}</p>
                <div class="flex gap-2 mt-auto pt-1">
-                 <button data-id="${esc(r.id)}" onclick="openResource(this.dataset.id)" class="btn btn-primary w-full py-2 text-xs">Open</button>
+                 ${r.locked ? `<button data-title="${esc(r.title)}" onclick="unlockResource(this.dataset.title)" class="btn btn-secondary w-full py-2 text-xs">🔒 Unlock with an access code</button>`
+                   : `<button data-id="${esc(r.id)}" onclick="openResource(this.dataset.id)" class="btn btn-primary w-full py-2 text-xs">Open</button>`}
                </div>
              </div>`).join('');
        };
@@ -1730,6 +1786,7 @@ window.STUDY_RESOURCES = [];
              const chunks = [];
              for (let p = 0; p < (r.parts || 1); p++) {
                 const c = await api({ type: 'getPdfChunk', email: state.email, token: state.token, id: r.uploadId, part: String(p) });
+                if (c.locked) { window.closeResource(); return promptUnlock('“' + r.title + '” is premium study material'); }
                 if (!c.success) throw new Error(c.message || 'Download failed');
                 chunks.push(c.data);
                 $('pdf-loading').textContent = 'Downloading… ' + Math.round(((p + 1) / (r.parts || 1)) * 100) + '%';
@@ -2116,16 +2173,21 @@ window.STUDY_RESOURCES = [];
        if(pRes.success) {
           state.profile = pRes.profile;
           saveProfileCache(state.profile);
-       } else {
+       } else if (!state.profile || state.profile.email !== state.email) {
+          // v3.59: a failed refresh keeps this account's known profile (incl. premium access)
           state.profile = { email: state.email, fullName: (state.email || '').split('@')[0] || 'User' };
        }
        updateUI();
 
-       if(mRes.success && Array.isArray(mRes.mcqs) && mRes.mcqs.length) {
+       // v3.59: `locked` lists premium sets this account has not unlocked (they
+       // may leave the free list empty, so an empty list is accepted then).
+       if(mRes.success && Array.isArray(mRes.mcqs) && (mRes.mcqs.length || Array.isArray(mRes.locked))) {
           cacheSet('mcqs_v2', mRes.mcqs);
           const merged = mergeMcqs(mRes.mcqs, [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]);
-          if (JSON.stringify(merged) !== JSON.stringify(state.mcqs)) {
+          const locked = Array.isArray(mRes.locked) ? mRes.locked : [];
+          if (JSON.stringify(merged) !== JSON.stringify(state.mcqs) || JSON.stringify(locked) !== JSON.stringify(state.lockedSets || [])) {
              state.mcqs = merged;
+             state.lockedSets = locked;
              populateFilters();
           }
        }
@@ -2165,10 +2227,13 @@ window.STUDY_RESOURCES = [];
        }
        setSel.disabled = false;
        const sets = [...new Set(state.mcqs.filter(q => q.subject === f).map(q => q.college || q.level).filter(Boolean))].sort();
-       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+       const locked = (state.lockedSets || []).filter(x => x.subject === f && x.college && !sets.includes(x.college));
+       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
+          + locked.map(x => `<option value="${LOCKED_SET}${esc(x.college)}">🔒 ${esc(x.college)} — premium (${Number(x.count) || 0} Q)</option>`).join('');
     };
+    const LOCKED_SET = '__locked__:';
     const populateFilters = () => {
-       const faculties = [...new Set(state.mcqs.map(q => q.subject).filter(Boolean))].sort();
+       const faculties = [...new Set(state.mcqs.map(q => q.subject).concat((state.lockedSets || []).map(x => x.subject)).filter(Boolean))].sort();
        $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + faculties.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
        updateSetOptions();
     };
@@ -2198,6 +2263,10 @@ window.STUDY_RESOURCES = [];
        $('btn-nav-live').href = liveBase + 'live-quiz.html';
        $('btn-admin-live').href = liveBase + 'live-quiz.html#host';
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
+       // v3.59: paid access — codes section for super admins, Premium card + Live lock for everyone
+       $('admin-access-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
+       renderAccessCard();
+       $('btn-nav-live').onclick = (ev) => { if ((state.profile || {}).liveLocked) { ev.preventDefault(); promptUnlock('Live Quiz is premium'); } };
        // Overview stats (history-driven)
        $('stat-referrals').innerText = p.referralsCount || 0;
        updateStats();
@@ -2346,6 +2415,7 @@ window.STUDY_RESOURCES = [];
     const loadAdminData = async () => {
        if (state.demo || !state.isAdmin) return;
        loadPdfLibraryAdmin();
+       if (isSuperAdmin(state.email)) { loadAccessCodes(); loadPremiumConfig(); }
        await Promise.all([loadPendingUsers(), loadUsers()]);
     };
 
@@ -2450,7 +2520,8 @@ window.STUDY_RESOURCES = [];
        const res = await api({ type: 'getPdfLibrary', email: state.email, token: state.token });
        if (res.success) state.pdfLib = (res.entries || []).map(e => ({
           id: 'up_' + e.id, uploadId: e.id, title: e.name, category: e.category || 'Notes',
-          desc: e.desc, sizeKb: e.sizeKb, parts: e.parts, hash: e.hash || '', uploaded: true
+          desc: e.desc, sizeKb: e.sizeKb, parts: e.parts, hash: e.hash || '', uploaded: true,
+          premium: !!e.premium, locked: !!e.locked
        }));
     };
     const loadPdfLibraryAdmin = async () => {
@@ -2636,6 +2707,141 @@ window.STUDY_RESOURCES = [];
     };
     window.addEventListener('online', () => { flushPendingScores(); });
 
+    // =====================================================================
+    // v3.59 — Premium access & access codes (offline sales)
+    // The server decides what is premium and who may see it; this only shows
+    // it. Function declarations (hoisted) so updateUI can call them early.
+    // =====================================================================
+    function fmtDay(iso) { try { return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; } catch (e) { return ''; } }
+    function renderAccessCard() {
+       const p = state.profile || {}, acc = p.access || {}, pr = p.premium || {};
+       const names = { quiz: 'Premium quiz sets', materials: 'Premium study materials', live: 'Live Quiz' };
+       const active = Object.keys(names).filter(k => acc[k]);
+       const show = !state.demo && !!(p.accessAdmin || active.length || pr.sets || pr.materials || pr.live);
+       $('access-card').classList.toggle('hidden', !show);
+       if (!show) return;
+       $('access-list').innerHTML = active.map(k => `<span class="text-xs px-3 py-1 rounded-full" style="background:rgba(7,155,115,.12);color:#079b73">✓ ${esc(names[k])} · until ${esc(fmtDay(acc[k]))}</span>`).join('');
+       $('access-summary').textContent = p.accessAdmin ? 'Admin — full access' : (active.length ? '' : 'No premium access yet');
+    }
+    function promptUnlock(what) {
+       showPanel('panel-overview');
+       $('access-card').classList.remove('hidden');
+       toast(what + ' — enter your access code to unlock it.', 'info');
+       try { $('access-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+       setTimeout(() => { try { $('access-code-input').focus(); } catch (e) {} }, 300);
+    }
+    window.unlockResource = (title) => promptUnlock('“' + title + '” is premium study material');
+    $('btn-redeem-code').onclick = async () => {
+       const inp = $('access-code-input'), code = inp.value.trim();
+       if (!code) { inp.focus(); return toast('Enter your access code', 'error'); }
+       const btn = $('btn-redeem-code'); btn.disabled = true; btn.textContent = 'Checking…';
+       try {
+          const res = await api({ type: 'redeemAccessCode', email: state.email, token: state.token, code });
+          if (isAuthError(res)) return hardResetSession();
+          if (!res.success) return toast(res.message || 'Could not redeem this code', 'error');
+          inp.value = '';
+          state.profile = Object.assign({}, state.profile, { access: res.access || {} });
+          if (res.access && res.access.live) state.profile.liveLocked = false;
+          saveProfileCache(state.profile);
+          renderAccessCard();
+          toast(res.message || 'Unlocked!', 'success');
+          state.pdfLib = [];
+          initDashboard(); // fetch the newly unlocked sets / materials
+       } finally { btn.disabled = false; btn.textContent = 'Redeem code'; }
+    };
+    $('access-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-redeem-code').click(); });
+
+    // ---- Super admin: create / list / cancel codes, choose premium content ----
+    let lastCodes = null;
+    const ACCESS_SCOPE_NAMES = { all: 'All premium', quiz: 'Quiz sets', materials: 'Study materials', live: 'Live Quiz' };
+    async function loadAccessCodes() {
+       const el = $('access-codes-list');
+       el.innerHTML = skelRows(2, 48);
+       const res = await api({ type: 'listAccessCodes', email: state.email, token: state.token });
+       if (!res.success) { el.innerHTML = `<p class="text-xs text-[var(--fg-muted)]">${esc(res.message === 'Invalid Request' ? 'Paste the v3.59 Code.gs into Apps Script and deploy a new version to use access codes.' : (res.message || 'Could not load codes.'))}</p>`; return; }
+       const list = res.codes || [];
+       if (!list.length) { el.innerHTML = '<p class="text-xs text-[var(--fg-muted)]">No codes yet.</p>'; return; }
+       el.innerHTML = list.map(c => `
+         <div class="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+           <div class="min-w-0">
+             <div class="font-semibold text-sm"><span class="font-mono">…${esc(c.hint)}</span> · ${c.kind === 'batch' ? 'Batch' : 'Single'} · ${esc(ACCESS_SCOPE_NAMES[c.scope] || c.scope)} · ${esc(c.days)} days${c.status !== 'Active' ? ` <span class="text-red-400">· ${c.status === 'Revoked' ? 'Cancelled' : esc(c.status)}</span>` : ''}</div>
+             <div class="text-[11px] text-[var(--fg-muted)]">${esc(c.used)}/${esc(c.seats)} used${c.label ? ' · ' + esc(c.label) : ''} · created ${esc(fmtDay(c.createdAt))}${c.redeemBy ? ' · redeem by ' + esc(fmtDay(c.redeemBy)) : ''}</div>
+             ${(c.redeemedBy || []).length ? `<div class="text-[11px] text-[var(--fg-muted)] break-words">Redeemed by: ${c.redeemedBy.map(esc).join(', ')}</div>` : ''}
+           </div>
+           ${c.status === 'Active' ? `<button data-id="${esc(c.id)}" data-hint="${esc(c.hint)}" onclick="revokeAccessCode(this.dataset.id, this.dataset.hint)" class="btn btn-danger py-1 px-2 text-xs shrink-0">Cancel code</button>` : ''}
+         </div>`).join('');
+    }
+    window.revokeAccessCode = async (id, hint) => {
+       if (!confirm('Cancel code …' + hint + '? Nobody new can redeem it; students who already used it keep their access.')) return;
+       const res = await api({ type: 'revokeAccessCode', email: state.email, token: state.token, id });
+       toast(res.message || (res.success ? 'Cancelled' : 'Failed'), res.success ? 'success' : 'error');
+       loadAccessCodes();
+    };
+    async function loadPremiumConfig() {
+       const el = $('premium-config');
+       el.innerHTML = skelRows(2, 40);
+       const res = await api({ type: 'getPremiumConfig', email: state.email, token: state.token });
+       if (!res.success) { el.innerHTML = `<p class="text-xs text-[var(--fg-muted)]">${esc(res.message === 'Invalid Request' ? 'Needs the v3.59 Code.gs in Apps Script.' : (res.message || 'Could not load.'))}</p>`; return; }
+       const row = (kind, key, label, sub, on) => `<label class="flex items-center gap-3 p-2 rounded-lg bg-[rgba(255,255,255,0.04)] cursor-pointer">
+            <input type="checkbox" class="premium-toggle" data-kind="${kind}" data-key="${esc(key)}" ${on ? 'checked' : ''} style="width:18px;height:18px;accent-color:#079b73;flex-shrink:0">
+            <span class="min-w-0 flex-1"><span class="text-sm">${esc(label)}</span>${sub ? `<span class="block text-[11px] text-[var(--fg-muted)]">${esc(sub)}</span>` : ''}</span>
+            ${on ? '<span class="text-[11px] px-2 py-0.5 rounded-full" style="background:rgba(245,158,11,.15);color:#b45309">Premium</span>' : '<span class="text-[11px] text-[var(--fg-muted)]">Free</span>'}
+          </label>`;
+       const head = (t) => `<div class="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">${t}</div>`;
+       const none = (t) => `<p class="text-xs text-[var(--fg-muted)]">${t}</p>`;
+       el.innerHTML = `<div>${head('Live Quiz')}${row('live', 'live', 'Joining a live quiz needs an access code', 'Hosting (admins) is never blocked', res.live)}</div>
+          <div>${head('Quiz sets')}<div class="space-y-1">${(res.sets || []).map(x => row('set', x.key, x.subject + ' — ' + (x.college || '(no set name)'), x.count + ' questions', x.premium)).join('') || none('No sets in the question bank yet.')}</div></div>
+          <div>${head('Study materials')}<div class="space-y-1">${(res.materials || []).map(m => row('material', m.id, m.name, m.category, m.premium)).join('') || none('No uploaded materials yet.')}</div></div>`;
+       el.querySelectorAll('.premium-toggle').forEach(cb => cb.onchange = async () => {
+          cb.disabled = true;
+          const r = await api({ type: 'setPremium', email: state.email, token: state.token, kind: cb.dataset.kind, key: cb.dataset.key, premium: cb.checked ? '1' : '0' });
+          toast(r.message || (r.success ? 'Saved' : 'Failed'), r.success ? 'success' : 'error');
+          loadPremiumConfig();
+       });
+    }
+    $('access-kind').onchange = () => {
+       const batch = $('access-kind').value === 'batch';
+       $('access-seats-wrap').classList.toggle('hidden', !batch);
+       $('access-seats-wrap').classList.toggle('flex', batch);
+       $('access-count').value = batch ? 1 : 10;
+       $('access-count').max = batch ? 20 : 200;
+    };
+    $('btn-access-refresh').onclick = () => { loadAccessCodes(); loadPremiumConfig(); };
+    $('btn-access-generate').onclick = async () => {
+       const kind = $('access-kind').value, count = $('access-count').value, days = $('access-days').value;
+       const p = { type: 'generateAccessCodes', email: state.email, token: state.token, kind, count, days,
+          scope: $('access-scope').value, label: $('access-label').value.trim(), redeemBy: $('access-redeem-by').value };
+       if (kind === 'batch') p.seats = $('access-seats').value;
+       const what = kind === 'batch' ? `${count} batch code(s) with ${p.seats} seats each` : `${count} single code(s)`;
+       if (!confirm(`Create ${what}, valid for ${days} days after redeeming (${ACCESS_SCOPE_NAMES[p.scope]})?`)) return;
+       const btn = $('btn-access-generate'); btn.disabled = true; btn.textContent = 'Creating…';
+       try {
+          const res = await api(p);
+          if (!res.success) return toast(res.message || 'Could not create codes', 'error');
+          lastCodes = res;
+          $('access-result').classList.remove('hidden');
+          $('access-result-msg').textContent = res.message;
+          $('access-result-codes').value = res.codes.join('\n');
+          toast(res.message, 'success');
+          loadAccessCodes();
+       } finally { btn.disabled = false; btn.textContent = 'Create codes'; }
+    };
+    $('btn-access-copy').onclick = async () => {
+       const t = $('access-result-codes');
+       try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); try { document.execCommand('copy'); } catch (e2) {} }
+       toast('Codes copied', 'success');
+    };
+    $('btn-access-csv').onclick = () => {
+       if (!lastCodes) return;
+       const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+       const rows = [['Code', 'Type', 'Seats', 'Valid days after redeeming', 'Unlocks', 'Label', 'Redeem by']].concat(lastCodes.codes.map(c =>
+          [c, lastCodes.kind, lastCodes.seats, lastCodes.days, ACCESS_SCOPE_NAMES[lastCodes.scope] || lastCodes.scope, lastCodes.label || '', lastCodes.redeemBy ? lastCodes.redeemBy.slice(0, 10) : '']));
+       const a = document.createElement('a');
+       a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+       a.download = 'access-codes-' + new Date().toISOString().slice(0, 10) + (lastCodes.label ? '-' + lastCodes.label.replace(/[^\w-]+/g, '_').slice(0, 30) : '') + '.csv';
+       document.body.appendChild(a); a.click(); a.remove();
+    };
+
     const quizKey = (q) => `${(q.subject||'').trim()}|${(q.college||q.level||'').trim()}|${q.qnumber ?? ''}|${String(q.q||'').slice(0,60)}`;
     const quizSeenKey = () => 'mcq_seen_' + (state.demo ? 'demo' : (state.email || 'anon'));
 
@@ -2689,6 +2895,11 @@ window.STUDY_RESOURCES = [];
        $('filter-level').value = '';
        updateSetOptions();
        syncResetBtn();
+    });
+    // v3.59: picking a locked (premium) set opens the Premium access card instead
+    $('filter-level').addEventListener('change', () => {
+       const v = $('filter-level').value;
+       if (v.indexOf(LOCKED_SET) === 0) { $('filter-level').value = ''; promptUnlock('“' + v.slice(LOCKED_SET.length) + '” is a premium set'); }
     });
     $('filter-level').addEventListener('change', syncResetBtn);
     $('btn-reset-filters').onclick = () => {

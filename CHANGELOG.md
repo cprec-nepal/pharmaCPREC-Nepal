@@ -5,6 +5,23 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.59 — 2026-11-27 · Premium access codes (sell access offline)
+- **What it does:** a super admin marks quiz sets, study materials and/or Live Quiz as **Premium**. Students then need an access code to use them; everything not marked stays free, and nothing is premium until a super admin ticks it.
+- **Students:** the dashboard has a **Premium access** card. They type the code (`ALH-XXXX-XXXX-XXXX`), press **Redeem code**, and see what is unlocked and until when.
+  - Premium sets appear in the Set list with a 🔒; choosing one opens the redeem box.
+  - Premium materials show **🔒 Unlock with an access code** instead of **Open**.
+  - The Live Quiz link asks for a code, and the live server refuses locked players (admins/hosts are never blocked).
+- **Super admins (Admin → Access codes):**
+  - Create **single** codes (one student each, up to 200 at a time) or **batch** codes (one code shared by a class/college, 2–2000 seats, up to 20 at a time).
+  - Choose how many days the access lasts after redeeming (30/90/180/365 or any 1–1095), what it unlocks (all, quiz sets, materials, Live Quiz), a label (buyer or payment ref) and an optional last redeem date.
+  - New codes are shown **once** — copy them or download the CSV. Only a scrambled hash is stored.
+  - See every code (seats used, who redeemed it) and **Cancel** codes. Cancelling stops new redemptions; students who already redeemed keep their access.
+  - Tick/untick what is premium under **Premium content**.
+- **Rules:** redeeming again adds days on top of current access; 5 wrong codes lock redeeming for 15 minutes; every action goes to the AuditLog (never the code itself).
+- **New sheets (created automatically):** `AccessCodes`, `Redemptions`, `PremiumContent`.
+- **Deploy:** paste the new `Code.gs` + `index.html` into Apps Script and deploy a new version, and redeploy the Worker (`npx wrangler deploy`) for the Live Quiz check.
+- Tests: backend 185, frontend 69, live 20.
+
 ## v3.58 — 2026-11-27 · Fix: live quiz layout broken by a cached stylesheet
 - **Symptom (owner screenshot):** after v3.57, the live quiz header was squeezed into a tall left column beside the role card, the icons were huge and the footer floated at the top right.
 - **Cause:** the browser had the new page but its 10-minute-cached copy of the old `live-quiz.css`, which lacked the new layout classes. The live site was serving the correct file.

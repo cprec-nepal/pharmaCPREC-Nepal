@@ -68,6 +68,7 @@ const USERS = {
   'sita@example.com': { name: 'Sita Sharma', admin: false },
   'ram@example.com': { name: 'Ram Thapa', admin: false },
   'hari@example.com': { name: 'Hari KC', admin: false },
+  'locked@example.com': { name: 'Locked Student', admin: false, liveLocked: true },
 };
 const verifyCalls = [];
 async function fakeVerify(email, token, wantAdmin) {
@@ -76,7 +77,7 @@ async function fakeVerify(email, token, wantAdmin) {
   if (!u) return { ok: false, message: 'User not found' };
   if (token === 'expired') return { ok: false, expired: true, message: 'Your session has expired — please sign in again.' };
   if (token !== 'tok-' + email) return { ok: false, message: 'Unauthorized' };
-  return { ok: true, name: u.name, isAdmin: u.admin };
+  return { ok: true, name: u.name, isAdmin: u.admin, liveLocked: !!u.liveLocked };
 }
 
 let T = 1_700_000_000_000;
@@ -149,6 +150,17 @@ test('only admins can host', async () => {
   assert.equal(verifyCalls.at(-1).wantAdmin, true);
   const h = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
   assert.equal(last(h, 'joined').role, 'host');
+});
+
+test('premium Live Quiz: a player without access is refused with a clear message (v3.59)', async () => {
+  const room = await makeRoom();
+  const ws = await connect(room, 'locked@example.com');
+  assert.match(last(ws, 'auth-failed').message, /Live Quiz is premium/);
+  assert.equal(ws.closeCode, 4003);
+  const ok = await connect(room, 'sita@example.com');
+  assert.equal(last(ok, 'joined').role, 'participant');
+  const v = await verifySession_({}, 'x@y.z', 't', false, async () => ({ text: async () => JSON.stringify({ success: true, profile: { fullName: 'X', liveLocked: true } }) }));
+  assert.equal(v.liveLocked, true);
 });
 
 test('second admin joins as participant while the host is online, takes over when the host is gone', async () => {
@@ -388,7 +400,7 @@ test('verifySession_: getProfile for identity, diagnose `sheets` for admin, erro
     return reply(map[u.searchParams.get('type')]);
   };
   let v = await verifySession_({}, 'sita@example.com', 't', false, fake({ getProfile: { success: true, profile: { fullName: 'Sita Sharma' } } }));
-  assert.deepEqual(v, { ok: true, name: 'Sita Sharma', isAdmin: false });
+  assert.deepEqual(v, { ok: true, name: 'Sita Sharma', isAdmin: false, liveLocked: false });
   assert.equal(seen.at(-1).origin + seen.at(-1).pathname, API_FALLBACK_);
   assert.equal(seen.at(-1).searchParams.get('email'), 'sita@example.com');
   assert.equal(seen.length, 1, 'no admin check for players');

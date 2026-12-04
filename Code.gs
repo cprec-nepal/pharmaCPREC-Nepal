@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.52";
+const APP_VERSION_ = "3.59";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -111,7 +111,11 @@ function handleRequest(e) {
       referrals: ss.getSheetByName("Referrals") || ss.insertSheet("Referrals"),
       pdfLib: ss.getSheetByName("PdfLibrary") || ss.insertSheet("PdfLibrary"),
       pdfChunks: ss.getSheetByName("PdfChunks") || ss.insertSheet("PdfChunks"),
-      audit: ss.getSheetByName("AuditLog") || ss.insertSheet("AuditLog")
+      audit: ss.getSheetByName("AuditLog") || ss.insertSheet("AuditLog"),
+      // v3.59: paid access — codes (hashed), who redeemed what, and which content is premium
+      access: ss.getSheetByName("AccessCodes") || ss.insertSheet("AccessCodes"),
+      redemptions: ss.getSheetByName("Redemptions") || ss.insertSheet("Redemptions"),
+      premium: ss.getSheetByName("PremiumContent") || ss.insertSheet("PremiumContent")
     };
 
     // --- ENSURE HEADERS ---
@@ -138,6 +142,9 @@ function handleRequest(e) {
     if (sheets.activity.getLastRow() === 0) sheets.activity.appendRow(["Date", "Email", "Action", "IP", "Location", "Token"]);
     if (sheets.backup.getLastRow() === 0) sheets.backup.appendRow(["Email", "Code", "Date", "D", "IP", "Location"]);
     if (sheets.audit.getLastRow() === 0) sheets.audit.appendRow(["Date", "Admin", "Action", "Target", "Details"]);
+    if (sheets.access.getLastRow() === 0) sheets.access.appendRow(["CodeHash", "Hint", "Type", "Seats", "Used", "Days", "Scope", "Label", "CreatedBy", "CreatedAt", "RedeemBy", "Status"]);
+    if (sheets.redemptions.getLastRow() === 0) sheets.redemptions.appendRow(["Date", "Email", "CodeHash", "Hint", "Scope", "Days", "StartsAt", "ExpiresAt", "Label"]);
+    if (sheets.premium.getLastRow() === 0) sheets.premium.appendRow(["Type", "Key", "Premium", "UpdatedBy", "UpdatedAt"]);
 
     const type = e.parameter.type;
     // v3.47: emails are matched case-insensitively and trimmed everywhere, so
@@ -515,6 +522,60 @@ function handleRequest(e) {
       }
     }
 
+    // =========================================
+    // ACCESS CODES & PREMIUM CONTENT (v3.59)
+    // =========================================
+    // • PremiumContent lists what is premium (Type set|material|live, Key).
+    //   Nothing is premium until a super admin marks it, so everything stays
+    //   free after the upgrade until the owner decides otherwise.
+    // • AccessCodes stores each code only as a SHA-256 hash plus its last 4
+    //   characters (hint). The full code is shown once, when generated.
+    //   Type single = 1 seat; batch = N seats (one per student).
+    // • Redemptions: one row per unlocked scope with its expiry date. A new
+    //   code for a scope the student already has extends it (days stack).
+    // • Admins and super admins always have full access.
+    const ACCESS_SCOPES_ = ["all", "quiz", "materials", "live"];
+    const SCOPE_LABEL_ = { all: "All premium content", quiz: "Premium quiz sets", materials: "Premium study materials", live: "Live Quiz" };
+    function codeNorm_(c) { return String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+    function codeHash_(c) { return sha256Hex_("alh-access:" + codeNorm_(c)); }
+    function newAccessCode_() {
+      const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I — easy to read out
+      const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random());
+      let t = "";
+      for (let i = 0; i < 12; i++) t += A.charAt(d[i] & 31); // 32 symbols → no bias; 60 bits
+      return "ALH-" + t.slice(0, 4) + "-" + t.slice(4, 8) + "-" + t.slice(8, 12);
+    }
+    function setKey_(subject, college) { return String(subject || "").trim() + " || " + String(college || "").trim(); }
+    function premiumCfg_() {
+      const cfg = { sets: {}, materials: {}, live: false };
+      const rows = sheets.premium.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][2]).toUpperCase() !== "TRUE") continue;
+        const t = String(rows[i][0] || ""), k = String(rows[i][1] || "");
+        if (t === "set" && k) cfg.sets[k] = true;
+        else if (t === "material" && k) cfg.materials[k] = true;
+        else if (t === "live") cfg.live = true;
+      }
+      return cfg;
+    }
+    function accessOf_(email) {
+      const out = { quiz: 0, materials: 0, live: 0 };
+      const rows = sheets.redemptions.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (em_(rows[i][1]) !== email) continue;
+        const exp = rows[i][7] ? new Date(rows[i][7]).getTime() : 0;
+        const sc = String(rows[i][4] || "");
+        if (out[sc] !== undefined && exp > out[sc]) out[sc] = exp;
+      }
+      return out;
+    }
+    function accessIso_(acc) {
+      const o = {};
+      Object.keys(acc).forEach(k => { o[k] = acc[k] > Date.now() ? new Date(acc[k]).toISOString() : ""; });
+      return o;
+    }
+    function superAdminOk_(email, token) { return isSuperAdmin(email) && isAdmin(email, token); }
+
     if (type === "getProfile") {
       const { email, token } = e.parameter;
       const rowIdx = getUserRow(email);
@@ -536,7 +597,16 @@ function handleRequest(e) {
           avatar: userData[15] || "",
           referralCode: userData[18] || generateReferralCode(email),
           referralsCount: userData[19] || 0,
-          totpEnabled: !!totpSecretOf_(userData)
+          totpEnabled: !!totpSecretOf_(userData),
+          // v3.59: premium access (ISO expiry per area, "" = none) and what is premium
+          ...(function () {
+            const cfg = premiumCfg_(), acc = accessOf_(em_(email)), adm = isAdmin(email, token);
+            return {
+              access: accessIso_(acc), accessAdmin: adm,
+              premium: { sets: Object.keys(cfg.sets).length, materials: Object.keys(cfg.materials).length, live: cfg.live },
+              liveLocked: cfg.live && !adm && !(acc.live > Date.now())
+            };
+          })()
         }
       });
     }
@@ -1117,7 +1187,20 @@ function handleRequest(e) {
       // v3.51: the bundled study sets live in StudySets.gs (server side) and
       // are no longer shipped inside the public page.
       const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
-      return sendJSON({ success: true, mcqs: studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())) });
+      const allQ = studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues()));
+      // v3.59: premium sets are sent only to students with quiz access; others
+      // get the set names and question counts so the app can show them locked.
+      const qcfg = premiumCfg_();
+      if (!Object.keys(qcfg.sets).length || isAdmin(e.parameter.email, e.parameter.token) || accessOf_(e.parameter.email).quiz > Date.now()) {
+        return sendJSON({ success: true, mcqs: allQ, locked: [] });
+      }
+      const lockedMap = {}, freeQ = [];
+      allQ.forEach(q => {
+        const k = setKey_(q.subject, q.college);
+        if (qcfg.sets[k]) { (lockedMap[k] = lockedMap[k] || { subject: String(q.subject || "").trim(), college: String(q.college || "").trim(), count: 0 }).count++; }
+        else freeQ.push(q);
+      });
+      return sendJSON({ success: true, mcqs: freeQ, locked: Object.keys(lockedMap).map(k => lockedMap[k]) });
     }
 
     if (type === "saveScore") {
@@ -1565,6 +1648,8 @@ function handleRequest(e) {
       if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
       const data = sheets.pdfLib.getDataRange().getValues();
       const entries = [];
+      const lcfg = premiumCfg_();
+      const matOk = isAdmin(email, token) || accessOf_(email).materials > Date.now();
       for (let i = 1; i < data.length; i++) {
         // Sheets auto-converts "TRUE"/"FALSE" text to booleans, so compare
         // case-insensitively and exclude only explicit FALSE (empty cell = active).
@@ -1574,7 +1659,9 @@ function handleRequest(e) {
           desc: String(data[i][3] || ""), sizeKb: Math.round((Number(data[i][4]) || 0) / 1024),
           parts: Number(data[i][5]) || 1, partChars: Number(data[i][6]) || 500000,
           uploadedAt: data[i][8] ? new Date(data[i][8]).toLocaleString() : "", by: String(data[i][7] || ""),
-          hash: String(data[i][10] || "")
+          hash: String(data[i][10] || ""),
+          premium: !!lcfg.materials[String(data[i][0])],
+          locked: !!lcfg.materials[String(data[i][0])] && !matOk
         });
       }
       return sendJSON({ success: true, entries: entries });
@@ -1583,6 +1670,9 @@ function handleRequest(e) {
     if (type === "getPdfChunk") {
       const { email, token, id, part } = e.parameter;
       if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      if (premiumCfg_().materials[String(id)] && !isAdmin(email, token) && !(accessOf_(email).materials > Date.now())) {
+        return sendJSON({ success: false, locked: true, message: "This is premium study material — redeem an access code to open it." });
+      }
       const data = sheets.pdfChunks.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(id) && Number(data[i][1]) === Number(part)) {
@@ -1616,6 +1706,160 @@ function handleRequest(e) {
         }
       }
       return sendJSON({ success: false, message: "PDF not found" });
+    }
+
+    // =========================================
+    // 4b. ACCESS CODES (v3.59)
+    // =========================================
+    // Student: redeem a code.
+    if (type === "redeemAccessCode") {
+      const { email, token } = e.parameter;
+      if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const rc = CacheService.getScriptCache(), failKey = "redeem_fail_" + email;
+      const fails = Number(rc.get(failKey)) || 0;
+      if (fails >= 5) return sendJSON({ success: false, message: "Too many wrong codes. Please wait 15 minutes and try again." });
+      const fail = (msg) => { rc.put(failKey, String(fails + 1), 900); return sendJSON({ success: false, message: msg }); };
+      const norm = codeNorm_(e.parameter.code);
+      if (norm.length < 8 || norm.length > 32) return fail("That code is not valid. Check it and try again.");
+      const hash = codeHash_(norm);
+      const codes = sheets.access.getDataRange().getValues();
+      let row = -1;
+      for (let i = 1; i < codes.length; i++) if (String(codes[i][0]) === hash) { row = i; break; }
+      if (row === -1) return fail("That code is not valid. Check it and try again.");
+      const c = codes[row];
+      if (String(c[11]) !== "Active") return sendJSON({ success: false, message: "This code has been cancelled. Please contact the seller." });
+      if (c[10] && new Date(c[10]).getTime() < Date.now()) return sendJSON({ success: false, message: "This code's redeem-by date has passed." });
+      const reds = sheets.redemptions.getDataRange().getValues();
+      for (let i = 1; i < reds.length; i++) if (String(reds[i][2]) === hash && em_(reds[i][1]) === email) return sendJSON({ success: false, message: "You have already used this code." });
+      const seats = Number(c[3]) || 1, used = Number(c[4]) || 0;
+      if (used >= seats) return sendJSON({ success: false, message: "This code has already been used" + (seats > 1 ? " by all " + seats + " students." : ".") });
+      const days = Math.max(1, Number(c[5]) || 30), scope = ACCESS_SCOPES_.indexOf(String(c[6])) !== -1 ? String(c[6]) : "all";
+      const acc = accessOf_(email), now = Date.now();
+      let until = 0;
+      (scope === "all" ? ["quiz", "materials", "live"] : [scope]).forEach(sc => {
+        const start = Math.max(now, acc[sc] || 0), exp = start + days * 86400000;
+        sheets.redemptions.appendRow([new Date(), email, hash, String(c[1]), sc, days, new Date(start), new Date(exp), safe_(String(c[7] || ""))]);
+        acc[sc] = exp; until = Math.max(until, exp);
+      });
+      sheets.access.getRange(row + 1, 5).setValue(used + 1);
+      rc.remove(failKey);
+      audit_(email, "redeemAccessCode", "…" + String(c[1]), JSON.stringify({ scope, days, seat: (used + 1) + "/" + seats }));
+      return sendJSON({ success: true, scope, days, until: new Date(until).toISOString(), access: accessIso_(acc),
+        message: SCOPE_LABEL_[scope] + " unlocked until " + Utilities.formatDate(new Date(until), "Asia/Kathmandu", "d MMM yyyy") + "." });
+    }
+
+    // Super admin: create codes. The plain codes are returned ONCE and never stored.
+    if (type === "generateAccessCodes") {
+      const { email, token } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can create access codes." });
+      const kind = e.parameter.kind === "batch" ? "batch" : "single";
+      const count = Math.floor(Number(e.parameter.count) || 1);
+      const seats = kind === "batch" ? Math.floor(Number(e.parameter.seats) || 0) : 1;
+      const days = Math.floor(Number(e.parameter.days) || 0);
+      const scope = String(e.parameter.scope || "all");
+      const label = String(e.parameter.label || "").trim().slice(0, 80);
+      if (kind === "single" && (count < 1 || count > 200)) return sendJSON({ success: false, message: "Create between 1 and 200 single codes at a time." });
+      if (kind === "batch" && (count < 1 || count > 20)) return sendJSON({ success: false, message: "Create between 1 and 20 batch codes at a time." });
+      if (kind === "batch" && (seats < 2 || seats > 2000)) return sendJSON({ success: false, message: "A batch code needs 2–2000 seats." });
+      if (days < 1 || days > 1095) return sendJSON({ success: false, message: "Validity must be 1–1095 days." });
+      if (ACCESS_SCOPES_.indexOf(scope) === -1) return sendJSON({ success: false, message: "Unknown access type." });
+      let redeemBy = "";
+      if (e.parameter.redeemBy) {
+        const m = String(e.parameter.redeemBy).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return sendJSON({ success: false, message: "Redeem-by date must look like 2027-03-31." });
+        redeemBy = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 18, 14, 59)); // 23:59:59 Nepal time
+        if (isNaN(redeemBy.getTime()) || redeemBy.getTime() < Date.now()) return sendJSON({ success: false, message: "Redeem-by date must be in the future." });
+      }
+      const existing = {};
+      sheets.access.getDataRange().getValues().forEach(r => { existing[String(r[0])] = true; });
+      const plain = [], rows = [], now = new Date();
+      while (plain.length < count) {
+        const code = newAccessCode_(), h = codeHash_(code);
+        if (existing[h]) continue;
+        existing[h] = true;
+        plain.push(code);
+        rows.push([h, code.slice(-4), kind, seats, 0, days, scope, safe_(label), email, now, redeemBy, "Active"]);
+      }
+      sheets.access.getRange(sheets.access.getLastRow() + 1, 1, rows.length, 12).setValues(rows);
+      audit_(email, "generateAccessCodes", label || "(no label)", JSON.stringify({ kind, count, seats, days, scope, redeemBy: redeemBy ? redeemBy.toISOString() : "" }));
+      return sendJSON({ success: true, codes: plain, kind, seats, days, scope, label, redeemBy: redeemBy ? redeemBy.toISOString() : "",
+        message: count + " code" + (count === 1 ? "" : "s") + " created. Copy or download them now — they cannot be shown again." });
+    }
+
+    // Super admin: list codes (hint only) with seat use and who redeemed.
+    if (type === "listAccessCodes") {
+      const { email, token } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can view access codes." });
+      const by = {};
+      const reds = sheets.redemptions.getDataRange().getValues();
+      for (let i = 1; i < reds.length; i++) {
+        const h = String(reds[i][2]), who = em_(reds[i][1]);
+        (by[h] = by[h] || []).indexOf(who) === -1 && by[h].push(who);
+      }
+      const codes = sheets.access.getDataRange().getValues();
+      const list = [];
+      for (let i = codes.length - 1; i >= 1 && list.length < 500; i--) {
+        const c = codes[i], h = String(c[0]);
+        if (!h) continue;
+        list.push({ id: h.slice(0, 16), hint: String(c[1]), kind: String(c[2]), seats: Number(c[3]) || 1, used: Number(c[4]) || 0,
+          days: Number(c[5]) || 0, scope: String(c[6]), label: String(c[7] || ""), createdBy: String(c[8] || ""),
+          createdAt: c[9] ? new Date(c[9]).toISOString() : "", redeemBy: c[10] ? new Date(c[10]).toISOString() : "",
+          status: String(c[11] || ""), redeemedBy: (by[h] || []).slice(0, 200) });
+      }
+      return sendJSON({ success: true, codes: list });
+    }
+
+    // Super admin: cancel a code (no new redemptions; students who already redeemed keep their access).
+    if (type === "revokeAccessCode") {
+      const { email, token, id } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can cancel access codes." });
+      const key = String(id || "");
+      if (!/^[0-9a-f]{16}$/.test(key)) return sendJSON({ success: false, message: "Unknown code." });
+      const codes = sheets.access.getDataRange().getValues();
+      for (let i = 1; i < codes.length; i++) {
+        if (String(codes[i][0]).slice(0, 16) === key) {
+          sheets.access.getRange(i + 1, 12).setValue("Revoked");
+          audit_(email, "revokeAccessCode", "…" + String(codes[i][1]), String(codes[i][7] || ""));
+          return sendJSON({ success: true, message: "Code …" + String(codes[i][1]) + " cancelled. Students who already redeemed it keep their access." });
+        }
+      }
+      return sendJSON({ success: false, message: "Unknown code." });
+    }
+
+    // Super admin: what is premium (sets from the server bank, uploaded materials, Live Quiz).
+    if (type === "getPremiumConfig") {
+      const { email, token } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can change premium content." });
+      const cfg = premiumCfg_();
+      const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
+      const counts = {};
+      studySets.concat(parseMcqSheet_(sheets.mcq.getDataRange().getValues())).forEach(q => {
+        const k = setKey_(q.subject, q.college);
+        (counts[k] = counts[k] || { subject: String(q.subject || "").trim(), college: String(q.college || "").trim(), count: 0 }).count++;
+      });
+      const sets = Object.keys(counts).sort().map(k => ({ key: k, subject: counts[k].subject, college: counts[k].college, count: counts[k].count, premium: !!cfg.sets[k] }));
+      const lib = sheets.pdfLib.getDataRange().getValues(), materials = [];
+      for (let i = 1; i < lib.length; i++) {
+        if (String(lib[i][9]).toUpperCase() === "FALSE") continue;
+        materials.push({ id: String(lib[i][0]), name: String(lib[i][1]), category: String(lib[i][2] || "Notes"), premium: !!cfg.materials[String(lib[i][0])] });
+      }
+      return sendJSON({ success: true, sets, materials, live: cfg.live });
+    }
+
+    if (type === "setPremium") {
+      const { email, token } = e.parameter;
+      if (!superAdminOk_(email, token)) return sendJSON({ success: false, message: "Only super admins can change premium content." });
+      const kind = String(e.parameter.kind || ""), on = e.parameter.premium === "1";
+      if (["set", "material", "live"].indexOf(kind) === -1) return sendJSON({ success: false, message: "Unknown item." });
+      const key = kind === "live" ? "live" : String(e.parameter.key || "").trim().slice(0, 300);
+      if (!key) return sendJSON({ success: false, message: "Unknown item." });
+      const rows = sheets.premium.getDataRange().getValues();
+      let found = -1;
+      for (let i = 1; i < rows.length; i++) if (String(rows[i][0]) === kind && String(rows[i][1]) === key) { found = i + 1; break; }
+      if (found > 0) sheets.premium.getRange(found, 3, 1, 3).setValues([[on ? "TRUE" : "FALSE", email, new Date()]]);
+      else sheets.premium.appendRow([kind, safe_(key), on ? "TRUE" : "FALSE", email, new Date()]);
+      audit_(email, "setPremium", kind + ": " + key, on ? "premium" : "free");
+      return sendJSON({ success: true, message: (kind === "live" ? "Live Quiz" : key) + (on ? " is now premium." : " is now free.") });
     }
 
     // =========================================

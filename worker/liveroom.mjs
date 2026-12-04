@@ -239,6 +239,10 @@ export class LiveRoom {
     if (att.want === 'host' && !v.isAdmin) {
       return this.refuse_(ws, 'Only admins can host a live quiz. Choose "Join a quiz" instead.');
     }
+    // v3.59: when the owner makes Live Quiz premium, players need Live Quiz access (admins never locked).
+    if (att.want !== 'host' && v.liveLocked) {
+      return this.refuse_(ws, 'Live Quiz is premium. Redeem an access code on your dashboard (Premium access) to join.');
+    }
 
     const pid = await pidOf_(email);
     const name = sanitizeName_(v.name || email.split('@')[0]);
@@ -533,7 +537,7 @@ export async function verifySession_(env, email, token, wantAdmin, fetchImpl) {
     const d = await call('diagnose');
     isAdmin = !!(d && d.success && d.sheets);
   }
-  return { ok: true, name: p.profile.fullName || email.split('@')[0], isAdmin };
+  return { ok: true, name: p.profile.fullName || email.split('@')[0], isAdmin, liveLocked: !!p.profile.liveLocked };
 }
 
 // ── pure helpers (exported for unit testing) ──
