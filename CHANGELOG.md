@@ -5,6 +5,18 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.57 — 2026-11-27 · Live quiz: logo and UI polish
+- **Header:** the Aushadhi logo (`assets/logo-mark-128.png`, same mark as the main app) in a white card header that links back to the app. Phones see a shorter "Live Quiz" title; computers also get a **← Dashboard** button.
+- **Connection badge:** shows a coloured status dot (grey disconnected, amber connecting, green connected).
+- **Look:**
+  - The soft emerald/blue background from the main app, and rounded cards with light borders.
+  - Icons on the Host/Join choices and on the file drop area.
+  - Bigger primary buttons, and emerald focus rings on inputs.
+- **Host:** the room code sits in a highlighted box next to **Start quiz**. Roster and leaderboard rows alternate colours, with the leader highlighted.
+- **Players:** a large centred room-code input, a timer pill, and rounded answer buttons.
+- **Footer:** © CPREC Nepal · Aushadhi License Hub · version · Privacy · Terms.
+- `live-quiz.css` rebuilt (Tailwind 3). The page still loads only its own files, and the security policy is unchanged.
+
 ## v3.56 — 2026-11-27 · Live quiz connected to the Cloudflare Worker
 - `live-quiz.html` now points at the production Worker: `<meta name="live-server" content="https://pharmacprec-nepal.mthapaliya0512.workers.dev">`. Students and admins on aushadhi.cprecnepal.org.np (GitHub Pages) connect to the live server there, using the same sign-in as the main app.
 - Security policy narrowed: the page may open a socket to that one Worker only (`connect-src 'self' wss://pharmacprec-nepal.mthapaliya0512.workers.dev`), instead of any `wss:` address. The Worker's own page policy (`LIVE_CSP`) allows the same, so it keeps working if the domain is later routed through the Worker.

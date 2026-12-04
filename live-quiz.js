@@ -293,7 +293,7 @@
     m.options.forEach((opt, i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'w-full text-left border-2 border-slate-200 rounded-lg px-4 py-3 hover:border-emerald-400 transition';
+      b.className = 'w-full text-left bg-white border-2 border-slate-200 rounded-xl px-4 py-3 font-medium hover:border-emerald-400 hover:bg-emerald-50 transition';
       b.textContent = letter(i) + '. ' + opt;
       b.addEventListener('click', () => {
         if (myPick !== null) return;
@@ -309,7 +309,7 @@
   function revealAnswer(m) {
     lockOptions();
     document.querySelectorAll('#q-options button').forEach((b, i) => {
-      b.classList.remove('ring-slate-400', 'hover:border-emerald-400');
+      b.classList.remove('ring-slate-400', 'hover:border-emerald-400', 'hover:bg-emerald-50');
       if (i === m.answer) b.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-50');
       else if (i === m.yourAnswer) b.classList.add('ring-2', 'ring-red-400', 'bg-red-50');
       else b.classList.add('opacity-50');
