@@ -19,6 +19,8 @@ end of [`SOP.md`](SOP.md).
   - Spelling and botanical-name fixes: Cell wall, renin, insulin aspart, formulary, Category C, Tinnitus, Vinca rosea, Berberis aristata, Auranofin, Valeriana jatamansi, Mahonia, Fanconi, Krebs, officinalis, Asparagus racemosus, ±5%, and others.
   - No answer keys were changed. Apply the same edits to the private NPC master before regenerating `mcqs-npc-data.js`.
 - The workflow uses `actions/upload-artifact@v7` (Node 24).
+- **Automatic tests on GitHub** (`.github/workflows/tests.yml`): every pull request and every push to main runs all tests, and checks that `index.html` was rebuilt after editing the bundled data.
+- More NPC spelling fixes: Liliaceae, thermolabile, complexation, Michaelis-Menten, Co-trimoxazole, and the riboflavin question wording.
 
 ## v3.66 — 2026-11-27 · Daily Facebook "Question of the Day"
 - **A Facebook post is made automatically every morning at 07:00 Nepal time** (GitHub Actions → *Daily Facebook post*):
