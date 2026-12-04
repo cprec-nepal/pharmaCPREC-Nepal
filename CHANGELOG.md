@@ -5,6 +5,11 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.56 — 2026-11-27 · Live quiz connected to the Cloudflare Worker
+- `live-quiz.html` now points at the production Worker: `<meta name="live-server" content="https://pharmacprec-nepal.mthapaliya0512.workers.dev">`. Students and admins on aushadhi.cprecnepal.org.np (GitHub Pages) connect to the live server there, using the same sign-in as the main app.
+- Security policy narrowed: the page may open a socket to that one Worker only (`connect-src 'self' wss://pharmacprec-nepal.mthapaliya0512.workers.dev`), instead of any `wss:` address. The Worker's own page policy (`LIVE_CSP`) allows the same, so it keeps working if the domain is later routed through the Worker.
+- New worker test checks that the address and both policies stay in sync (worker tests: 21).
+
 ## v3.55 — 2026-11-27 · Live Quiz in the app
 - **Sidebar:** new **Live Quiz** item (marked NEW) for every signed-in user. It opens `live-quiz.html`, which uses the same sign-in.
 - **Admin panel:** a **Live Quiz** card at the top with a **Host a live quiz** button (`live-quiz.html#host`).

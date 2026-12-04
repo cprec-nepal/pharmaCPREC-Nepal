@@ -60,4 +60,14 @@ ok('/live/ws rejects a bad room code', r.status === 400);
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/create', { method: 'POST' }), env);
 const rc = await r.json();
 ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.headers.get('cache-control') === 'no-store');
+// v3.56: GitHub Pages copy of live-quiz.html points at the production Worker; both CSPs must allow that socket.
+{
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../live-quiz.html', import.meta.url), 'utf8');
+  const srv = (page.match(/<meta name="live-server" content="([^"]*)"/) || [])[1] || '';
+  const wss = srv.replace(/^https:/, 'wss:');
+  const liveCsp = (await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.html'), {})).headers.get('content-security-policy') || '';
+  const metaCsp = (page.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1] || '';
+  ok('live-server is an https workers.dev address allowed by the page CSP and LIVE_CSP (v3.56)', /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(srv) && metaCsp.includes('connect-src \'self\' ' + wss + ';') && liveCsp.includes('connect-src \'self\' ' + wss + ';'));
+}
 process.exit(f ? 1 : 0);
