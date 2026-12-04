@@ -108,3 +108,11 @@ test('publish: posts once a day, comments yesterday\'s answer, keeps the post id
   await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env: {}, fetchImpl: fake, log: () => {} });
   assert.equal(calls.length, 0);
 });
+
+test('fbCreds cleans hand-pasted secrets', async () => {
+  const { fbCreds } = await import('../tools/daily-post.mjs');
+  const c = fbCreds({ FB_PAGE_ID: ' "1452178794652745](https://developers.facebook.com/x?a=1#)" ', FB_PAGE_TOKEN: ' "EAGabc\n123", ' });
+  assert.equal(c.id, '1452178794652745');
+  assert.equal(c.token, 'EAGabc123');
+  assert.deepEqual(fbCreds({}), { id: '', token: '' });
+});

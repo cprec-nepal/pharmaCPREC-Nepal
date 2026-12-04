@@ -199,8 +199,19 @@ export async function render(page, outFile) {
 }
 
 // ---------- Facebook ----------
+// Secrets pasted by hand often carry spaces, quotes or a copied link — clean them.
+export function fbCreds(env = process.env) {
+  const id = String(env.FB_PAGE_ID || '').replace(/\(.*$/, '').replace(/\D/g, '');
+  const token = String(env.FB_PAGE_TOKEN || '').trim().replace(/^["'\s]+|["',\s]+$/g, '').replace(/^access_token\s*[:=]\s*["']?/i, '').replace(/\s+/g, '');
+  return { id, token };
+}
+// Facebook's own words, plus the code, so the run annotation says what to fix.
+function fbError(j, r) {
+  const e = (j && j.error) || {};
+  return (e.message || ('HTTP ' + r.status)) + (e.code ? ` (code ${e.code}${e.error_subcode ? '/' + e.error_subcode : ''}${e.type ? ', ' + e.type : ''})` : '');
+}
 export async function postToFacebook(file, message, env = process.env, fetchImpl = fetch) {
-  const id = env.FB_PAGE_ID, token = env.FB_PAGE_TOKEN;
+  const { id, token } = fbCreds(env);
   if (!id || !token) return { skipped: true, reason: 'FB_PAGE_ID / FB_PAGE_TOKEN not set — image and caption made for posting by hand.' };
   const form = new FormData();
   form.append('source', new Blob([fs.readFileSync(file)], { type: 'image/png' }), path.basename(file));
@@ -209,7 +220,7 @@ export async function postToFacebook(file, message, env = process.env, fetchImpl
   form.append('access_token', token);
   const r = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(id)}/photos`, { method: 'POST', body: form });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error('Facebook refused the post: ' + ((j.error && j.error.message) || r.status));
+  if (!r.ok || j.error) throw new Error('Facebook refused the post: ' + fbError(j, r));
   return { id: j.post_id || j.id };
 }
 
@@ -222,10 +233,10 @@ export function answerComment(y) {
 export async function commentOnPost(postId, message, env = process.env, fetchImpl = fetch) {
   const form = new FormData();
   form.append('message', message);
-  form.append('access_token', env.FB_PAGE_TOKEN);
+  form.append('access_token', fbCreds(env).token);
   const r = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}/comments`, { method: 'POST', body: form });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error((j.error && j.error.message) || String(r.status));
+  if (!r.ok || j.error) throw new Error(fbError(j, r));
   return j.id;
 }
 // Everything for one day on Facebook: today's photo post (once per day, never
@@ -234,7 +245,7 @@ export async function commentOnPost(postId, message, env = process.env, fetchImp
 export async function publish({ img, cap, date, today, prev, env = process.env, fetchImpl = fetch, force = false, log = console.log }) {
   const rec = { date, n: today.n, q: today.q };
   if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId; // re-run the same day: keep the id
-  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
+  if (!fbCreds(env).id || !fbCreds(env).token) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
   if (rec.fbPostId && !force) { log(`Already posted today (${rec.fbPostId}) — not posting twice.`); return rec; }
   const r = await postToFacebook(img, cap, env, fetchImpl);
   rec.fbPostId = r.id; rec.postedAt = new Date().toISOString();
@@ -271,12 +282,12 @@ async function main() {
   let failed = null;
   if (argv.includes('--post')) {
     try { rec = await publish({ img, cap, date, today, prev, force: argv.includes('--force') }); }
-    catch (e) { failed = e; } // still save today.json + the download files, then fail the run
+    catch (e) { failed = e; rec.postError = String(e.message || e).slice(0, 300); } // still save today.json + the download files, then fail the run
   }
   // today.json is written last, so it carries the Facebook post id for tomorrow's answer comment
   fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify(rec, null, 1) + '\n');
   if (failed) throw failed;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(e => { console.error(e.message || e); process.exit(1); });
+  main().catch(e => { console.error('::error::' + String(e.message || e).replace(/\r?\n/g, ' ')); process.exit(1); });
 }
