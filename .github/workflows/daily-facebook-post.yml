@@ -75,7 +75,7 @@ jobs:
           gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
             --notes "Today's Question of the Day image and caption, replaced every morning at 07:00 Nepal time. Download today.png and caption.txt." --latest=false
           gh release upload daily-post daily-post/today.png daily-post/caption.txt daily-post/today.json --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
         with:
           name: daily-post

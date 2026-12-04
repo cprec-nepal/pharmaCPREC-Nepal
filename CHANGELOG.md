@@ -5,6 +5,21 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.67 — 2026-12-04
+
+- **Daily Facebook post is fully automatic.**
+  - Posts every day at 07:00 Nepal time, never twice on the same date.
+  - Comments yesterday's answer under yesterday's post.
+  - Cleans up pasted secrets and detects a personal token, switching to the Page token with a warning.
+  - Shows Facebook's exact error on the run page.
+  - A repeat run checks the token without posting.
+- **Docs:** complete SOP in `docs/SOP-DAILY-FACEBOOK-POST.md`; Facebook setup click by click in `docs/FACEBOOK-AUTOPOST.md`.
+- **NPC question set corrected** (website quiz and daily posts):
+  - Bacterial growth question: three options were antibiotic names; they are now Lag, Stationary and Death phase.
+  - Spelling and botanical-name fixes: Cell wall, renin, insulin aspart, formulary, Category C, Tinnitus, Vinca rosea, Berberis aristata, Auranofin, Valeriana jatamansi, Mahonia, Fanconi, Krebs, officinalis, Asparagus racemosus, ±5%, and others.
+  - No answer keys were changed. Apply the same edits to the private NPC master before regenerating `mcqs-npc-data.js`.
+- The workflow uses `actions/upload-artifact@v7` (Node 24).
+
 ## v3.66 — 2026-11-27 · Daily Facebook "Question of the Day"
 - **A Facebook post is made automatically every morning at 07:00 Nepal time** (GitHub Actions → *Daily Facebook post*):
   - **The image** (1080×1350, Facebook portrait) has the Aushadhi / CPREC Nepal logo, "Question of the Day #N", the question with options A–D, **"Comment the correct answer A, B, C or D below!"**, the website and support@aushadhi.cprecnepal.org.np.
