@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.61');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.62');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -452,6 +452,21 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   ok('…premium material locked again', call({ type: 'getPdfChunk', email: 'buyer3@x.np', token: 'tok-buyer3', id: 'doc-prem', part: '0' }).locked === true);
   ok('…removal audited', book.AuditLog.rows.some(r => r[2] === 'revokeAccessCode' && /access removed \(6\)/.test(r[4])));
   ok('quiz-only buyer (different code) keeps access', call({ type: 'getProfile', ...B }).profile.access.quiz !== '');
+  // v3.62: manish.thapaliya@cprecnepal.org.np is a super admin even though the sheet row says "User"
+  {
+    clearCache();
+    const MT = 'manish.thapaliya@cprecnepal.org.np';
+    book.EmailVerifications.appendRow([MT, '482913', 'Verified', now, '', 1, '', 'No', '', 'User', 'Manish Thapaliya', '', '', '', '', '', '', '', 'MT01', 0]);
+    const li = call({ type: 'verifyCode', email: 'Manish.Thapaliya@cprecnepal.org.np', code: '482913' });
+    ok('new super admin signs in as Admin (sheet role still "User")', li.success && li.role === 'Admin' && !!li.token, li);
+    const MS = { email: MT, token: li.token };
+    ok('…can open Premium content and list codes', call({ type: 'getPremiumConfig', ...MS }).success && call({ type: 'listAccessCodes', ...MS }).success);
+    const gm = call({ type: 'generateAccessCodes', ...MS, kind: 'single', count: 1, days: 30, scope: 'quiz', label: 'MT test' });
+    ok('…can generate access codes', gm.success && gm.codes.length === 1, gm);
+    ok('…gets the full admin report from diagnose', !!call({ type: 'diagnose', ...MS }).sheets);
+    ok('wrong token for the super admin email is still refused', !call({ type: 'getPremiumConfig', email: MT, token: 'nope' }).success);
+    ok('an ordinary user with a similar email is not a super admin', !call({ type: 'getPremiumConfig', email: 'buyer@x.np', token: 'tok-buyer' }).success);
+  }
   delete global.STUDY_SETS_DATA_;
 }
 done();

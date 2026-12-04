@@ -5,6 +5,11 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.62 — 2026-11-27 · New super admin: manish.thapaliya@cprecnepal.org.np
+- **Added `manish.thapaliya@cprecnepal.org.np` as a super admin**, alongside admin@cprecnepal.org.np and manish.pharma0512@gmail.com. Super admins can create access codes, choose premium content and create admins (`isSuperAdmin` in `Code.gs` enforces it; `SUPER_ADMINS` in `index.html` shows the sections).
+- **Super admins are always Admin:** a super-admin email with a valid sign-in now counts as Admin even if its sheet row still says "User", and it signs in with the Admin role. Admin sign-in security (password + emailed code / authenticator) applies.
+- Tests: backend 200, frontend 81.
+
 ## v3.61 — 2026-11-27 · Access codes easier to find and always responsive
 - **Sidebar shortcut:** super admins get an **Access codes** item in the left menu that jumps straight to the code generator.
 - **Other admins** now see a note explaining that only super admins (admin@cprecnepal.org.np, manish.pharma0512@gmail.com) can create codes, instead of the section silently missing.
