@@ -589,7 +589,8 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 2. It puts both on the GitHub release **daily-post**. The links never change:
    - https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png
    - https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt
-3. It posts to the Facebook Page, if the secrets below are set.
+3. If the secrets below are set, it posts to the Facebook Page — **never twice on the same day** — and **comments yesterday's answer** under yesterday's post ("✅ Correct answer: B) … 💡 explanation").
+4. If Facebook refuses, the run fails with Facebook's message and GitHub emails the repo admins. The image and caption are still on the download links, so you can post by hand that day.
 
 **Post by hand:**
 1. Admin panel → *Daily Facebook post* → **Download image** and **Caption text**.
@@ -598,7 +599,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 
 **Post automatically (one-time setup, about 15 minutes, by the Page admin):**
 1. Go to https://developers.facebook.com → **My Apps → Create app** → type *Business* (or "Other → Business"). Name it e.g. "Aushadhi daily post".
-2. In **Tools → Graph API Explorer**, choose the app and select *Get User Access Token* with the permissions **pages_show_list, pages_read_engagement, pages_manage_posts**. Generate it and log in as a Page admin.
+2. In **Tools → Graph API Explorer**, choose the app and select *Get User Access Token* with the permissions **pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement** (the last one lets it comment the answer). Generate it and log in as a Page admin.
 3. Make the token long-lived:
    - Open **Access Token Debugger → Extend Access Token** to get a 60-day user token.
    - In the Explorer, call `GET /me/accounts` with it.
@@ -610,7 +611,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 6. If Facebook refuses, the run fails with Facebook's message, e.g. an expired token. Repeat steps 2–4.
 
 **Notes:**
-- The scheduled run posts automatically once the secrets exist. A manual run only posts when the box is ticked.
+- The scheduled run posts automatically once the secrets exist. A manual run only posts when the box is ticked, and it skips a day that was already posted unless *Post again* is ticked.
 - GitHub pauses scheduled workflows in a repository with no commits for 60 days. Re-enable it in the Actions tab if that happens.
 - Questions come from the public NPC model set, in a fixed order with no repeats until all have been used.
 - For a special day, add a dated question to `social/daily-questions.json` (`social/README.md`). It is public, so never put premium questions there.

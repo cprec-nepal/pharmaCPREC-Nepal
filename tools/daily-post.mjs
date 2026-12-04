@@ -8,7 +8,9 @@
  *
  *   node tools/daily-post.mjs                    # today (Nepal time) → daily-post/
  *   node tools/daily-post.mjs --date 2026-12-25  # any day (same question every time)
- *   node tools/daily-post.mjs --post             # …and publish to the Facebook Page
+ *   node tools/daily-post.mjs --post             # …publish to the Facebook Page (once a day;
+ *                                                #    --force posts again) and comment
+ *                                                #    yesterday's answer under yesterday's post
  *
  * Questions: the public NPC model set (mcqs-npc-data.js — already bundled in
  * the website), in a fixed seeded order, so the same date always gives the
@@ -21,6 +23,7 @@
  * Publishing (--post) needs two environment variables (GitHub secrets):
  *   FB_PAGE_ID     the numeric Facebook Page id
  *   FB_PAGE_TOKEN  a Page access token with pages_manage_posts
+ *                  (+ pages_manage_engagement for the answer comment)
  * Without them the image and caption are still made (download and post by hand).
  *
  * Rendering uses Chrome through puppeteer-core: set CHROME_PATH, or it tries
@@ -210,6 +213,40 @@ export async function postToFacebook(file, message, env = process.env, fetchImpl
   return { id: j.post_id || j.id };
 }
 
+// Answer for yesterday's post, as a comment under that post.
+export function answerComment(y) {
+  const L = ['A', 'B', 'C', 'D'];
+  return [`✅ Correct answer: ${y.answer}) ${y.options[L.indexOf(y.answer)]}`, y.explanation ? `💡 ${y.explanation}` : '',
+    `🧠 Today's Question of the Day is up on our page — try it!`, `📚 https://${SITE}`].filter(Boolean).join('\n\n');
+}
+export async function commentOnPost(postId, message, env = process.env, fetchImpl = fetch) {
+  const form = new FormData();
+  form.append('message', message);
+  form.append('access_token', env.FB_PAGE_TOKEN);
+  const r = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}/comments`, { method: 'POST', body: form });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error((j.error && j.error.message) || String(r.status));
+  return j.id;
+}
+// Everything for one day on Facebook: today's photo post (once per day, never
+// twice), then the answer as a comment under yesterday's post. Returns the
+// record to keep in today.json.
+export async function publish({ img, cap, date, today, prev, env = process.env, fetchImpl = fetch, force = false, log = console.log }) {
+  const rec = { date, n: today.n, q: today.q };
+  if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId; // re-run the same day: keep the id
+  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
+  if (rec.fbPostId && !force) { log(`Already posted today (${rec.fbPostId}) — not posting twice.`); return rec; }
+  const r = await postToFacebook(img, cap, env, fetchImpl);
+  rec.fbPostId = r.id; rec.postedAt = new Date().toISOString();
+  log(`Posted to Facebook: ${r.id}`);
+  const yd = new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  if (prev && prev.date === yd && prev.fbPostId && prev.q) {
+    try { log('Answer commented on yesterday\'s post: ' + await commentOnPost(prev.fbPostId, answerComment(prev.q), env, fetchImpl)); rec.answeredPrev = true; }
+    catch (e) { log('::warning::Could not comment the answer on yesterday\'s post (needs pages_manage_engagement): ' + e.message); }
+  }
+  return rec;
+}
+
 // ---------- CLI ----------
 async function main() {
   const argv = process.argv.slice(2), get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ''; };
@@ -228,12 +265,17 @@ async function main() {
   fs.writeFileSync(path.join(out, `caption-${date}.txt`), cap + '\n');
   fs.copyFileSync(img, path.join(out, 'today.png'));
   fs.writeFileSync(path.join(out, 'caption.txt'), cap + '\n');
-  fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify({ date, n: today.n, q: today.q }, null, 1) + '\n');
   console.log(`Day #${today.n} (${date}) — pool ${list.length} questions\n${img}\n\n${cap}\n`);
+  let rec = { date, n: today.n, q: today.q };
+  if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId;
+  let failed = null;
   if (argv.includes('--post')) {
-    const r = await postToFacebook(img, cap);
-    console.log(r.skipped ? r.reason : `Posted to Facebook: ${r.id}`);
+    try { rec = await publish({ img, cap, date, today, prev, force: argv.includes('--force') }); }
+    catch (e) { failed = e; } // still save today.json + the download files, then fail the run
   }
+  // today.json is written last, so it carries the Facebook post id for tomorrow's answer comment
+  fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify(rec, null, 1) + '\n');
+  if (failed) throw failed;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(e => { console.error(e.message || e); process.exit(1); });

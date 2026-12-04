@@ -79,3 +79,32 @@ test('Facebook: skipped without secrets, photo upload with them, errors reported
   assert.ok(seen.form.get('source') instanceof Blob);
   await assert.rejects(dp.postToFacebook(f, 'x', { FB_PAGE_ID: '1', FB_PAGE_TOKEN: 't' }, async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'Invalid OAuth access token' } }) })), /Invalid OAuth/);
 });
+
+test('publish: posts once a day, comments yesterday\'s answer, keeps the post id', async () => {
+  const f = path.join(os.tmpdir(), 'dp-pub.png'); fs.writeFileSync(f, Buffer.from([137, 80, 78, 71]));
+  const env = { FB_PAGE_ID: '55', FB_PAGE_TOKEN: 'tok' }, calls = [], logs = [];
+  const fake = async (url, init) => { calls.push({ url, msg: init.body.get('message') }); return { ok: true, json: async () => (/photos$/.test(url) ? { id: '1', post_id: '55_2' } : { id: 'c9' }) }; };
+  const today = dp.pick(list, '2027-01-10');
+  const prev = { date: '2027-01-09', n: 44, q: today.y, fbPostId: '55_1' };
+  const rec = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: fake, log: m => logs.push(m) });
+  assert.equal(rec.fbPostId, '55_2');
+  assert.equal(rec.answeredPrev, true);
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/55/photos');
+  assert.equal(calls[1].url, 'https://graph.facebook.com/v21.0/55_1/comments');
+  assert.ok(calls[1].msg.startsWith('✅ Correct answer: ' + today.y.answer + ') '));
+  // same day again → not posted twice, id kept
+  calls.length = 0;
+  const again = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev: rec, env, fetchImpl: fake, log: m => logs.push(m) });
+  assert.equal(calls.length, 0); assert.equal(again.fbPostId, '55_2'); assert.ok(logs.some(m => /not posting twice/.test(m)));
+  // --force posts again
+  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev: rec, env, fetchImpl: fake, force: true, log: () => {} });
+  assert.equal(calls.length, 1);
+  // a failing answer comment does not fail the day
+  const half = async (url) => /photos$/.test(url) ? { ok: true, json: async () => ({ post_id: '55_3' }) } : { ok: false, status: 403, json: async () => ({ error: { message: 'needs pages_manage_engagement' } }) };
+  const r3 = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: half, log: m => logs.push(m) });
+  assert.equal(r3.fbPostId, '55_3'); assert.ok(logs.some(m => /Could not comment/.test(m)));
+  // not connected → nothing sent
+  calls.length = 0;
+  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env: {}, fetchImpl: fake, log: () => {} });
+  assert.equal(calls.length, 0);
+});
