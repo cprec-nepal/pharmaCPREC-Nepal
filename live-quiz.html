@@ -17,6 +17,23 @@
 <style>
   body { font-family: 'Segoe UI', system-ui, sans-serif; }
   .brand { background: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); }
+  /* v3.57: same soft brand wash as the main app (blue #1558a6 + emerald #079b73) */
+  .page-bg { background:
+      radial-gradient(60rem 30rem at 0% 0%, rgba(7,155,115,.10), transparent 60%),
+      radial-gradient(50rem 30rem at 100% 0%, rgba(21,88,166,.10), transparent 60%), #f8fafc; }
+  .card { background: #fff; border: 1px solid rgba(148,163,184,.25); border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -12px rgba(15,23,42,.12); }
+  .brand { transition: filter .15s, transform .15s; }
+  button.brand:hover:not(:disabled) { filter: brightness(1.06); }
+  button.brand:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { cursor: not-allowed; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.2); }
+  #conn-badge { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+  #conn-badge::before { content: ''; width: .5rem; height: .5rem; border-radius: 9999px; background: currentColor; }
+  #host-roster li, #host-board li, #results-board li { padding: .35rem .6rem; border-radius: .5rem; }
+  #host-roster li:nth-child(odd), #host-board li:nth-child(odd), #results-board li:nth-child(odd) { background: #f1f5f9; }
+  #host-board li:first-child, #results-board li:first-child { background: #ecfdf5; font-weight: 600; }
+  .code-box { background: repeating-linear-gradient(135deg, #ecfdf5 0 10px, #f0fdf4 10px 20px); border: 2px dashed #6ee7b7; }
 </style>
 <!-- JSZip (already vendored for the PPTX viewer) unzips .xlsx; xlsx-rows.js reads the sheet;
      quiz-parser.js turns rows into questions. The host's file never leaves the device. -->
@@ -25,39 +42,44 @@
 <script src="quiz-parser.js" defer></script>
 <script src="live-quiz.js" defer></script>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-<div class="max-w-3xl mx-auto p-4 sm:p-6">
+<body class="page-bg text-slate-800 min-h-screen">
+<div class="max-w-3xl mx-auto p-4 sm:p-6 min-h-screen flex flex-col">
 
   <!-- Header -->
-  <header class="flex items-center justify-between mb-6">
-    <div class="flex items-center gap-3">
-      <div class="brand w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold">A</div>
-      <div>
-        <h1 class="text-xl font-bold text-slate-900">Aushadhi Live Quiz</h1>
-        <p class="text-xs text-slate-500"><span id="whoami">Real-time multiplayer</span> · v3.56 · <a href="./" class="text-emerald-600 hover:underline">← Dashboard</a></p>
+  <header class="card flex items-center justify-between gap-3 px-4 py-3 mb-6">
+    <a href="./" class="flex items-center gap-3 min-w-0" title="Back to Aushadhi License Hub">
+      <img src="assets/logo-mark-128.png" alt="Aushadhi License Hub" width="44" height="44" class="w-11 h-11 rounded-full bg-white border border-slate-200 p-1 shrink-0" />
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight truncate"><span class="hidden sm:inline">Aushadhi </span>Live Quiz</h1>
+        <p class="text-xs text-slate-500 truncate"><span id="whoami">Real-time multiplayer</span></p>
       </div>
+    </a>
+    <div class="flex items-center gap-2 shrink-0">
+      <div id="conn-badge" class="text-xs px-3 py-1 rounded-full bg-slate-200 text-slate-600">disconnected</div>
+      <a href="./" class="hidden sm:inline-flex items-center gap-1 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg px-3 py-1.5 hover:border-emerald-400 hover:text-emerald-700 transition">← Dashboard</a>
     </div>
-    <div id="conn-badge" class="text-xs px-3 py-1 rounded-full bg-slate-200 text-slate-600">disconnected</div>
   </header>
 
   <div id="banner" class="hidden text-sm rounded-lg p-3 mb-4" role="status" aria-live="polite"></div>
 
   <!-- Not signed in -->
-  <section id="signin-view" class="hidden bg-white rounded-xl shadow p-6">
+  <section id="signin-view" class="hidden card p-6">
     <h2 class="text-lg font-semibold mb-2">Sign in first</h2>
     <p class="text-sm text-slate-600 mb-4">The live quiz uses your Aushadhi License Hub account, so your name appears on the leaderboard and only admins can host. Sign in on the main site in this browser, then come back to this page.</p>
-    <a href="./" class="brand inline-block text-white rounded-lg px-5 py-2 font-medium">Open Aushadhi License Hub</a>
+    <a href="./" class="brand inline-block text-white rounded-xl px-5 py-3 font-semibold shadow-sm">Open Aushadhi License Hub</a>
   </section>
 
   <!-- Role selector -->
-  <section id="role-select" class="hidden bg-white rounded-xl shadow p-6">
+  <section id="role-select" class="hidden card p-6">
     <h2 class="text-lg font-semibold mb-4">Choose your role</h2>
     <div class="grid sm:grid-cols-2 gap-4">
-      <button type="button" id="btn-show-host" class="brand text-white rounded-lg p-5 text-left hover:opacity-95 transition">
+      <button type="button" id="btn-show-host" class="brand text-white rounded-xl p-5 text-left shadow-sm">
+        <svg aria-hidden="true" class="w-7 h-7 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M7 15V9m5 6V5m5 10v-4"/></svg>
         <div class="font-semibold text-lg">Host a quiz</div>
         <div class="text-sm text-emerald-50">Admins: create a room, load questions, control the flow</div>
       </button>
-      <button type="button" id="btn-show-join" class="border-2 border-slate-200 rounded-lg p-5 text-left hover:border-emerald-400 transition">
+      <button type="button" id="btn-show-join" class="bg-white border-2 border-slate-200 rounded-xl p-5 text-left hover:border-emerald-400 hover:shadow-sm transition">
+        <svg aria-hidden="true" class="w-7 h-7 mb-2 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
         <div class="font-semibold text-lg text-slate-900">Join a quiz</div>
         <div class="text-sm text-slate-500">Enter the room code shared by your host</div>
       </button>
@@ -66,14 +88,15 @@
 
   <!-- HOST VIEW -->
   <section id="host-view" class="hidden space-y-4">
-    <div class="bg-white rounded-xl shadow p-6">
-      <h2 class="text-lg font-semibold mb-3">Host</h2>
+    <div class="card p-6">
+      <h2 class="text-lg font-semibold mb-4">Host a live quiz</h2>
       <div id="host-lobby">
         <div class="flex items-center justify-between mb-1">
           <label for="file-input" class="block text-sm font-medium">Questions — upload Excel (.xlsx) or CSV</label>
           <a href="live-quiz-template.xlsx" download class="text-xs text-emerald-600 hover:underline">Download template</a>
         </div>
-        <div id="drop-zone" tabindex="0" role="button" aria-label="Choose a question file" class="border-2 border-dashed border-slate-300 rounded-lg p-6 text-center mb-2 cursor-pointer hover:border-emerald-400 transition">
+        <div id="drop-zone" tabindex="0" role="button" aria-label="Choose a question file" class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center mb-2 cursor-pointer bg-slate-50 hover:border-emerald-400 hover:bg-emerald-50 transition">
+          <svg aria-hidden="true" class="w-8 h-8 mx-auto mb-2 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
           <div class="text-sm text-slate-500">Click to choose a file, or drag &amp; drop an .xlsx / .csv here</div>
           <input id="file-input" type="file" accept=".xlsx,.csv" class="hidden" />
           <div id="file-name" class="text-xs text-slate-400 mt-1"></div>
@@ -81,12 +104,12 @@
         <div id="parse-result" class="hidden text-sm rounded-lg p-3 mb-3"></div>
         <details class="mb-3">
           <summary class="text-xs text-slate-400 cursor-pointer hover:text-slate-600">Advanced: paste JSON instead</summary>
-          <textarea id="host-questions" rows="6" class="w-full font-mono text-xs border rounded p-2 mt-2" placeholder='[{ "question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "..." }]'></textarea>
+          <textarea id="host-questions" rows="6" class="w-full font-mono text-xs border border-slate-300 rounded-lg p-2 mt-2" placeholder='[{ "question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "..." }]'></textarea>
           <button type="button" id="btn-use-json" class="text-xs text-emerald-600 hover:underline mt-1">Use this JSON</button>
         </details>
         <div class="flex items-center gap-3 mb-3">
           <label for="host-duration" class="text-sm font-medium">Per-question time</label>
-          <select id="host-duration" class="border rounded px-2 py-1 text-sm">
+          <select id="host-duration" class="border border-slate-300 rounded-lg bg-white px-2 py-1 text-sm">
             <option value="20000">20s</option>
             <option value="30000" selected>30s</option>
             <option value="45000">45s</option>
@@ -94,21 +117,21 @@
           </select>
           <button type="button" id="btn-sample" class="ml-auto text-xs text-emerald-600 hover:underline">Load pharmacy sample</button>
         </div>
-        <button type="button" id="btn-create" class="brand text-white rounded-lg px-5 py-2 font-medium w-full">Create room</button>
+        <button type="button" id="btn-create" class="brand text-white rounded-xl px-5 py-3 font-semibold w-full shadow-sm">Create room</button>
       </div>
       <div id="host-room" class="hidden">
-        <div class="flex items-center justify-between mb-4">
+        <div class="code-box rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <div class="text-xs text-slate-500">Room code — share this</div>
+            <div class="text-xs font-medium text-emerald-800">Room code — share this</div>
             <div id="host-code" class="text-3xl font-mono font-bold tracking-widest text-emerald-700"></div>
           </div>
-          <button type="button" id="btn-start" class="brand text-white rounded-lg px-5 py-2 font-medium">Start quiz</button>
+          <button type="button" id="btn-start" class="brand text-white rounded-xl px-5 py-3 font-semibold shadow-sm">Start quiz</button>
         </div>
         <div class="text-sm text-slate-600 mb-2">Participants online: <span id="host-count" class="font-semibold">0</span></div>
         <ul id="host-roster" class="text-sm space-y-1 mb-4 max-h-40 overflow-auto"></ul>
         <div id="host-controls" class="hidden flex gap-3">
-          <button type="button" id="btn-next" class="bg-slate-800 text-white rounded-lg px-4 py-2 font-medium flex-1">Next question →</button>
-          <button type="button" id="btn-end" class="border-2 border-slate-300 rounded-lg px-4 py-2 font-medium">End quiz</button>
+          <button type="button" id="btn-next" class="bg-slate-800 text-white rounded-xl px-4 py-3 font-semibold flex-1 hover:bg-slate-700 transition">Next question →</button>
+          <button type="button" id="btn-end" class="border-2 border-slate-300 rounded-xl px-4 py-3 font-semibold hover:border-red-300 hover:text-red-600 transition">End quiz</button>
         </div>
         <div id="host-status" class="text-sm text-slate-500 mt-3"></div>
         <ol id="host-board" class="text-sm space-y-1 list-decimal list-inside mt-2"></ol>
@@ -118,13 +141,13 @@
 
   <!-- PARTICIPANT VIEW -->
   <section id="join-view" class="hidden space-y-4">
-    <div class="bg-white rounded-xl shadow p-6">
-      <h2 class="text-lg font-semibold mb-3">Join</h2>
+    <div class="card p-6">
+      <h2 class="text-lg font-semibold mb-4">Join a live quiz</h2>
       <div id="join-form">
         <label for="join-code" class="block text-sm font-medium mb-1">Room code</label>
-        <input id="join-code" maxlength="6" autocomplete="off" class="w-full font-mono text-lg uppercase border rounded px-3 py-2 mb-3 tracking-widest" placeholder="ABC234" />
+        <input id="join-code" maxlength="6" autocomplete="off" class="w-full font-mono text-2xl text-center uppercase border-2 border-slate-300 rounded-xl px-3 py-3 mb-3 tracking-[0.4em]" placeholder="ABC234" />
         <p class="text-xs text-slate-500 mb-3">You'll appear on the leaderboard as <b id="join-as">your profile name</b>.</p>
-        <button type="button" id="btn-join" class="brand text-white rounded-lg px-5 py-2 font-medium w-full">Join</button>
+        <button type="button" id="btn-join" class="brand text-white rounded-xl px-5 py-3 font-semibold w-full shadow-sm">Join</button>
       </div>
       <div id="join-game" class="hidden">
         <div id="join-lobby" class="text-center py-8">
@@ -134,9 +157,9 @@
         <div id="join-question" class="hidden">
           <div class="flex items-center justify-between mb-3">
             <div class="text-xs text-slate-500">Question <span id="q-index"></span> / <span id="q-total"></span></div>
-            <div id="q-timer" class="text-sm font-mono font-bold text-emerald-700">30</div>
+            <div id="q-timer" class="text-sm font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-0.5">30</div>
           </div>
-          <div id="q-text" class="text-lg font-medium mb-4"></div>
+          <div id="q-text" class="text-lg font-semibold text-slate-900 mb-4"></div>
           <div id="q-options" class="space-y-2"></div>
           <div id="q-feedback" class="hidden text-sm rounded-lg p-3 mt-4"></div>
         </div>
@@ -153,6 +176,11 @@
     </div>
   </section>
 
+  <footer class="mt-auto pt-10 pb-2 text-center text-xs text-slate-400">
+    © CPREC Nepal · Aushadhi License Hub · v3.57 ·
+    <a href="privacy.html" class="hover:text-emerald-600">Privacy</a> ·
+    <a href="terms.html" class="hover:text-emerald-600">Terms</a>
+  </footer>
 </div>
 </body>
 </html>
