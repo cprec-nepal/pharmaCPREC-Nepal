@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /live-quiz.html
+
+Sitemap: https://aushadhi.cprecnepal.org.np/sitemap.xml

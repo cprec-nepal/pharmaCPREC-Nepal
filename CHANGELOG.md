@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.69 — 2026-12-04
+
+- **Easier to find on Google and better when shared:**
+  - Page descriptions and canonical links on the home, Privacy and Terms pages.
+  - Organisation details (logo, email, website) for Google.
+  - `robots.txt` and `sitemap.xml`; live quiz rooms are kept out of search.
+- **Branded "Page not found" page** (`404.html`) with a button back to the app, instead of GitHub's default page.
+- **Installs properly as an app on Android:** 192 px and "maskable" icons were added to the manifest (Chrome needs both), plus `id`, `lang` and categories.
+- **Accessibility:** profile pictures now have alt text.
+
 ## v3.68 — 2026-12-04
 
 - **Fix: the support email showed as "[email protected]"** on the Privacy and Terms pages. Cloudflare's *Email Address Obfuscation* rewrites addresses and adds a decoder script, but those pages' security policy blocks that script. The pages now mark their content with `<!--email_off-->` (the main app too), so the real address is shown.
