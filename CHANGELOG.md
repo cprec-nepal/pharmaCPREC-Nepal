@@ -5,6 +5,40 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.65 — 2026-11-27 · Faster with many users, My Study, timed exams, stats dashboard
+- **Handles many students at once:**
+  - Read requests (questions, profile, history, materials, admin lists) no longer wait in the one-at-a-time write queue.
+  - The question bank is read once and kept for 5 minutes. Adding or deleting an MCQ, or adding rows in the sheet, shows up straight away; edits to existing cells show within 5 minutes.
+  - The users sheet is read once per request instead of 3–6 times.
+  - If the bank hasn't changed, the app gets a tiny "same" reply instead of downloading every question again.
+  - "Server busy" is retried 3 times at random intervals, so phones don't all retry at the same moment.
+- **Timed exam mode** (Quiz Setup → Mode):
+  - 1 minute per question with a countdown that turns red in the last minute.
+  - Answers are hidden until the end, and you can change answers and skip questions.
+  - The exam submits automatically when time runs out, and resuming keeps the same deadline.
+- **My Study** (new menu item):
+  - Progress for each subject (average, best, last scores, questions seen), with the weakest subject marked "focus here".
+  - **Practice my mistakes:** wrong answers are saved and leave the list once you answer them right.
+  - **Bookmarks:** tap ☆ on any question, then practise or remove bookmarks later.
+  - Mistakes and bookmarks are kept on each device.
+- **Weekly leaderboard:**
+  - Points are correct answers in the last 7 days.
+  - Names show only as first name + initial (e.g. "Ram T."), and no emails are sent.
+  - Admins aren't ranked, and students can tick **Hide me from the leaderboard** (stored in EmailVerifications column V `LeaderboardHidden`).
+- **Usage & sales dashboard** (Admin, super admins only):
+  - **Students:** accounts, active today / 7 days, sign-up requests, waiting approval, blocked.
+  - **Quizzes:** today / 7 / 30 days / all time, the average score, and a 14-day chart.
+  - **Access codes:** created, seats sold and redeemed, redemptions for 7 and 30 days, and students with premium now.
+  - Top sets and the most active students.
+  - The numbers are cached for 5 minutes; **Refresh** recounts them.
+- **Fixes:**
+  - Scores are saved with the real subject and set instead of "General / Web". Exam attempts are tagged "(exam)".
+  - The server now checks scores: a score can't exceed the total, and the percentage is recalculated on the server.
+  - Finishing with no answers no longer saves a 0% attempt.
+  - A busy or offline History refresh no longer empties the list to "No history found".
+- The page size budget is now 290 KB (about 60 KB gzipped).
+- Tests: backend 248, frontend 114.
+
 ## v3.64 — 2026-11-27 · Master switch for access codes; super admins protected
 - **Access codes ON/OFF switch** (Admin → Access codes, super admins only):
   - **OFF:** everything is free, the Premium access card is hidden, and redeeming is politely refused ("keep your code"). Your premium ticks and codes are kept.

@@ -571,7 +571,21 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 8. **Testing as a student:** use a private window or a different browser, never the same tab you used as admin.
 7. **Lost code:** cancel it and issue a new one. Records are in the `AccessCodes` and `Redemptions` sheets and the AuditLog.
 
+### SOP-26B — Super Admin: Usage & Sales Dashboard (v3.65)
+
+1. Admin → **Usage & sales** (top of the Admin panel, super admins only).
+2. Read the tiles:
+   - **Students:** active means signed in or finished a quiz.
+   - **Quizzes:** includes the 14-day chart.
+   - **Access codes:** seats sold vs redeemed, and students with premium now.
+3. The numbers are cached for 5 minutes. Press **Refresh** to recount now.
+4. Leaderboard opt-outs are in EmailVerifications column V (`LeaderboardHidden` = `Yes`).
+
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
+
+> **v3.65:**
+> - **Mode → Timed exam** gives 1 minute per question with answers hidden until the end, and submits automatically when time runs out.
+> - **My Study** shows progress by subject, *Practice my mistakes*, bookmarks (☆ during a quiz) and the weekly leaderboard.
 
 **When:** Sitting a practice exam from the NPC question collection.
 
@@ -762,6 +776,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.61 | 2026-11-27 | CPREC Nepal | **Access codes discoverability.** `index.html`: sidebar `btn-nav-access` (super admins) → Admin panel, scrolled to `admin-access-wrap`; `admin-access-note` for non-super admins; `btn-access-generate` no longer calls `confirm()`; `access-summary-line` live preview; `access-gen-status` inline result/error (outdated backend → paste Code.gs), result scrolled into view. `Code.gs` version 3.61 (no logic change). Frontend tests 80. |
 | 3.62 | 2026-11-27 | CPREC Nepal | **Super admin added: manish.thapaliya@cprecnepal.org.np** (`isSuperAdmin` in `Code.gs`, `SUPER_ADMINS` + the admin-access note in `index.html`). `isAdmin` now also accepts a super-admin email with a valid Verify-sheet session; `verifyCode` returns role `Admin` for super admins. Tests: backend 200, frontend 81. |
 | 3.63 | 2026-11-27 | CPREC Nepal | **Roles & blocking.** `Code.gs`: `isAdminRole_` (case/space-insensitive `admin`/`administrator`), `isBlocked_`, `adminRowOn_` (AdminSettings Status Inactive/Disabled/Blocked/Removed/Revoked switches the row off). `isValidUser`/`isAdmin` refuse blocked accounts; the central session gate ends a blocked session (clears token, `sessionExpired` + `blocked`). `toggleBlock` refuses super admins and self. `verifyCode` normalises role. `getProfile` returns `role`; the client follows role changes and shows the block reason (`lastAuthMsg`). Tests: backend 212, frontend 84. |
+| 3.65 | 2026-11-27 | CPREC Nepal | **Many users + student features + stats.** `Code.gs`: Reads in `READ_ONLY_TYPES_` skip the script lock; `lockForWrite_` takes it briefly only for session clean-up. · Per-request memo of the EmailVerifications/AdminSettings reads, dropped on any write. · `mcqBank_` caches the parsed bank in CacheService (chunked, 5 min; key = generation from addMCQ/deleteMCQ + row/col counts). · `getMCQs` returns `ver` and answers `{same:true}` when the client's `ver` matches. · `saveScore` clamps the score/total and recomputes the percentage; total 0 is refused. · New: `getLeaderboard` (7-day points, masked names, hashed ids, cached 5 min), `setLeaderboardPref` (col V) and `getStats` (super admin, cached 5 min, `fresh=1`). `index.html`: Exam mode (`beginQuiz`, `startQuizTimer`, `finishQuiz(auto)`). · My Study panel (bookmarks / mistakes in localStorage per account, progress from history, leaderboard). · Admin Usage & sales card. · `mcqReq` bank versioning; busy retry ×3 with jitter. · `loadHistory` keeps the list on failure; real subject/set in saveScore. |
 | 3.64 | 2026-11-27 | CPREC Nepal | **Access codes master switch + super admin protection.** `Code.gs`: `premiumRaw_` (reads the PremiumContent row `codes / enabled`; no row = ON) and `premiumCfg_` (empty config while OFF, so every gate opens). `setPremium kind=codes`; `getPremiumConfig.enabled`; `getProfile.codesEnabled`; `redeemAccessCode` refused while OFF; `forceLogout` refuses super admins; `getUsers` flags `superAdmin`. `index.html`: `codes-switch` card (`renderCodesSwitch`), Premium access card hidden while OFF and for admins/super admins, no Block/Force Logout buttons on super admins or yourself. Tests: backend 227, frontend 93. |
 
 ---

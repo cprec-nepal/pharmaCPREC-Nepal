@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.64');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.65');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -520,6 +520,57 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
     const us = call({ type: 'getUsers', ...S3 }).users;
     ok('user list flags super admins', us.find(u => u.email === SUPER).superAdmin === true && us.find(u => u.email === 'sw@x.np').superAdmin === false);
     ok('super admins cannot be force-logged-out by others', /can't be signed out/.test(call({ type: 'forceLogout', email: 'lower@x.np', token: 'tok-lower', targetEmail: SUPER }).message));
+  }
+  // v3.65: many users — reads skip the lock, cached bank, score checks, leaderboard, stats
+  {
+    clearCache();
+    const S4 = { email: SUPER, token: 'tok-super' };
+    mkUser('lb1@x.np', 'User', 'tok-lb1'); mkUser('lb2@x.np', 'User', 'tok-lb2'); mkUser('lbadm@x.np', 'Admin', 'tok-lba');
+    rowOf('lb1@x.np')[10] = 'Ram Bahadur Thapa'; rowOf('lb2@x.np')[10] = '';
+    global.__lockCalls = 0;
+    const g1 = call({ type: 'getMCQs', email: 'lb1@x.np', token: 'tok-lb1' });
+    ok('reads never take the script lock', global.__lockCalls === 0 && g1.success);
+    global.__lockFree = false;
+    ok('reads still work while the lock is busy', call({ type: 'getProfile', email: 'lb1@x.np', token: 'tok-lb1' }).success && call({ type: 'getHistory', email: 'lb1@x.np', token: 'tok-lb1' }).success);
+    ok('writes still get "busy" when the lock is taken', call({ type: 'saveScore', email: 'lb1@x.np', token: 'tok-lb1', score: 1, total: 2 }).busy === true);
+    global.__lockFree = true;
+    ok('question bank is cached (chunks + version)', Object.keys(cacheStore).some(k => /^mcqb_/.test(k)) && typeof g1.ver === 'string' && g1.ver.length === 20);
+    const g2 = call({ type: 'getMCQs', email: 'lb1@x.np', token: 'tok-lb1', ver: g1.ver });
+    ok('unchanged bank → tiny "same" reply', g2.success && g2.same === true && !g2.mcqs);
+    book.MCQs.appendRow(['Pharmacy', 'Cache Set', 'C1', 'Cache Q?', 'a', 'b', 'c', 'd', 'A', '', '', '', '', '', '', '']);
+    const g3 = call({ type: 'getMCQs', email: 'lb1@x.np', token: 'tok-lb1', ver: g1.ver });
+    ok('row added in the sheet → new bank sent at once', !g3.same && g3.mcqs.some(x => x.q === 'Cache Q?') && g3.ver !== g1.ver);
+    ok('cached bank feeds the filters too', call({ type: 'getFilters' }).colleges.includes('Cache Set'));
+    // scores are checked on the server
+    call({ type: 'saveScore', email: 'lb1@x.np', token: 'tok-lb1', subject: 'Pharmacy', college: 'Set A', score: 999, total: 10, percentage: 5000 });
+    const last = book.QuizHistory.rows[book.QuizHistory.rows.length - 1];
+    ok('score clamped to total, percentage recomputed', last[4] === 10 && last[5] === 10 && last[6] === 100, last);
+    ok('empty quiz (0 questions) not saved', !call({ type: 'saveScore', email: 'lb1@x.np', token: 'tok-lb1', score: 0, total: 0 }).success);
+    call({ type: 'saveScore', email: 'lb2@x.np', token: 'tok-lb2', subject: 'Pharmacy', college: 'Set A', score: 6, total: 10 });
+    call({ type: 'saveScore', email: 'lbadm@x.np', token: 'tok-lba', subject: 'Pharmacy', college: 'Set A', score: 50, total: 50 });
+    book.QuizHistory.appendRow([new Date(Date.now() - 9 * 86400000), 'lb2@x.np', 'Pharmacy', 'Old', 100, 100, 100]);
+    let lb = call({ type: 'getLeaderboard', email: 'lb2@x.np', token: 'tok-lb2' });
+    ok('leaderboard: weekly points, masked names', lb.success && lb.top[0].name === 'Ram T.' && lb.top[0].points === 10 && lb.top[1].name === 'lb•••' && lb.top[1].points === 6, lb);
+    ok('leaderboard: old quizzes and admins left out, no emails sent', !lb.top.some(x => x.points > 10) && !JSON.stringify(lb).includes('@'));
+    ok('leaderboard: my own rank', lb.me && lb.me.rank === 2 && lb.top[1].me === true && lb.top[0].me === false);
+    ok('leaderboard needs a session', !call({ type: 'getLeaderboard', email: 'lb2@x.np', token: 'bad' }).success);
+    ok('hide me from the leaderboard', call({ type: 'setLeaderboardPref', email: 'lb1@x.np', token: 'tok-lb1', hidden: 'true' }).hidden === true && rowOf('lb1@x.np')[21] === 'Yes');
+    lb = call({ type: 'getLeaderboard', email: 'lb1@x.np', token: 'tok-lb1' });
+    ok('hidden student not on the board, told so', lb.hidden === true && !lb.top.some(x => x.name === 'Ram T.') && lb.me === null);
+    call({ type: 'setLeaderboardPref', email: 'lb1@x.np', token: 'tok-lb1', hidden: 'false' });
+    ok('show me again', call({ type: 'getLeaderboard', email: 'lb1@x.np', token: 'tok-lb1' }).top[0].name === 'Ram T.');
+    // stats dashboard
+    ok('stats: super admins only', !call({ type: 'getStats', email: 'lower@x.np', token: 'tok-lower' }).success && !call({ type: 'getStats', email: 'lb1@x.np', token: 'tok-lb1' }).success);
+    const stx = call({ type: 'getStats', ...S4, fresh: '1' });
+    ok('stats: users, quizzes, codes, daily chart', stx.success && stx.users.total >= 3 && stx.quizzes.today >= 3 && stx.users.activeToday >= 3 && stx.daily.length === 14 && typeof stx.codes.redeemed === 'number' && stx.codes.codes >= 1, stx);
+    ok('stats: top sets and students', stx.topSets.some(x => /Pharmacy · Set A/.test(x.name)) && stx.topStudents.length >= 1);
+    ok('stats: cached for 5 minutes', call({ type: 'getStats', ...S4 }).cached === true);
+    // one users-sheet read per request
+    let reads = 0; const orig = book.EmailVerifications.getDataRange.bind(book.EmailVerifications);
+    book.EmailVerifications.getDataRange = () => { reads++; return orig(); };
+    call({ type: 'getProfile', email: 'lb1@x.np', token: 'tok-lb1' });
+    book.EmailVerifications.getDataRange = orig;
+    ok('users sheet read once per request', reads === 1, reads);
   }
   delete global.STUDY_SETS_DATA_;
 }
