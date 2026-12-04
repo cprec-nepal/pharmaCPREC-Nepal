@@ -5,6 +5,10 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.68 — 2026-12-04
+
+- **Fix: the support email showed as "[email protected]"** on the Privacy and Terms pages. Cloudflare's *Email Address Obfuscation* rewrites addresses and adds a decoder script, but those pages' security policy blocks that script. The pages now mark their content with `<!--email_off-->` (the main app too), so the real address is shown.
+
 ## v3.67 — 2026-12-04
 
 - **Daily Facebook post is fully automatic.**
