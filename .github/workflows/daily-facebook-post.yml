@@ -5,8 +5,10 @@
 #      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png
 #      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt
 #   2. keeps a copy as a run artifact (Actions tab → run → "daily-post", 30 days)
-#   3. posts it to the Facebook Page — only if the repository secrets
-#      FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27). Otherwise download and post by hand.
+#   3. posts it to the Facebook Page (never twice a day) and comments
+#      yesterday's answer under yesterday's post — only if the repository
+#      secrets FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27).
+#      Otherwise download and post by hand.
 # Run it now: Actions → "Daily Facebook post" → Run workflow.
 name: Daily Facebook post
 
@@ -23,6 +25,10 @@ on:
         description: 'Also post to Facebook (needs FB_PAGE_ID / FB_PAGE_TOKEN secrets)'
         type: boolean
         default: false
+      force:
+        description: 'Post again even if today was already posted'
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # update the daily-post release
@@ -36,25 +42,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       - name: Install renderer
         run: npm install --no-save --no-audit --no-fund puppeteer-core@23
         env:
           PUPPETEER_SKIP_DOWNLOAD: '1'
-      - name: Make today's image and caption
+      - name: Make today's image and caption, post to Facebook
         env:
           POST_DATE: ${{ inputs.date }}
+          DO_POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          FORCE: ${{ inputs.force }}
           GH_TOKEN: ${{ github.token }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: |
-          # yesterday's post, so the caption reveals exactly what was asked
+          # yesterday's post: exact answer reveal + where to comment the answer
           gh release download daily-post -p today.json -D prev 2>/dev/null || true
           ARGS=(--out daily-post --prev prev/today.json)
           if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
+          if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           node tools/daily-post.mjs "${ARGS[@]}"
       - name: Publish to the daily-post release (download links)
+        if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -62,18 +75,8 @@ jobs:
             --notes "Today's Question of the Day image and caption, replaced every morning at 07:00 Nepal time. Download today.png and caption.txt." --latest=false
           gh release upload daily-post daily-post/today.png daily-post/caption.txt daily-post/today.json --clobber
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
         with:
           name: daily-post
           path: daily-post/
           retention-days: 30
-      - name: Post to Facebook
-        if: github.event_name == 'schedule' || inputs.post
-        env:
-          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
-          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-        run: |
-          if [ -z "$FB_PAGE_ID" ] || [ -z "$FB_PAGE_TOKEN" ]; then
-            echo "::notice::Facebook secrets not set — download today.png + caption.txt from the daily-post release and post by hand."
-            exit 0
-          fi
-          node -e "import('./tools/daily-post.mjs').then(async m => { const fs = await import('node:fs'); const r = await m.postToFacebook('daily-post/today.png', fs.readFileSync('daily-post/caption.txt', 'utf8')); console.log(r.skipped ? r.reason : 'Posted: ' + r.id); }).catch(e => { console.error(e.message); process.exit(1); })"

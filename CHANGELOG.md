@@ -12,6 +12,10 @@ end of [`SOP.md`](SOP.md).
 - **Download:** Admin panel → *Daily Facebook post* (preview, **Download image**, **Caption text**). The permanent links always show today's post: `…/releases/download/daily-post/today.png` and `caption.txt`.
 - **Automatic posting to the Facebook Page:** add the repository secrets `FB_PAGE_ID` and `FB_PAGE_TOKEN` (SOP-27). Without them nothing is posted, and you download and post by hand.
 - **Questions:** the public NPC model set (74 questions with explanations) in a fixed order, with no repeats within a cycle. Add special-day questions in `social/daily-questions.json` (see `social/README.md`). The premium bank is never used.
+- **Fully automatic once Facebook is connected (update):**
+  - Each morning it posts today's question, then comments the answer under yesterday's post. That comment needs the `pages_manage_engagement` permission.
+  - It never posts twice on the same day, even when a run is repeated. Tick *Post again* to force a second post.
+  - If Facebook refuses, the run fails with Facebook's reason, and the image and caption still go to the download links.
 - **Make one now:** Actions → *Daily Facebook post* → Run workflow. You can pick a date, and tick "post" to also publish it.
 - New: `tools/daily-post.mjs`, `.github/workflows/daily-facebook-post.yml`, `tests/daily-post.test.mjs` (8 tests). Frontend tests: 116.
 
