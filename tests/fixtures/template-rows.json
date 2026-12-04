@@ -1,0 +1,38 @@
+[
+  [
+    "question",
+    "A",
+    "B",
+    "C",
+    "D",
+    "answer",
+    "explanation"
+  ],
+  [
+    "Which drug class is first-line for essential hypertension?",
+    "Thiazide diuretics",
+    "Nitrates",
+    "Statins",
+    "SSRIs",
+    "A",
+    "Thiazides are recommended as initial therapy for uncomplicated hypertension."
+  ],
+  [
+    "The antidote for paracetamol (acetaminophen) overdose is:",
+    "Naloxone",
+    "Acetylcysteine",
+    "Flumazenil",
+    "Atropine",
+    "B",
+    "IV acetylcysteine replenishes glutathione and prevents hepatotoxicity."
+  ],
+  [
+    "Metformin is primarily used to treat:",
+    "Type 1 diabetes",
+    "Type 2 diabetes",
+    "Hyperthyroidism",
+    "Osteoporosis",
+    2,
+    "Metformin reduces hepatic glucose output; first-line for type 2 diabetes."
+  ]
+]

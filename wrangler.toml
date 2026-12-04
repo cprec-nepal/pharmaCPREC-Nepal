@@ -2,3 +2,19 @@ name = "pharmacprec-nepal"
 main = "worker/worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
+
+# ── Live Quiz (v3.50): Durable Object for real-time quiz rooms ─────────────
+# One LiveRoom instance per live quiz session. The room code is the DO name
+# (env.LIVE_ROOM.idFromName(roomCode)). Room state is in-memory for the life
+# of the active session; no PII is persisted to durable storage.
+[[durable_objects.bindings]]
+name = "LIVE_ROOM"
+class_name = "LiveRoom"
+
+# First deploy that introduces the LiveRoom class needs this migration.
+# `new_sqlite_classes` is the current recommended storage profile for new DOs
+# (SQLite-backed) and is supported by compatibility_date >= 2024-01-01.
+# If your account rejects new_sqlite_classes, switch to `new_classes = ["LiveRoom"]`.
+[[migrations]]
+tag = "v1-live-quiz"
+new_sqlite_classes = ["LiveRoom"]
