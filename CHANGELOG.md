@@ -5,6 +5,14 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.63 — 2026-11-27 · Roles and blocking made reliable
+- **Blocking now takes effect immediately (security fix):** before, "Blocked" was only checked at sign-in, so a blocked student kept using the app with their existing session for up to 30 days. Now the next request ends the session, clears it, and shows "This account has been blocked…". This applies to the **Block** button and to typing `Blocked` in EmailVerifications column G. The live quiz refuses them too.
+- **Lock-out guard:** super-admin accounts can't be blocked, and admins can't block themselves.
+- **Hand-typed sheet values are forgiving:** Role `Admin`, `admin`, ` ADMIN `, `Administrator` all count as Admin; `Blocked`/`blocked` both block.
+- **Switch off an admin without deleting the row:** set AdminSettings **Status** to `Inactive` (or `Disabled`, `Blocked`, `Removed`). That row then no longer grants admin.
+- **Role changes reach the app without a new sign-in:** promoting or demoting someone in the sheet updates their menu the next time the dashboard loads ("You now have admin access" / "Your admin access was removed"). A newly promoted admin whose sign-in is older than 24 hours must sign in again with admin security.
+- Tests: backend 212, frontend 84.
+
 ## v3.62 — 2026-11-27 · New super admin: manish.thapaliya@cprecnepal.org.np
 - **Added `manish.thapaliya@cprecnepal.org.np` as a super admin**, alongside admin@cprecnepal.org.np and manish.pharma0512@gmail.com. Super admins can create access codes, choose premium content and create admins (`isSuperAdmin` in `Code.gs` enforces it; `SUPER_ADMINS` in `index.html` shows the sections).
 - **Super admins are always Admin:** a super-admin email with a valid sign-in now counts as Admin even if its sheet row still says "User", and it signs in with the Admin role. Admin sign-in security (password + emailed code / authenticator) applies.

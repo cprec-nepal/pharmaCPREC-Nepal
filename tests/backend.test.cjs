@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.62');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.63');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -466,6 +466,33 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
     ok('…gets the full admin report from diagnose', !!call({ type: 'diagnose', ...MS }).sheets);
     ok('wrong token for the super admin email is still refused', !call({ type: 'getPremiumConfig', email: MT, token: 'nope' }).success);
     ok('an ordinary user with a similar email is not a super admin', !call({ type: 'getPremiumConfig', email: 'buyer@x.np', token: 'tok-buyer' }).success);
+  }
+  // v3.63: hand-edited sheet values, blocking mid-session, admin switch-off
+  {
+    clearCache();
+    const mk = (em, role, tok, status) => book.EmailVerifications.appendRow([em, '', 'Verified', '', tok, 1, status || '', 'Yes', '', role, em.split('@')[0], now, now, '', '', '', '', '', 'R' + tok, 0]);
+    mk('lower@x.np', 'admin ', 'tok-lower'); mk('caps@x.np', 'ADMINISTRATOR', 'tok-caps'); mk('blk@x.np', 'User', 'tok-blk');
+    ok('role "admin " (lower case + space) counts as Admin', !!call({ type: 'diagnose', email: 'lower@x.np', token: 'tok-lower' }).sheets);
+    ok('role "ADMINISTRATOR" counts as Admin', !!call({ type: 'diagnose', email: 'caps@x.np', token: 'tok-caps' }).sheets);
+    ok('getProfile reports the current role', call({ type: 'getProfile', email: 'lower@x.np', token: 'tok-lower' }).profile.role === 'Admin' && call({ type: 'getProfile', email: 'blk@x.np', token: 'tok-blk' }).profile.role === 'User');
+    ok('student works before being blocked', call({ type: 'getMCQs', email: 'blk@x.np', token: 'tok-blk' }).success);
+    rowOf('blk@x.np')[6] = 'blocked'; // typed by hand, lower case
+    const br = call({ type: 'getMCQs', email: 'blk@x.np', token: 'tok-blk' });
+    ok('blocking in the sheet ends the session on the next request', !br.success && br.sessionExpired && br.blocked && /blocked/.test(br.message), br);
+    ok('…and the session token is cleared', rowOf('blk@x.np')[4] === '' || !call({ type: 'getProfile', email: 'blk@x.np', token: 'tok-blk' }).success);
+    rowOf('blk@x.np')[6] = ''; rowOf('blk@x.np')[4] = 'tok-blk2';
+    const S2 = { email: SUPER, token: 'tok-super' };
+    const tb = call({ type: 'toggleBlock', ...S2, targetEmail: 'blk@x.np' });
+    ok('Block button → student is out immediately', tb.success && !call({ type: 'getHistory', email: 'blk@x.np', token: 'tok-blk2' }).success);
+    ok('super admins cannot be blocked', /can't be blocked/.test(call({ type: 'toggleBlock', email: 'lower@x.np', token: 'tok-lower', targetEmail: SUPER }).message));
+    ok('admins cannot block themselves', /own account/.test(call({ type: 'toggleBlock', email: 'lower@x.np', token: 'tok-lower', targetEmail: 'lower@x.np' }).message));
+    // AdminSettings row switched off with Status
+    mk('sheetadm@x.np', 'User', 'tok-sa');
+    book.AdminSettings.appendRow(['sheetadm@x.np', 'Sheet Admin', 'Active', 'Admin', 'tok-sa', '', now]);
+    ok('AdminSettings Active + Admin → admin', !!call({ type: 'diagnose', email: 'sheetadm@x.np', token: 'tok-sa' }).sheets);
+    book.AdminSettings.rows.find(x => x[0] === 'sheetadm@x.np')[2] = 'Inactive';
+    ok('AdminSettings Status "Inactive" → no longer admin', !call({ type: 'diagnose', email: 'sheetadm@x.np', token: 'tok-sa' }).sheets);
+    ok('…but still a normal signed-in user', call({ type: 'getProfile', email: 'sheetadm@x.np', token: 'tok-sa' }).profile.role === 'User');
   }
   delete global.STUDY_SETS_DATA_;
 }

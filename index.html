@@ -795,7 +795,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.62</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.63</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1044,7 +1044,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.62';
+    const APP_VERSION = '3.63';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1066,6 +1066,7 @@ window.STUDY_RESOURCES = [];
        setTimeout(() => el.remove(), 4000);
     };
 
+    let lastAuthMsg = '';
     const api = async (params) => {
        // v3.50: a "busy" reply means the server refused BEFORE writing
        // anything (lock not acquired) — retry quietly twice before showing it.
@@ -1074,6 +1075,7 @@ window.STUDY_RESOURCES = [];
           await new Promise(res => setTimeout(res, 1500 * (i + 1)));
           r = await apiOnce(params);
        }
+       if (r && r.blocked) lastAuthMsg = r.message; // v3.63: say why the session ended
        return r;
     };
     const apiOnce = async (params) => {
@@ -1240,7 +1242,8 @@ window.STUDY_RESOURCES = [];
        $('modal-back').classList.add('hidden'); $('modal-back').classList.remove('flex');
        $('dash-status').textContent = '';
        showStep('step-auth');
-       toast(msg || "Session expired — please sign in again", "error");
+       toast(msg || lastAuthMsg || "Session expired — please sign in again", "error");
+       lastAuthMsg = '';
     };
 
     // --- Study Materials: cards + SECURE in-app PDF viewer.
@@ -2191,6 +2194,14 @@ window.STUDY_RESOURCES = [];
        if(pRes.success) {
           state.profile = pRes.profile;
           saveProfileCache(state.profile);
+          // v3.63: follow role changes made in the sheet without a new sign-in
+          const newRole = pRes.profile && pRes.profile.role;
+          if ((newRole === 'Admin' || newRole === 'User') && newRole !== state.role) {
+             state.role = newRole; state.isAdmin = newRole === 'Admin';
+             localStorage.setItem('mcq_role', newRole);
+             if (!state.isAdmin && !$('panel-admin').classList.contains('hidden')) showPanel('panel-overview');
+             toast(state.isAdmin ? 'You now have admin access.' : 'Your admin access was removed.', 'info');
+          }
        } else if (!state.profile || state.profile.email !== state.email) {
           // v3.59: a failed refresh keeps this account's known profile (incl. premium access)
           state.profile = { email: state.email, fullName: (state.email || '').split('@')[0] || 'User' };
