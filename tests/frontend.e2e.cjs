@@ -12,7 +12,8 @@ const dom = new JSDOM(html, {
       calls.push({ method: (init && init.method) || 'GET', p, url: String(u) });
       const t = p.type; let body = { success: false, message: 'offline' };
       if (t === 'getPendingUsers') body = { success: true, pending: [{ email: "a'@x.com", date: XSS, ip: XSS, location: XSS }] };
-      if (t === 'getUsers') body = { success: true, users: [{ email: 'u@x.com', fullName: XSS, role: XSS, avatar: 'x" onerror="window.__pwned=2', status: XSS }] };
+      if (t === 'getUsers' && win.__usersReply) body = win.__usersReply;
+      else if (t === 'getUsers') body = { success: true, users: [{ email: 'u@x.com', fullName: XSS, role: XSS, avatar: 'x" onerror="window.__pwned=2', status: XSS }] };
       if (t === 'verifyCode') body = p.method === 'password' && p.email === 'boss@cprecnepal.org.np' ? { success: false, otpRequired: true, message: 'Password accepted — enter the 6-digit code we emailed you.' } : { success: false, message: XSS };
       if (t === 'sendAdminActionCode') body = { success: true, message: 'Confirmation code sent' };
       if (t === 'addAdminUser') body = p.otp === '424242' ? { success: true, message: 'Account created' } : { success: false, message: 'Wrong confirmation code.' };
@@ -24,7 +25,7 @@ const dom = new JSDOM(html, {
       else if (t === 'generateAccessCodes') body = { success: true, message: '2 codes created — copy them now.', codes: ['ALH-AAAA-BBBB-CCCC', 'ALH-DDDD-EEEE-FFFF'], kind: p.kind, seats: 1, days: Number(p.days), scope: p.scope, label: p.label, redeemBy: '' };
       if (t === 'listAccessCodes') body = { success: true, codes: [{ id: 'abcdef0123456789', hint: 'CCCC', kind: 'single', seats: 1, used: 0, days: 90, scope: 'all', label: XSS, createdBy: 'admin@cprecnepal.org.np', createdAt: '2026-11-27T00:00:00.000Z', redeemBy: '', status: 'Active', redeemedBy: [XSS] }] };
       if (t === 'revokeAccessCode') body = { success: true, message: 'Code cancelled' };
-      if (t === 'getPremiumConfig') body = { success: true, live: false, sets: [{ key: 'Pharmacology || Set A', subject: 'Pharmacology', college: 'Set A', count: 25, premium: true }], materials: [{ id: 'm1', name: XSS, category: 'Notes', premium: false }] };
+      if (t === 'getPremiumConfig') body = { success: true, enabled: win.__premEnabled, live: false, sets: [{ key: 'Pharmacology || Set A', subject: 'Pharmacology', college: 'Set A', count: 25, premium: true }], materials: [{ id: 'm1', name: XSS, category: 'Notes', premium: false }] };
       if (t === 'setPremium') body = { success: true, message: 'Saved' };
       if (t === 'getPdfChunk') body = { success: false, locked: true, message: 'Premium material' };
       if (t === 'getMCQs' && win.__mcqReply) body = win.__mcqReply;
@@ -50,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('CSP meta applied on own domain (F-09)', csp && /default-src 'self'/.test(csp.content) && /object-src 'none'/.test(csp.content));
   ok('referrer policy meta', doc.querySelector('meta[name="referrer"]').content === 'strict-origin-when-cross-origin');
   const foot = doc.getElementById('site-footer');
-  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.63') && !!foot.querySelector('a[href$="privacy.html"]') && !!foot.querySelector('a[href$="terms.html"]'));
+  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.64') && !!foot.querySelector('a[href$="privacy.html"]') && !!foot.querySelector('a[href$="terms.html"]'));
   ok('storage notice shown then dismissed (F-03)', doc.getElementById('storage-notice').style.display === 'block' && (doc.getElementById('btn-storage-ok').click(), doc.getElementById('storage-notice').style.display === 'none') && w.localStorage.getItem('mcq_notice_ok') === '1');
   ok('PWA manifest linked on own domain', !!doc.querySelector('link[rel="manifest"][href="manifest.webmanifest"]'));
   ok('no anonymous getMCQs prefetch', !calls.some(c => c.p.type === 'getMCQs'));
@@ -62,7 +63,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   doc.getElementById('auth-accept-terms').checked = true;
   doc.getElementById('btn-auth-action').click(); await sleep(30);
   const reg = calls.find(c => c.p.type === 'registerUser');
-  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.63');
+  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.64');
   ok('referral disclosure shown on register form (F-13)', /credited with your sign-up/.test(doc.getElementById('referral-input-group').textContent));
   ok('back to login after request: referral + terms block hidden', doc.getElementById('referral-input-group').classList.contains('hidden'));
   w.eval("state.mode='login'; state.method='password';");
@@ -156,13 +157,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('QR is drawn locally — no third-party QR service in the page', !/qrserver|chart\.googleapis|quickchart|goqr/i.test(html) && /vendor\/qrcode\.min\.js/.test(html));
   // v3.51: study sets no longer in the public page; skeletons
   ok('study sets not shipped in the public page', !w.STUDY_SETS && !/Impact of medicines on society/.test(html));
-  ok('page is much lighter (< 260 KB)', html.length < 260000);
+  // budget raised 260 → 275 KB in v3.64 for the paid-access UI (v3.59–3.64); study sets stay out (checked above)
+  ok('page stays light (< 275 KB)', html.length < 275000);
   w.eval("state.demo=false; state.email='stu@x.com'; state.token='tok'; state.history=[];");
   const hp = w.eval('loadHistory()');
   ok('history shows skeleton while loading', doc.querySelectorAll('#history-list .skel').length === 3);
   await hp; await sleep(10);
   ok('skeleton replaced when data arrives', doc.querySelectorAll('#history-list .skel').length === 0);
-  // v3.63: premium access codes
+  // v3.64: premium access codes
   w.eval("state.demo=false; state.isAdmin=false; state.email='stu@x.com'; state.token='tok'; state.profile={ email:'stu@x.com', access:{quiz:'',materials:'',live:''}, premium:{sets:true,materials:true,live:true}, liveLocked:true }; state.mcqs=[{subject:'Pharmacology',college:'Free 1',question:'q',options:['a','b'],answer:'a'}]; state.lockedSets=[{subject:'Pharmacology',college:'Set A',count:25},{subject:'Pharmaceutics',college:'Set P',count:10}]; updateUI(); populateFilters();");
   ok('Premium access card shown when the site has premium content', !doc.getElementById('access-card').classList.contains('hidden'));
   ok('Access codes admin section hidden from students', doc.getElementById('admin-access-wrap').classList.contains('hidden'));
@@ -202,17 +204,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('generate sends kind/count/days/scope/label, no seats for single', gen && gen.p.kind === 'single' && gen.p.days === '180' && gen.p.scope === 'all' && gen.p.label === 'eSewa Ram' && gen.p.count === '10' && !('seats' in gen.p));
   ok('new codes shown once in the result box', !doc.getElementById('access-result').classList.contains('hidden') && /ALH-AAAA-BBBB-CCCC\nALH-DDDD-EEEE-FFFF/.test(doc.getElementById('access-result-codes').value));
   await w.eval("revokeAccessCode('abcdef0123456789','CCCC')"); await sleep(5);
-  ok('revoke sends the code id (+ remove-access choice, v3.63)', calls.some(c => c.p.type === 'revokeAccessCode' && c.p.id === 'abcdef0123456789' && c.p.removeAccess === '1'));
+  ok('revoke sends the code id (+ remove-access choice, v3.64)', calls.some(c => c.p.type === 'revokeAccessCode' && c.p.id === 'abcdef0123456789' && c.p.removeAccess === '1'));
   const tg = doc.querySelector('#premium-config .premium-toggle[data-kind="live"]'); tg.checked = true; await tg.onchange(); await sleep(5);
   ok('premium toggle saves kind/key/premium', calls.some(c => c.p.type === 'setPremium' && c.p.kind === 'live' && c.p.key === 'live' && c.p.premium === '1'));
   w.eval("state.email='other@cprecnepal.org.np'; updateUI();");
   ok('ordinary admins do not see Access codes', doc.getElementById('admin-access-wrap').classList.contains('hidden'));
-  ok('…they see who manages codes instead, and no sidebar shortcut (v3.63)', !doc.getElementById('admin-access-note').classList.contains('hidden') && doc.getElementById('btn-nav-access').classList.contains('hidden'));
+  ok('…they see who manages codes instead, and no sidebar shortcut (v3.64)', !doc.getElementById('admin-access-note').classList.contains('hidden') && doc.getElementById('btn-nav-access').classList.contains('hidden'));
   w.eval("state.email='manish.pharma0512@gmail.com'; updateUI();");
   ok('super admin: Access codes shortcut in the sidebar, no note', !doc.getElementById('btn-nav-access').classList.contains('hidden') && doc.getElementById('admin-access-note').classList.contains('hidden'));
   doc.getElementById('btn-nav-access').onclick();
   w.eval("state.email='manish.thapaliya@cprecnepal.org.np'; updateUI();");
-  ok('manish.thapaliya@cprecnepal.org.np sees the super-admin sections (v3.63)', !doc.getElementById('admin-access-wrap').classList.contains('hidden') && !doc.getElementById('admin-create-wrap').classList.contains('hidden') && !doc.getElementById('btn-nav-access').classList.contains('hidden'));
+  ok('manish.thapaliya@cprecnepal.org.np sees the super-admin sections (v3.64)', !doc.getElementById('admin-access-wrap').classList.contains('hidden') && !doc.getElementById('admin-create-wrap').classList.contains('hidden') && !doc.getElementById('btn-nav-access').classList.contains('hidden'));
   ok('shortcut opens the Admin panel', !doc.getElementById('panel-admin').classList.contains('hidden'));
   const kd = doc.getElementById('access-kind'); kd.value = 'batch'; kd.dispatchEvent(new w.Event('change'));
   ok('summary line explains what will be created', /Will create 1 batch code × 50 seats · All premium · 180 days after redeeming/.test(doc.getElementById('access-summary-line').textContent), doc.getElementById('access-summary-line').textContent);
@@ -225,21 +227,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const gs = doc.getElementById('access-gen-status');
   ok('backend without access codes → clear inline instruction', !gs.classList.contains('hidden') && /paste the latest Code\.gs/.test(gs.textContent));
   delete w.__genFail;
-  // v3.63: the built-in NPC copy is hidden when the server says that set is premium
+  // v3.64: the built-in NPC copy is hidden when the server says that set is premium
   w.__mcqReply = { success: true, mcqs: [{ q: 'Server free', options: ['a','b'], answer: 'A', subject: 'Pharmacy', college: 'Free S' }], locked: [{ subject: 'Pharmacy', college: 'NPC', count: 0 }] };
   w.eval("state.demo=false; state.isAdmin=false; state.email='stu@x.com'; state.token='tok'; state.profile={email:'stu@x.com',premium:{sets:true}}; localStorage.setItem('mcq_email','stu@x.com');");
   await w.eval('initDashboard()'); await sleep(20);
   ok('bundled NPC questions removed when NPC is premium', w.eval("state.mcqs.some(q => q.college === 'NPC')") === false && w.eval("state.mcqs.some(q => q.q === 'Server free')") === true);
   ok('…and shown locked with the bundled count', w.eval("JSON.stringify(state.lockedSets)").includes('"count":100'));
   ok('locked list remembered for the instant start', /NPC/.test(w.localStorage.getItem('mcq_cache_locked') || ''));
-  // v3.63: a prefetch made for another account is never used
+  // v3.64: a prefetch made for another account is never used
   w.eval("prefetchMcqs = Promise.resolve({ success: true, forEmail: 'admin@cprecnepal.org.np', mcqs: [{ q: 'ADMIN ONLY', options: ['a','b'], answer: 'A', subject: 'Pharmacy', college: 'Gold' }], locked: [] });");
   await w.eval('initDashboard()'); await sleep(20);
   ok('previous account\'s prefetched bank is ignored', w.eval("state.mcqs.some(q => q.q === 'ADMIN ONLY')") === false);
   w.eval("prefetchMcqs = Promise.resolve({ success: true, forEmail: 'x@y.z', mcqs: [] }); hardResetSession('Signed out');");
   ok('sign-out drops the prefetch and the cached copies', w.eval('prefetchMcqs') === null && !w.localStorage.getItem('mcq_cache_locked') && !w.localStorage.getItem('mcq_cache_mcqs'));
   delete w.__mcqReply;
-  // v3.63: role changes in the sheet reach the app; blocked sessions say why
+  // v3.64: role changes in the sheet reach the app; blocked sessions say why
   w.__profileReply = { success: true, profile: { email: 'stu@x.com', fullName: 'Stu', role: 'Admin', access: {}, premium: {} } };
   w.eval("state.demo=false; state.email='stu@x.com'; state.token='tok'; state.role='User'; state.isAdmin=false;");
   await w.eval('initDashboard()'); await sleep(20);
@@ -253,5 +255,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lastToast = [...doc.querySelectorAll('.toast')].pop();
   ok('blocked mid-session → signed out with the reason', !doc.getElementById('step-auth').classList.contains('hidden') && lastToast && /blocked/.test(lastToast.textContent));
   delete w.__profileReply;
+  // v3.64: master switch + no buttons on super admins + no premium card for admins
+  w.eval("state.demo=false; state.email='admin@cprecnepal.org.np'; state.token='t'; state.isAdmin=true; state.role='Admin'; state.profile={email:'admin@cprecnepal.org.np', accessAdmin:true, premium:{sets:1}, access:{}}; updateUI();");
+  ok('super admin does not get the Premium access card', doc.getElementById('access-card').classList.contains('hidden'));
+  w.__premEnabled = true; await w.eval('loadPremiumConfig()'); await sleep(10);
+  ok('switch shows ON with a Turn off button', doc.getElementById('codes-switch-state').textContent === 'ON' && /Turn off/.test(doc.getElementById('btn-codes-switch').textContent) && !doc.getElementById('btn-codes-switch').disabled);
+  await doc.getElementById('btn-codes-switch').onclick(); await sleep(10);
+  ok('Turn off sends kind=codes premium=0', calls.some(c => c.p.type === 'setPremium' && c.p.kind === 'codes' && c.p.premium === '0'));
+  w.__premEnabled = false; await w.eval('loadPremiumConfig()'); await sleep(10);
+  ok('switch shows OFF with a Turn on button', doc.getElementById('codes-switch-state').textContent === 'OFF' && /Turn on/.test(doc.getElementById('btn-codes-switch').textContent));
+  delete w.__premEnabled; await w.eval('loadPremiumConfig()'); await sleep(10);
+  ok('older backend → switch disabled with a hint', doc.getElementById('btn-codes-switch').disabled && /latest Code\.gs/.test(doc.getElementById('codes-switch-state').textContent));
+  w.eval("state.email='stu@x.com'; state.isAdmin=false; state.role='User'; state.profile={email:'stu@x.com', codesEnabled:false, premium:{sets:1}, access:{}}; updateUI();");
+  ok('codes switched off → students do not see the Premium access card', doc.getElementById('access-card').classList.contains('hidden'));
+  w.eval("state.profile.codesEnabled=true; updateUI();");
+  ok('codes on → students see it', !doc.getElementById('access-card').classList.contains('hidden'));
+  w.__usersReply = { success: true, users: [{ email: 'admin@cprecnepal.org.np', fullName: 'Boss', role: 'Admin', superAdmin: true, activeStatus: 'Online', status: 'Verified' }, { email: 'manish.thapaliya@cprecnepal.org.np', fullName: 'MT', role: 'User', activeStatus: 'Offline', status: 'Verified' }, { email: 'kid@x.np', fullName: 'Kid', role: 'User', activeStatus: 'Offline', status: 'Verified' }] };
+  w.eval("state.email='other@cprecnepal.org.np'; state.isAdmin=true;"); await w.eval('loadUsers()'); await sleep(10);
+  const rowsU = [...doc.querySelectorAll('#admin-users-list > div')];
+  ok('no Block / Force Logout buttons on super admin accounts', rowsU.length === 3 && rowsU[0].querySelectorAll('button').length === 0 && rowsU[1].querySelectorAll('button').length === 0 && /Super admin — protected/.test(rowsU[0].textContent) && /Super admin — protected/.test(rowsU[1].textContent));
+  ok('ordinary users keep their buttons', rowsU[2].querySelectorAll('button').length === 2);
+  delete w.__usersReply;
   console.log(`\n${n} passed, ${f} failed`); process.exit(f ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

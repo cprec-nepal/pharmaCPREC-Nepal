@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.63');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.64');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -493,6 +493,33 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
     book.AdminSettings.rows.find(x => x[0] === 'sheetadm@x.np')[2] = 'Inactive';
     ok('AdminSettings Status "Inactive" → no longer admin', !call({ type: 'diagnose', email: 'sheetadm@x.np', token: 'tok-sa' }).sheets);
     ok('…but still a normal signed-in user', call({ type: 'getProfile', email: 'sheetadm@x.np', token: 'tok-sa' }).profile.role === 'User');
+  }
+  // v3.64: master switch + super admin protection
+  {
+    clearCache();
+    const S3 = { email: SUPER, token: 'tok-super' };
+    mkUser('sw@x.np', 'User', 'tok-sw');
+    ok('a set is premium again for the switch test', call({ type: 'setPremium', ...S3, kind: 'set', key: 'Pharmacy || Gold Set', premium: '1' }).success && call({ type: 'getMCQs', email: 'sw@x.np', token: 'tok-sw' }).locked.some(x => x.college === 'Gold Set'));
+    ok('switch defaults to ON (no row yet)', call({ type: 'getPremiumConfig', ...S3 }).enabled === true && call({ type: 'getProfile', email: 'sw@x.np', token: 'tok-sw' }).profile.codesEnabled === true);
+    ok('ordinary admin cannot flip the switch', !call({ type: 'setPremium', email: 'lower@x.np', token: 'tok-lower', kind: 'codes', premium: '0' }).success);
+    const off = call({ type: 'setPremium', ...S3, kind: 'codes', premium: '0' });
+    ok('super admin switches codes OFF', off.success && off.enabled === false && /OFF/.test(off.message), off);
+    let q2 = call({ type: 'getMCQs', email: 'sw@x.np', token: 'tok-sw' });
+    ok('OFF → premium sets are free for everyone', q2.mcqs.some(x => x.q === 'Prem Q1') && q2.locked.length === 0);
+    const pf = call({ type: 'getProfile', email: 'sw@x.np', token: 'tok-sw' }).profile;
+    ok('OFF → profile says codes off, nothing premium, Live open', pf.codesEnabled === false && pf.premium.sets === 0 && pf.liveLocked === false, pf);
+    ok('OFF → materials open', call({ type: 'getPdfChunk', email: 'sw@x.np', token: 'tok-sw', id: 'doc-prem', part: '0' }).data === 'QUJD');
+    ok('OFF → redeeming is refused politely (code kept)', /switched off/.test(call({ type: 'redeemAccessCode', email: 'sw@x.np', token: 'tok-sw', code: 'ALH-AAAA-BBBB-CCCC' }).message));
+    const cfg3 = call({ type: 'getPremiumConfig', ...S3 });
+    ok('OFF → premium ticks are kept', cfg3.enabled === false && cfg3.sets.find(x => x.key === 'Pharmacy || Gold Set').premium === true);
+    ok('switch audited', book.AuditLog.rows.some(r => r[2] === 'setPremium' && /switched OFF/.test(r[4])));
+    ok('super admin switches codes back ON', call({ type: 'setPremium', ...S3, kind: 'codes', premium: '1' }).enabled === true);
+    ok('ON → the premium set is locked again', call({ type: 'getMCQs', email: 'sw@x.np', token: 'tok-sw' }).locked.some(x => x.college === 'Gold Set'));
+    ok('only one switch row in PremiumContent', book.PremiumContent.rows.filter(r => r[0] === 'codes').length === 1);
+    // super admin protection
+    const us = call({ type: 'getUsers', ...S3 }).users;
+    ok('user list flags super admins', us.find(u => u.email === SUPER).superAdmin === true && us.find(u => u.email === 'sw@x.np').superAdmin === false);
+    ok('super admins cannot be force-logged-out by others', /can't be signed out/.test(call({ type: 'forceLogout', email: 'lower@x.np', token: 'tok-lower', targetEmail: SUPER }).message));
   }
   delete global.STUDY_SETS_DATA_;
 }
