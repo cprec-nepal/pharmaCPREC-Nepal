@@ -5,6 +5,12 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.53 — 2026-11-27 · QR code for authenticator setup
+- **Settings › Authenticator app:** new **Show QR code** button. Scan it with Google/Microsoft Authenticator instead of typing the setup key.
+- The QR is drawn **in the browser** from the setup link using the vendored `vendor/qrcode.min.js` (qrcode-generator 1.4.4, MIT). The secret is never sent to an online QR service.
+- **Hide QR code** clears the image. It is also cleared after the authenticator is confirmed or removed.
+- Test `tests/qr.test.cjs` decodes the generated QR with an independent reader (jsQR) and checks it matches the exact link. Also checked in Chromium by decoding the page's own canvas.
+
 ## v3.52 — 2026-11-27 · Fix "Network Error" at Verify
 - **Cause:** sign-in codes and passwords are sent to Google by POST (so they never appear in a web address). Some browsers block the page from reading the reply to that cross-site POST, even though Google has already processed it. The app showed "Network Error", and because the one-time code was already used, retrying failed too.
 - **Fix:**

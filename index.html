@@ -534,9 +534,16 @@
                <h4 class="font-semibold mb-1">Authenticator app (admin 2FA)</h4>
                <p id="totp-status" class="text-xs text-[var(--fg-muted)] mb-4">Use Google Authenticator, Microsoft Authenticator or similar instead of emailed codes when you sign in.</p>
                <div id="totp-setup-box" style="display:none" class="mb-4 text-sm">
-                  <p class="mb-2">1. In your authenticator app choose <b>Add account → Enter a setup key</b> (time-based), or tap the link on your phone:</p>
+                  <p class="mb-2">1. In your authenticator app choose <b>Add account → Scan a QR code</b> and press <b>Show QR code</b> below — or choose <b>Enter a setup key</b> (time-based) and type this key, or tap the link on your phone:</p>
                   <div id="totp-secret" class="px-3 py-2 rounded-lg bg-[var(--bg)] font-mono text-sm border border-[color:var(--card-border)]" style="word-break:break-all;letter-spacing:1px"></div>
-                  <a id="totp-link" href="#" class="text-xs text-[var(--accent)]">Open in authenticator app</a>
+                  <div class="flex flex-wrap items-center gap-3 mt-2">
+                     <button type="button" id="btn-totp-qr" class="btn btn-secondary py-1.5 px-3 text-xs">Show QR code</button>
+                     <a id="totp-link" href="#" class="text-xs text-[var(--accent)]">Open in authenticator app</a>
+                  </div>
+                  <div id="totp-qr-box" style="display:none" class="mt-3">
+                     <canvas id="totp-qr" width="232" height="232" role="img" aria-label="QR code for setting up your authenticator app" style="display:block;background:#fff;border-radius:12px;border:1px solid #e5e7eb;max-width:100%;height:auto"></canvas>
+                     <p class="text-[11px] text-[var(--fg-muted)] mt-2">Scan with your authenticator app (Add account → Scan a QR code). Don't share or screenshot this code — anyone who scans it can generate your sign-in codes.</p>
+                  </div>
                   <p class="mt-3 mb-2">2. Enter the 6-digit code the app shows:</p>
                </div>
                <div class="flex flex-col sm:flex-row gap-3">
@@ -711,7 +718,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.52</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.53</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -960,7 +967,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.52';
+    const APP_VERSION = '3.53';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1381,6 +1388,32 @@ window.STUDY_RESOURCES = [];
     // is sniffed from magic bytes (%PDF vs PK), so the sheet needs no type
     // column and old uploads keep working. ---
     let jszipPromise = null;
+    // Authenticator QR (v3.53): drawn locally from the otpauth:// link — the
+    // secret is never sent to any QR web service.
+    const QR_SOURCES = ['vendor/qrcode.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/qrcode.min.js'];
+    let qrLibPromise = null;
+    const loadQrLib = () => {
+       if (window.qrcode) return Promise.resolve();
+       if (!qrLibPromise) qrLibPromise = (async () => {
+          for (const src of QR_SOURCES) { try { await loadScript(src); if (window.qrcode) return; } catch(e) {} }
+          qrLibPromise = null;
+          throw new Error('QR generator unavailable — use the setup key or the link instead');
+       })();
+       return qrLibPromise;
+    };
+    const drawQr = (canvas, text) => {
+       const qr = window.qrcode(0, 'M');      // auto version, medium error correction
+       qr.addData(text);
+       qr.make();
+       const n = qr.getModuleCount(), quiet = 4, total = n + quiet * 2;
+       const scale = Math.max(4, Math.floor(232 / total));
+       canvas.width = canvas.height = total * scale;
+       const g = canvas.getContext('2d');
+       g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
+       g.fillStyle = '#000000';
+       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+       return n;
+    };
     const JSZIP_SOURCES = ['vendor/jszip.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/jszip.min.js'];
     const loadJsZip = () => {
        if (window.JSZip) return Promise.resolve();
@@ -2807,17 +2840,36 @@ window.STUDY_RESOURCES = [];
        $('totp-code').style.display = on ? '' : 'none';
        $('btn-totp-confirm').style.display = 'none';
        $('totp-setup-box').style.display = 'none';
+       state.totpUri = '';
+       try { hideTotpQr(); } catch(e) {}
     };
     $('btn-totp-setup').onclick = async () => {
        const r = await api({ type: 'totpSetup', email: state.email, token: state.token });
        if (!r.success) return toast(r.message || 'Setup failed', 'error');
        $('totp-secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
        $('totp-link').href = r.uri;
+       state.totpUri = r.uri;
+       hideTotpQr();
        $('totp-setup-box').style.display = 'block';
        $('totp-code').style.display = '';
        $('totp-code').value = '';
        $('btn-totp-confirm').style.display = '';
        $('btn-totp-setup').style.display = 'none';
+    };
+    const hideTotpQr = () => {
+       $('totp-qr-box').style.display = 'none';
+       $('btn-totp-qr').textContent = 'Show QR code';
+       const c = $('totp-qr'); try { c.getContext('2d').clearRect(0, 0, c.width, c.height); } catch(e) {}
+    };
+    $('btn-totp-qr').onclick = async () => {
+       if ($('totp-qr-box').style.display !== 'none') return hideTotpQr();
+       if (!state.totpUri) return toast('Click "Set up authenticator" first', 'error');
+       try {
+          await loadQrLib();
+          drawQr($('totp-qr'), state.totpUri);
+          $('totp-qr-box').style.display = 'block';
+          $('btn-totp-qr').textContent = 'Hide QR code';
+       } catch (e) { toast(e.message || 'Could not draw the QR code', 'error'); }
     };
     $('btn-totp-confirm').onclick = async () => {
        const r = await api({ type: 'totpConfirm', email: state.email, token: state.token, code: $('totp-code').value.trim() });
