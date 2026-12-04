@@ -597,7 +597,7 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 2. Facebook Page → Create post → add the photo → paste the caption → Post.
 3. Optionally schedule the posts for the week in Meta Business Suite.
 
-**Post automatically (one-time setup, about 15 minutes, by the Page admin):**
+**Post automatically (one-time setup, about 15 minutes, by the Page admin)** — the full click-by-click guide with troubleshooting is in [`docs/FACEBOOK-AUTOPOST.md`](docs/FACEBOOK-AUTOPOST.md):
 1. Go to https://developers.facebook.com → **My Apps → Create app** → type *Business* (or "Other → Business"). Name it e.g. "Aushadhi daily post".
 2. In **Tools → Graph API Explorer**, choose the app and select *Get User Access Token* with the permissions **pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement** (the last one lets it comment the answer). Generate it and log in as a Page admin.
 3. Make the token long-lived:

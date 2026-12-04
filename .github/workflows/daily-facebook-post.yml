@@ -10,6 +10,7 @@
 #      secrets FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27).
 #      Otherwise download and post by hand.
 # Run it now: Actions → "Daily Facebook post" → Run workflow.
+# Connect the Facebook Page step by step: docs/FACEBOOK-AUTOPOST.md
 name: Daily Facebook post
 
 on:
