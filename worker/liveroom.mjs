@@ -1,15 +1,39 @@
 /**
- * LiveRoom — Cloudflare Durable Object for the Aushadhi live quiz (v3.50).
+ * LiveRoom — Cloudflare Durable Object for the Aushadhi live quiz (v3.54).
  *
  * One LiveRoom instance = one live quiz session (a "room"). The room code IS
  * the Durable Object name (env.LIVE_ROOM.idFromName(roomCode)), so every
  * client that knows the code routes to the same instance.
  *
  * Transport: hibernatable WebSockets (state.acceptWebSocket + the
- * webSocketMessage/Close/Error handlers). Room state (roster, questions,
- * scores, phase) lives in memory for the life of the active session and is
- * discarded when the room empties — no PII is persisted to durable storage,
- * which is the desired behaviour for a live quiz.
+ * webSocketMessage/Close/Error handlers).
+ *
+ * v3.54 — three fixes over the v3.50 prototype:
+ *
+ *  1. State survives hibernation. Cloudflare drops an idle Durable Object from
+ *     memory (after ~10 s without messages) even while its WebSockets stay
+ *     open, then rebuilds it with the constructor on the next message. The
+ *     prototype kept the roster, questions and scores only in memory, so a
+ *     quiet lobby or a pause between questions wiped them. Now every change is
+ *     written to Durable Object storage and loaded back in the constructor;
+ *     who-is-who on each socket lives in the socket attachment; the question
+ *     timer is a Durable Object alarm instead of setTimeout.
+ *
+ *  2. Sign-in required. The first message on a socket must be
+ *     {type:'auth', email, token} with the person's Aushadhi session. The room
+ *     checks it against the Apps Script backend (getProfile — which also
+ *     enforces the 30-day / 24-hour session expiry). Hosting additionally
+ *     requires an admin session (the admin-only diagnose report). Display
+ *     names come from the profile, so nobody can pose as someone else.
+ *
+ *  3. Answers stay secret until time-up. The answer receipt no longer carries
+ *     the correct option (a player could relay it to others); everybody gets
+ *     it, with their own result, when the question closes.
+ *
+ * Privacy: storage holds the questions, each player's display name and score,
+ * keyed by a SHA-256 id of the email (the email itself is never stored), and
+ * is deleted automatically: 30 min after the results, 10 min after the last
+ * person leaves, or 3 h after the last activity.
  *
  * Phase machine: lobby → playing → results.
  *
@@ -17,16 +41,17 @@
  * scaled by remaining time). Max 1000 per question.
  *
  * Message protocol (JSON over WebSocket):
- *   Client → Server: start {questions, durationMs} | answer {index, option}
- *                   | next | end | leave | ping
- *   Server → Client: joined {sessionId, role, phase, ...}
+ *   Client → Server: auth {email, token} | start {questions, durationMs}
+ *                   | answer {index, option} | next | end | leave | ping
+ *   Server → Client: hello {needAuth} | auth-failed {message, sessionExpired}
+ *                   | joined {role, name, phase, currentIndex, total, participantCount, yourScore, notice}
  *                   | participant-joined {name, count} | participant-left {name, count}
- *                   | host-left | roster {participants}
- *                   | question {index, total, question, options, durationMs, startTime}
- *                   | time-up {index, answer, explanation, leaderboard}
- *                   | answer-ack {index, correct, answer, yourScore}
- *                   | results {podium, leaderboard}
- *                   | error {message} | pong
+ *                   | host-left | host-back | roster {participants}
+ *                   | question {index, total, question, options, durationMs, startTime, remainingMs, answered}
+ *                   | answer-ack {index, locked} | answered {count, of}   (host only)
+ *                   | time-up {index, answer, explanation, leaderboard, yourAnswer, yourCorrect, yourScore, yourRank}
+ *                   | results {podium, leaderboard, yourScore, yourRank}
+ *                   | room-closed {message} | error {message} | pong
  */
 
 const PHASE_LOBBY = 'lobby';
@@ -37,34 +62,101 @@ const DEFAULT_QUESTION_MS = 30000;
 const BASE_POINTS = 200;
 const SPEED_BONUS_MAX = 800;
 
+const MAX_QUESTIONS = 200;
+const BOARD_MAX = 100;                 // leaderboard rows sent to clients
+const ROOM_IDLE_MS = 3 * 3600000;      // wipe 3 h after the last activity
+const EMPTY_GRACE_MS = 10 * 60000;     // wipe 10 min after everyone has left
+const RESULTS_KEEP_MS = 30 * 60000;    // results stay viewable for 30 min
+const AUTH_WINDOW_MS = 20000;          // a socket must sign in within 20 s
+const LATE_GRACE_MS = 500;             // answers this late still count (alarm jitter)
+
+// Keep in sync with FALLBACK_UPSTREAM in worker.js (env.UPSTREAM_URL wins).
+const API_FALLBACK_ =
+  "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
+
 export class LiveRoom {
   constructor(state, env) {
     this.state = state;
-    this.env = env;
-    /** @type {Map<string, {ws:object|null, name:string, role:'host'|'participant', score:number, answered:boolean, lastOption:number|null, lastCorrect:boolean|null}>} */
-    this.sessions = new Map();
-    this.hostId = null;
+    this.env = env || {};
+    // Tests inject a fake verifier; production asks the Apps Script backend.
+    this.verify = this.env.__verifyForTests ||
+      ((email, token, wantAdmin) => verifySession_(this.env, email, token, wantAdmin));
+    this.now = () => Date.now();
+    this.reset_();
+    const load = () => this.load_();
+    this.ready = state.blockConcurrencyWhile ? state.blockConcurrencyWhile(load) : load();
+  }
+
+  reset_() {
+    this.meta = {
+      phase: PHASE_LOBBY, currentIndex: -1, total: 0,
+      durationMs: DEFAULT_QUESTION_MS, startTs: 0, deadline: 0,
+      hostPid: null, expiresAt: 0,
+    };
     this.questions = [];
-    this.currentIndex = -1;
-    this.phase = PHASE_LOBBY;
-    this.questionDurationMs = DEFAULT_QUESTION_MS;
-    this.questionStartTs = 0;
-    this.questionTimer = null;
+    /** @type {Map<string, {name:string, score:number, answered:boolean, lastOption:number|null, lastCorrect:boolean|null}>} */
+    this.people = new Map();
+  }
+
+  // ── storage ──
+  async load_() {
+    const st = this.state.storage;
+    if (!st) return;
+    const meta = await st.get('meta');
+    if (!meta) return;
+    Object.assign(this.meta, meta);
+    const qs = await st.list({ prefix: 'q:' });
+    this.questions = [...qs.keys()].sort().map(k => qs.get(k));
+    const ps = await st.list({ prefix: 'p:' });
+    for (const [k, v] of ps) this.people.set(k.slice(2), v);
+  }
+  saveMeta_() { return this.state.storage.put('meta', this.meta); }
+  savePerson_(pid) {
+    const p = this.people.get(pid);
+    return p ? this.state.storage.put('p:' + pid, p) : null;
+  }
+  async putMany_(entries) {
+    const keys = Object.keys(entries);
+    for (let i = 0; i < keys.length; i += 128) {          // storage.put() takes ≤128 keys per call
+      const chunk = {};
+      for (const k of keys.slice(i, i + 128)) chunk[k] = entries[k];
+      await this.state.storage.put(chunk);
+    }
+  }
+
+  // ── sockets ──
+  sockets_() { return this.state.getWebSockets(); }
+  authed_(exclude) {
+    const out = [];
+    for (const ws of this.sockets_()) {
+      if (ws === exclude) continue;
+      const a = ws.deserializeAttachment();
+      if (a && a.pid && !a.replaced && !a.gone) out.push([ws, a]);
+    }
+    return out;
+  }
+  onlineParticipants_(exclude) {
+    return [...new Set(this.authed_(exclude).filter(([, a]) => a.role === 'participant').map(([, a]) => a.pid))];
+  }
+  participantCount_(exclude) { return this.onlineParticipants_(exclude).length; }
+  hostOnline_(exclude) {
+    return !!this.meta.hostPid && this.authed_(exclude).some(([, a]) => a.pid === this.meta.hostPid);
   }
 
   // ── HTTP fetch: health/info + WebSocket upgrade ──
   async fetch(request) {
+    await this.ready;
     const url = new URL(request.url);
     if (request.headers.get('Upgrade') === 'websocket') {
       return this.connect_(request, url);
     }
     if (url.pathname.endsWith('/info')) {
       return json_({
-        phase: this.phase,
+        phase: this.meta.phase,
         participants: this.participantCount_(),
-        hostPresent: !!this.hostId,
-        currentIndex: this.currentIndex,
-        total: this.questions.length,
+        hostPresent: this.hostOnline_(),
+        currentIndex: this.meta.currentIndex,
+        total: this.meta.total,
       });
     }
     return json_({ error: 'not found' }, 404);
@@ -74,243 +166,336 @@ export class LiveRoom {
   async connect_(request, url) {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    const sessionId = randId_(8);
-    const role = (url.searchParams.get('role') || 'participant') === 'host' ? 'host' : 'participant';
-    const name = sanitizeName_(url.searchParams.get('name') || 'Anonymous');
-
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({ sessionId, role, name });
-
-    if (role === 'host') {
-      if (this.hostId) {
-        // A host already exists — demote this connection to participant.
-        server.serializeAttachment({ sessionId, role: 'participant', name });
-        this.addParticipant_(sessionId, server, name);
-        this.send_(server, { type: 'error', message: 'A host is already in this room; joining as participant.' });
-      } else {
-        this.hostId = sessionId;
-        this.sessions.set(sessionId, { ws: server, name, role: 'host', score: 0, answered: false, lastOption: null, lastCorrect: null });
-        this.send_(server, {
-          type: 'joined', sessionId, role: 'host', phase: this.phase,
-          currentIndex: this.currentIndex, total: this.questions.length,
-          participantCount: this.participantCount_(),
-        });
-        this.sendRoster_(server);
-      }
-    } else {
-      this.addParticipant_(sessionId, server, name);
-    }
+    await this.accept_(server, url.searchParams.get('role'));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  addParticipant_(sessionId, ws, name) {
-    // Reconnect by name: if a participant session with this name exists AND its
-    // ws is null (truly disconnected), revive it with the new socket so the
-    // candidate keeps their score and current question state. If a live socket
-    // already holds that name, fall through and create a fresh session instead
-    // of hijacking the active connection.
-    const existing = this.findSessionByName_(name);
-    if (existing && this.phase !== PHASE_RESULTS) {
-      const s = this.sessions.get(existing.sessionId);
-      if (!s.ws) {
-        s.ws = ws;
-      this.send_(ws, {
-        type: 'joined', sessionId: existing.sessionId, role: 'participant', phase: this.phase,
-        currentIndex: this.currentIndex, total: this.questions.length,
-        participantCount: this.participantCount_(), yourScore: s.score,
-      });
-      if (this.phase === PHASE_PLAYING) {
-        const q = this.questions[this.currentIndex];
-        if (q) {
-          const remaining = Math.max(0, this.questionStartTs + this.questionDurationMs - Date.now());
-          this.send_(ws, {
-            type: 'question', index: this.currentIndex, total: this.questions.length,
-            question: q.question, options: q.options, durationMs: this.questionDurationMs,
-            startTime: this.questionStartTs, remainingMs: remaining,
-          });
-        }
-      }
-      return;
-      }
-    }
-    this.sessions.set(sessionId, { ws, name, role: 'participant', score: 0, answered: false, lastOption: null, lastCorrect: null });
-    this.broadcast_({ type: 'participant-joined', name, count: this.participantCount_() }, ws);
-    this.send_(ws, {
-      type: 'joined', sessionId, role: 'participant', phase: this.phase,
-      currentIndex: this.currentIndex, total: this.questions.length,
-      participantCount: this.participantCount_(),
-    });
+  // Everything after the upgrade (split out so tests can drive it with a mock socket).
+  async accept_(ws, wantRole) {
+    await this.ready;
+    ws.serializeAttachment({ want: wantRole === 'host' ? 'host' : 'participant', at: this.now() });
+    this.send_(ws, { type: 'hello', needAuth: true });
+    await this.armAlarm_();
   }
 
   // ── Hibernatable WebSocket handlers ──
   async webSocketMessage(ws, msg) {
+    await this.ready;
     let data;
     try { data = JSON.parse(msg); } catch { return; }
-    const att = ws.deserializeAttachment();
-    if (!att) return;
+    if (!data || typeof data !== 'object') return;
+    const att = ws.deserializeAttachment() || {};
+    if (data.type === 'ping') return this.send_(ws, { type: 'pong' });
+    if (data.type === 'auth') return this.handleAuth_(ws, att, data);
+    if (!att.pid || att.replaced) return this.send_(ws, { type: 'error', message: 'Sign in first.' });
     switch (data.type) {
-      case 'start':   this.handleStart_(att, data); break;
-      case 'answer':  this.handleAnswer_(att, data); break;
-      case 'next':    this.handleNext_(att); break;
-      case 'end':     this.handleEnd_(att); break;
-      case 'leave':   try { ws.close(1000, 'leave'); } catch {} break;
-      case 'ping':    this.send_(ws, { type: 'pong' }); break;
-      default:        this.send_(ws, { type: 'error', message: 'unknown message: ' + data.type });
+      case 'start':   return this.handleStart_(ws, att, data);
+      case 'answer':  return this.handleAnswer_(ws, att, data);
+      case 'next':    return this.handleNext_(ws, att);
+      case 'end':     return this.handleEnd_(ws, att);
+      case 'leave':   try { ws.close(1000, 'leave'); } catch {} return;
+      default:        return this.send_(ws, { type: 'error', message: 'unknown message: ' + String(data.type).slice(0, 20) });
     }
   }
 
-  async webSocketClose(ws) { this.removeSocket_(ws); }
-  async webSocketError(ws, err) { console.error('LiveRoom ws error:', err); this.removeSocket_(ws); }
+  async webSocketClose(ws) { await this.ready; await this.removeSocket_(ws); }
+  async webSocketError(ws, err) { console.error('LiveRoom ws error:', err); await this.ready; await this.removeSocket_(ws); }
 
-  removeSocket_(ws) {
-    const att = ws.deserializeAttachment();
-    if (!att) return;
-    if (att.role === 'host') {
-      if (this.hostId === att.sessionId) {
-        this.hostId = null;
-        this.broadcast_({ type: 'host-left' });
-      }
-    } else {
-      const s = this.sessions.get(att.sessionId);
-      if (s) {
-        s.ws = null; // drop the socket ref but keep the session (reconnect-by-name)
-        this.broadcast_({ type: 'participant-left', name: s.name, count: this.participantCount_() });
+  async removeSocket_(ws) {
+    const att = ws.deserializeAttachment() || {};
+    if (att.gone) return;                                  // close + error can both fire
+    try { ws.serializeAttachment(Object.assign({}, att, { gone: true })); } catch {}
+    try { ws.close(1000, 'bye'); } catch {}
+    if (att.pid && !att.replaced) {
+      const stillHere = this.authed_(ws).some(([, a]) => a.pid === att.pid);
+      if (!stillHere) {
+        if (att.role === 'host') {
+          if (this.meta.hostPid === att.pid) this.broadcast_({ type: 'host-left' }, ws);
+        } else {
+          this.broadcast_({ type: 'participant-left', name: att.name, count: this.participantCount_(ws) }, ws);
+          this.sendRosterToHost_(ws);
+        }
       }
     }
+    if (this.meta.expiresAt && !this.authed_(ws).length) {
+      this.meta.expiresAt = Math.min(this.meta.expiresAt, this.now() + EMPTY_GRACE_MS);
+      await this.saveMeta_();
+    }
+    await this.armAlarm_(ws);
+  }
+
+  // ── Sign-in ──
+  async handleAuth_(ws, att, data) {
+    if (att.pid || att.authing || att.refused) return;
+    const email = String(data.email || '').trim().toLowerCase().slice(0, 254);
+    const token = String(data.token || '').slice(0, 256);
+    if (!email || !token) return this.refuse_(ws, 'Sign in to Aushadhi License Hub first.');
+    ws.serializeAttachment(Object.assign({}, att, { authing: true }));
+    let v;
+    try { v = await this.verify(email, token, att.want === 'host'); }
+    catch (e) { v = { ok: false, message: 'Could not check your sign-in — please try again.' }; }
+    if (!v || !v.ok) return this.refuse_(ws, (v && v.message) || 'Sign-in failed.', v && v.expired);
+    if (att.want === 'host' && !v.isAdmin) {
+      return this.refuse_(ws, 'Only admins can host a live quiz. Choose "Join a quiz" instead.');
+    }
+
+    const pid = await pidOf_(email);
+    const name = sanitizeName_(v.name || email.split('@')[0]);
+    let role = 'participant', notice = null;
+    if (this.meta.hostPid === pid) {
+      role = 'host';                                       // the host never plays in their own room
+    } else if (att.want === 'host') {
+      if (!this.hostOnline_(ws)) { role = 'host'; this.meta.hostPid = pid; }
+      else notice = 'This room already has a host; you joined as a participant.';
+    }
+
+    // One connection per person: a new tab or device takes over from the old one.
+    for (const [other, a] of this.authed_(ws)) {
+      if (a.pid === pid) {
+        try { other.serializeAttachment(Object.assign({}, a, { replaced: true })); } catch {}
+        this.send_(other, { type: 'error', message: 'You opened this quiz in another window.' });
+        try { other.close(4001, 'Opened in another window'); } catch {}
+      }
+    }
+    ws.serializeAttachment({ pid, role, name });
+
+    let p = null;
+    if (role === 'participant') {
+      p = this.people.get(pid);
+      if (!p) { p = { name, score: 0, answered: false, lastOption: null, lastCorrect: null }; this.people.set(pid, p); }
+      else p.name = name;
+      await this.savePerson_(pid);
+    }
+    this.meta.expiresAt = this.meta.phase === PHASE_RESULTS
+      ? Math.max(this.meta.expiresAt, this.now() + 5 * 60000)
+      : this.now() + ROOM_IDLE_MS;
+    await this.saveMeta_();
+
+    this.send_(ws, {
+      type: 'joined', role, name, phase: this.meta.phase,
+      currentIndex: this.meta.currentIndex, total: this.meta.total,
+      participantCount: this.participantCount_(), yourScore: p ? p.score : 0, notice,
+    });
+    if (role === 'host') {
+      this.sendRoster_(ws);
+      this.broadcast_({ type: 'host-back' }, ws);
+    } else {
+      this.broadcast_({ type: 'participant-joined', name, count: this.participantCount_() }, ws);
+      this.sendRosterToHost_();
+    }
+    // Late joiners / reconnects catch up with the current screen.
+    if (this.meta.phase === PHASE_PLAYING) {
+      const q = this.questions[this.meta.currentIndex];
+      if (q) this.send_(ws, this.questionMsg_(q, p));
+      if (q && !this.meta.deadline) this.send_(ws, this.timeUpMsg_(q, { role, pid }));   // between questions
+    } else if (this.meta.phase === PHASE_RESULTS) {
+      this.send_(ws, this.resultsMsg_({ role, pid }));
+    }
+    await this.armAlarm_();
+  }
+
+  refuse_(ws, message, expired) {
+    this.send_(ws, { type: 'auth-failed', message, sessionExpired: !!expired });
+    try { ws.serializeAttachment({ refused: true }); } catch {}
+    try { ws.close(4003, 'Sign-in refused'); } catch {}
   }
 
   // ── Host actions ──
-  handleStart_(att, data) {
-    const ws = this.findWs_(att.sessionId);
+  async handleStart_(ws, att, data) {
     if (att.role !== 'host') return this.send_(ws, { type: 'error', message: 'only the host can start' });
-    if (this.phase !== PHASE_LOBBY) return this.send_(ws, { type: 'error', message: 'quiz already started' });
-    const qs = Array.isArray(data.questions) ? data.questions : [];
+    if (this.meta.phase !== PHASE_LOBBY) return this.send_(ws, { type: 'error', message: 'quiz already started' });
+    const qs = (Array.isArray(data.questions) ? data.questions : [])
+      .slice(0, MAX_QUESTIONS).map(normalizeQuestion_)
+      .filter(q => q.question && q.options.length >= 2 && q.answer >= 0 && q.answer < q.options.length);
     if (!qs.length) return this.send_(ws, { type: 'error', message: 'no questions provided' });
-    this.questions = qs.map(normalizeQuestion_);
-    this.questionDurationMs = clamp_(Number(data.durationMs) || DEFAULT_QUESTION_MS, 5000, 120000);
-    this.phase = PHASE_PLAYING;
-    this.currentIndex = 0;
-    for (const s of this.sessions.values()) {
-      if (s.role === 'participant') { s.score = 0; s.answered = false; s.lastOption = null; s.lastCorrect = null; }
+    this.questions = qs;
+    const entries = {};
+    qs.forEach((q, i) => { entries[qkey_(i)] = q; });
+    for (const [pid, p] of this.people) {
+      Object.assign(p, { score: 0, answered: false, lastOption: null, lastCorrect: null });
+      entries['p:' + pid] = p;
     }
-    this.sendQuestion_();
+    await this.putMany_(entries);
+    this.meta.total = qs.length;
+    this.meta.durationMs = clamp_(Number(data.durationMs) || DEFAULT_QUESTION_MS, 5000, 120000);
+    this.meta.phase = PHASE_PLAYING;
+    this.meta.currentIndex = 0;
+    await this.sendQuestion_();
   }
 
-  handleNext_(att) {
+  async handleNext_(ws, att) {
     if (att.role !== 'host') return;
-    if (this.phase !== PHASE_PLAYING) return;
-    this.currentIndex += 1;
-    if (this.currentIndex >= this.questions.length) { this.endQuiz_(); return; }
-    this.sendQuestion_();
+    if (this.meta.phase !== PHASE_PLAYING) return;
+    this.meta.currentIndex += 1;
+    if (this.meta.currentIndex >= this.meta.total) return this.endQuiz_();
+    await this.sendQuestion_();
   }
 
-  handleEnd_(att) {
+  async handleEnd_(ws, att) {
     if (att.role !== 'host') return;
-    this.endQuiz_();
+    await this.endQuiz_();
   }
 
-  endQuiz_() {
-    if (this.phase === PHASE_RESULTS) return;
-    if (this.questionTimer) { clearTimeout(this.questionTimer); this.questionTimer = null; }
-    this.phase = PHASE_RESULTS;
-    const lb = this.leaderboard_();
-    this.broadcast_({ type: 'results', podium: lb.slice(0, 3), leaderboard: lb });
+  async endQuiz_() {
+    if (this.meta.phase === PHASE_RESULTS) return;
+    this.meta.phase = PHASE_RESULTS;
+    this.meta.deadline = 0;
+    this.meta.expiresAt = this.now() + RESULTS_KEEP_MS;
+    await this.saveMeta_();
+    for (const [ws, a] of this.authed_()) this.send_(ws, this.resultsMsg_(a));
+    await this.armAlarm_();
   }
 
   // ── Participant answers ──
-  handleAnswer_(att, data) {
-    if (this.phase !== PHASE_PLAYING) return;
-    const s = this.sessions.get(att.sessionId);
-    if (!s || s.role !== 'participant' || s.answered) return;
+  async handleAnswer_(ws, att, data) {
+    if (this.meta.phase !== PHASE_PLAYING || !this.meta.deadline) return;
+    if (att.role !== 'participant') return;
+    const p = this.people.get(att.pid);
+    if (!p || p.answered) return;
+    if (data.index !== this.meta.currentIndex) return;
+    const q = this.questions[this.meta.currentIndex];
     const option = Number(data.option);
-    if (data.index !== this.currentIndex) return;
-    const q = this.questions[this.currentIndex];
-    if (!q || option < 0 || option >= q.options.length) return;
-    s.answered = true;
-    s.lastOption = option;
-    const correct = option === q.answer;
-    s.lastCorrect = correct;
-    if (correct) {
-      const elapsed = Date.now() - this.questionStartTs;
-      const remaining = Math.max(0, this.questionDurationMs - elapsed);
-      s.score += BASE_POINTS + Math.round((remaining / this.questionDurationMs) * SPEED_BONUS_MAX);
+    if (!q || !Number.isInteger(option) || option < 0 || option >= q.options.length) return;
+    const now = this.now();
+    if (now > this.meta.deadline + LATE_GRACE_MS) return;
+    p.answered = true;
+    p.lastOption = option;
+    p.lastCorrect = option === q.answer;
+    if (p.lastCorrect) {
+      const remaining = clamp_(this.meta.deadline - now, 0, this.meta.durationMs);
+      p.score += BASE_POINTS + Math.round((remaining / this.meta.durationMs) * SPEED_BONUS_MAX);
     }
-    this.send_(s.ws, { type: 'answer-ack', index: this.currentIndex, correct, answer: q.answer, yourScore: s.score });
-    // Early advance once every participant has answered.
-    const participants = [...this.sessions.values()].filter(x => x.role === 'participant');
-    if (participants.length > 0 && participants.every(x => x.answered)) {
-      this.timeUp_();
-    }
+    await this.savePerson_(att.pid);
+    this.send_(ws, { type: 'answer-ack', index: this.meta.currentIndex, locked: true });
+    const online = this.onlineParticipants_();
+    const done = online.filter(pid => this.people.get(pid) && this.people.get(pid).answered).length;
+    this.sendToHost_({ type: 'answered', count: done, of: online.length });
+    // Close the question early once everyone still connected has answered.
+    if (online.length && done === online.length) await this.timeUp_();
   }
 
   // ── Question lifecycle ──
-  sendQuestion_() {
-    const q = this.questions[this.currentIndex];
-    if (!q) { this.endQuiz_(); return; }
-    for (const s of this.sessions.values()) {
-      if (s.role === 'participant') { s.answered = false; s.lastOption = null; s.lastCorrect = null; }
+  async sendQuestion_() {
+    const q = this.questions[this.meta.currentIndex];
+    if (!q) return this.endQuiz_();
+    const changed = {};
+    for (const [pid, p] of this.people) {
+      if (p.answered || p.lastOption !== null || p.lastCorrect !== null) {
+        Object.assign(p, { answered: false, lastOption: null, lastCorrect: null });
+        changed['p:' + pid] = p;
+      }
     }
-    this.questionStartTs = Date.now();
-    this.broadcast_({
-      type: 'question',
-      index: this.currentIndex,
-      total: this.questions.length,
-      question: q.question,
-      options: q.options,
-      durationMs: this.questionDurationMs,
-      startTime: this.questionStartTs,
-    });
-    if (this.questionTimer) clearTimeout(this.questionTimer);
-    this.questionTimer = setTimeout(() => this.timeUp_(), this.questionDurationMs);
+    await this.putMany_(changed);
+    const now = this.now();
+    this.meta.startTs = now;
+    this.meta.deadline = now + this.meta.durationMs;
+    this.meta.expiresAt = now + ROOM_IDLE_MS;
+    await this.saveMeta_();
+    for (const [ws, a] of this.authed_()) this.send_(ws, this.questionMsg_(q, a.role === 'participant' ? this.people.get(a.pid) : null));
+    await this.armAlarm_();
   }
 
-  timeUp_() {
-    if (this.phase !== PHASE_PLAYING) return;
-    if (this.questionTimer) { clearTimeout(this.questionTimer); this.questionTimer = null; }
-    const q = this.questions[this.currentIndex];
-    this.broadcast_({
-      type: 'time-up',
-      index: this.currentIndex,
-      answer: q.answer,
-      explanation: q.explanation || null,
-      leaderboard: this.leaderboard_(),
-    });
+  async timeUp_() {
+    if (this.meta.phase !== PHASE_PLAYING || !this.meta.deadline) return;
+    this.meta.deadline = 0;
+    this.meta.expiresAt = this.now() + ROOM_IDLE_MS;
+    await this.saveMeta_();
+    const q = this.questions[this.meta.currentIndex];
+    for (const [ws, a] of this.authed_()) this.send_(ws, this.timeUpMsg_(q, a));
+    await this.armAlarm_();
+  }
+
+  questionMsg_(q, p) {
+    return {
+      type: 'question', index: this.meta.currentIndex, total: this.meta.total,
+      question: q.question, options: q.options, durationMs: this.meta.durationMs,
+      startTime: this.meta.startTs, remainingMs: Math.max(0, this.meta.deadline - this.now()),
+      answered: !!(p && p.answered),
+    };
+  }
+  timeUpMsg_(q, a) {
+    const ranked = this.ranked_();
+    const p = a.role === 'participant' ? this.people.get(a.pid) : null;
+    return {
+      type: 'time-up', index: this.meta.currentIndex,
+      answer: q.answer, explanation: q.explanation || null,
+      leaderboard: ranked.slice(0, BOARD_MAX).map(boardRow_),
+      yourAnswer: p ? p.lastOption : null, yourCorrect: p ? !!p.lastCorrect : null,
+      yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null,
+    };
+  }
+  resultsMsg_(a) {
+    const ranked = this.ranked_();
+    const p = a.role === 'participant' ? this.people.get(a.pid) : null;
+    return {
+      type: 'results', podium: ranked.slice(0, 3).map(boardRow_),
+      leaderboard: ranked.slice(0, BOARD_MAX).map(boardRow_), players: ranked.length,
+      yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null,
+    };
+  }
+
+  // ── Alarm: question deadline, sign-in timeout and room clean-up ──
+  async armAlarm_(exclude) {
+    const st = this.state.storage;
+    if (!st || !st.setAlarm) return;
+    const times = [];
+    if (this.meta.phase === PHASE_PLAYING && this.meta.deadline) times.push(this.meta.deadline);
+    if (this.meta.expiresAt) times.push(this.meta.expiresAt);
+    for (const ws of this.sockets_()) {
+      if (ws === exclude) continue;
+      const a = ws.deserializeAttachment() || {};
+      if (!a.pid && a.at && !a.refused && !a.gone) times.push(a.at + AUTH_WINDOW_MS);
+    }
+    if (!times.length) { if (st.deleteAlarm) await st.deleteAlarm(); return; }
+    const t = Math.min(...times);
+    if ((await st.getAlarm()) !== t) await st.setAlarm(t);
+  }
+
+  async alarm() {
+    await this.ready;
+    const now = this.now();
+    for (const ws of this.sockets_()) {
+      const a = ws.deserializeAttachment() || {};
+      if (!a.pid && !a.authing && a.at && now - a.at >= AUTH_WINDOW_MS) {
+        this.send_(ws, { type: 'auth-failed', message: 'Sign-in timed out.' });
+        try { ws.serializeAttachment({ refused: true }); ws.close(4003, 'Sign-in timed out'); } catch {}
+      }
+    }
+    if (this.meta.expiresAt && now >= this.meta.expiresAt) return this.wipe_();
+    if (this.meta.phase === PHASE_PLAYING && this.meta.deadline && now >= this.meta.deadline) await this.timeUp_();
+    await this.armAlarm_();
+  }
+
+  async wipe_() {
+    for (const ws of this.sockets_()) {
+      this.send_(ws, { type: 'room-closed', message: 'This live quiz room has closed.' });
+      try { ws.serializeAttachment({ refused: true }); ws.close(4000, 'Room closed'); } catch {}
+    }
+    await this.state.storage.deleteAll();
+    try { await this.state.storage.deleteAlarm(); } catch {}
+    this.reset_();
   }
 
   // ── Helpers ──
-  participantCount_() {
-    let n = 0;
-    for (const s of this.sessions.values()) if (s.role === 'participant' && s.ws) n++;
-    return n;
+  ranked_() {
+    return [...this.people.entries()]
+      .map(([pid, p]) => ({ pid, name: p.name, score: p.score }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   }
-  findSessionByName_(name) {
-    for (const [id, s] of this.sessions) {
-      if (s.role === 'participant' && s.name === name) return { sessionId: id };
-    }
-    return null;
-  }
-  findWs_(sessionId) {
-    const s = this.sessions.get(sessionId);
-    if (s && s.ws) return s.ws;
-    for (const ws of this.state.getWebSockets()) {
-      const att = ws.deserializeAttachment();
-      if (att && att.sessionId === sessionId) return ws;
-    }
-    return null;
-  }
-  leaderboard_() {
-    return [...this.sessions.values()]
-      .filter(s => s.role === 'participant')
-      .map(s => ({ name: s.name, score: s.score }))
-      .sort((a, b) => b.score - a.score);
-  }
+  leaderboard_() { return this.ranked_().map(boardRow_); }
   sendRoster_(ws) {
+    const online = new Set(this.onlineParticipants_());
     this.send_(ws, {
       type: 'roster',
-      participants: [...this.sessions.values()]
-        .filter(s => s.role === 'participant')
-        .map(s => ({ name: s.name, score: s.score })),
+      participants: this.ranked_().filter(r => online.has(r.pid)).map(boardRow_),
     });
+  }
+  sendRosterToHost_(exclude) {
+    for (const [ws, a] of this.authed_(exclude)) if (a.role === 'host') this.sendRoster_(ws);
+  }
+  sendToHost_(msg) {
+    for (const [ws, a] of this.authed_()) if (a.role === 'host') this.send_(ws, msg);
   }
   send_(ws, msg) {
     if (!ws) return;
@@ -318,14 +503,46 @@ export class LiveRoom {
   }
   broadcast_(msg, excludeWs) {
     const payload = JSON.stringify(msg);
-    for (const ws of this.state.getWebSockets()) {
-      if (ws === excludeWs) continue;
+    for (const [ws] of this.authed_(excludeWs)) {
       try { ws.send(payload); } catch {}
     }
   }
 }
 
+// ── Session check against the Apps Script backend ──
+// getProfile validates email + token (and the v3.51 session expiry); the
+// admin-only diagnose report is returned with `sheets` only for admins.
+export async function verifySession_(env, email, token, wantAdmin, fetchImpl) {
+  const doFetch = fetchImpl || fetch;
+  const base = (env && env.UPSTREAM_URL) || API_FALLBACK_;
+  const call = async (type) => {
+    const url = base + '?' + new URLSearchParams({ type, email, token }).toString();
+    try {
+      const r = await doFetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+      return JSON.parse(await r.text());
+    } catch (e) {
+      return { success: false, message: 'The sign-in service did not answer — please try again.' };
+    }
+  };
+  const p = await call('getProfile');
+  if (!p || !p.success || !p.profile) {
+    return { ok: false, expired: !!(p && p.sessionExpired), message: (p && p.message) || 'Sign-in failed.' };
+  }
+  let isAdmin = false;
+  if (wantAdmin) {
+    const d = await call('diagnose');
+    isAdmin = !!(d && d.success && d.sheets);
+  }
+  return { ok: true, name: p.profile.fullName || email.split('@')[0], isAdmin };
+}
+
 // ── pure helpers (exported for unit testing) ──
+export async function pidOf_(email) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('aushadhi-live:' + email));
+  return [...new Uint8Array(d)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function qkey_(i) { return 'q:' + String(i).padStart(4, '0'); }
+function boardRow_(r) { return { name: r.name, score: r.score }; }
 export function json_(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
@@ -341,16 +558,18 @@ export function randId_(n) {
   return s;
 }
 export function sanitizeName_(raw) {
-  const s = String(raw).trim().slice(0, 40);
+  const s = String(raw).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
   return s || 'Anonymous';
 }
 export function normalizeQuestion_(q) {
+  q = q || {};
   return {
     question: String(q.question || '').slice(0, 500),
-    options: Array.isArray(q.options) ? q.options.map(o => String(o).slice(0, 300)) : [],
+    options: Array.isArray(q.options) ? q.options.slice(0, 6).map(o => String(o).slice(0, 300)) : [],
     answer: Number(q.answer) | 0,
     explanation: q.explanation ? String(q.explanation).slice(0, 1000) : null,
   };
 }
 export function clamp_(v, min, max) { return Math.max(min, Math.min(max, v)); }
-export const LiveRoomConfig = { BASE_POINTS, SPEED_BONUS_MAX, DEFAULT_QUESTION_MS };
+export const LiveRoomConfig = { BASE_POINTS, SPEED_BONUS_MAX, DEFAULT_QUESTION_MS, ROOM_IDLE_MS, EMPTY_GRACE_MS, RESULTS_KEEP_MS, AUTH_WINDOW_MS, MAX_QUESTIONS };
+export { API_FALLBACK_ };

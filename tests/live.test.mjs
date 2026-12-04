@@ -1,226 +1,419 @@
 /**
- * LiveRoom unit tests (v3.50).
+ * LiveRoom unit tests (v3.54).
  *
- * Exercises the Durable Object's pure logic — phase transitions, scoring,
- * leaderboard, reconnect-by-name, host-only guards — against a mock
- * DurableObjectState and mock WebSocket. Run with:
+ * Drives the real Durable Object code (accept_ → webSocketMessage → alarm)
+ * against a mock DurableObjectState with working storage + alarms and mock
+ * WebSockets. `hibernate()` throws the object away and builds a new one on the
+ * same state — exactly what Cloudflare does to an idle hibernatable Durable
+ * Object — to prove the room survives it.
  *
- *   node tests/live.test.mjs
- *
- * No Cloudflare account or `wrangler dev` needed: the LiveRoom class is plain
- * JavaScript and only touches `this.state.acceptWebSocket` /
- * `this.state.getWebSockets`, which the mock provides.
+ *   node --test tests/live.test.mjs
  */
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { LiveRoom } from '../worker/liveroom.mjs';
+import { LiveRoom, LiveRoomConfig, verifySession_, normalizeQuestion_, API_FALLBACK_ } from '../worker/liveroom.mjs';
+import { readFileSync } from 'node:fs';
 
-// ── Mock WebSocket: records sent messages + carries an attachment ──
-function mockWs() {
-  const sent = [];
-  const ws = {
-    _att: null,
-    send(msg) { sent.push(msg); },
-    close() {},
-    serializeAttachment(att) { this._att = att; },
-    deserializeAttachment() { return this._att; },
+const clone = (v) => (v === undefined ? undefined : structuredClone(v));
+
+// ── Mock storage (Durable Object storage API subset) ──
+function mockStorage() {
+  const m = new Map();
+  let alarmAt = null;
+  return {
+    _map: m,
+    get alarmAt() { return alarmAt; },
+    async get(k) { return clone(m.get(k)); },
+    async put(k, v) {
+      if (typeof k === 'object') { const keys = Object.keys(k); assert.ok(keys.length <= 128, 'put() ≤ 128 keys'); for (const kk of keys) m.set(kk, clone(k[kk])); }
+      else m.set(k, clone(v));
+    },
+    async delete(k) { return m.delete(k); },
+    async list({ prefix = '' } = {}) {
+      return new Map([...m.keys()].filter(k => k.startsWith(prefix)).sort().map(k => [k, clone(m.get(k))]));
+    },
+    async deleteAll() { m.clear(); },
+    async setAlarm(t) { alarmAt = t; },
+    async getAlarm() { return alarmAt; },
+    async deleteAlarm() { alarmAt = null; },
   };
-  ws.__sent = sent;
+}
+
+// ── Mock WebSocket: records sent messages, carries a (serialised) attachment ──
+function mockWs() {
+  const ws = {
+    _att: null, closed: false, closeCode: null, __sent: [],
+    send(msg) { if (this.closed) throw new Error('closed'); this.__sent.push(msg); },
+    close(code) { if (!this.closed) { this.closed = true; this.closeCode = code; } },
+    serializeAttachment(att) { this._att = clone(att); },
+    deserializeAttachment() { return clone(this._att); },
+  };
   return ws;
 }
 
-// ── Mock DurableObjectState: only the surface LiveRoom uses ──
 function mockState() {
   const sockets = [];
   return {
+    storage: mockStorage(),
     acceptWebSocket(ws) { sockets.push(ws); },
-    getWebSockets() { return sockets.slice(); },
-    // storage not used by the current LiveRoom (ephemeral room state)
+    getWebSockets() { return sockets.filter(s => !s.closed); },
+    blockConcurrencyWhile(fn) { return fn(); },
   };
 }
 
-// ── Harness: simulate the connect_() flow without a real upgrade ──
-function makeRoom() {
+// Fake Apps Script session check: token must be 'tok-<email>'.
+const USERS = {
+  'admin@cprecnepal.org.np': { name: 'Admin One', admin: true },
+  'admin2@cprecnepal.org.np': { name: 'Admin Two', admin: true },
+  'sita@example.com': { name: 'Sita Sharma', admin: false },
+  'ram@example.com': { name: 'Ram Thapa', admin: false },
+  'hari@example.com': { name: 'Hari KC', admin: false },
+};
+const verifyCalls = [];
+async function fakeVerify(email, token, wantAdmin) {
+  verifyCalls.push({ email, wantAdmin });
+  const u = USERS[email];
+  if (!u) return { ok: false, message: 'User not found' };
+  if (token === 'expired') return { ok: false, expired: true, message: 'Your session has expired — please sign in again.' };
+  if (token !== 'tok-' + email) return { ok: false, message: 'Unauthorized' };
+  return { ok: true, name: u.name, isAdmin: u.admin };
+}
+
+let T = 1_700_000_000_000;
+async function makeRoom() {
   const state = mockState();
-  const room = new LiveRoom(state, {});
-  room.__mock = state;
+  const env = { __verifyForTests: fakeVerify };
+  const room = new LiveRoom(state, env);
+  room.now = () => T;
+  await room.ready;
   return room;
 }
-
-// Connect a client by directly invoking connect_ with a synthetic request/url,
-// then return the server-side mock ws (the one the DO keeps).
-function connectClient(room, { role = 'participant', name = 'Anon' } = {}) {
-  const server = mockWs();
-  const url = new URL(`wss://fake/live/ws?role=${role}&name=${encodeURIComponent(name)}`);
-  // Replicate connect_()'s accept + serialize + dispatch, but hand it our mock ws.
-  // We call the real connect_ via a patched WebSocketPair-less path:
-  room.state.acceptWebSocket(server);
-  const sessionId = 'S-' + Math.random().toString(36).slice(2, 8);
-  server.serializeAttachment({ sessionId, role, name: name || 'Anonymous' });
-  if (role === 'host') {
-    room.hostId = sessionId;
-    room.sessions.set(sessionId, { ws: server, name: name || 'Host', role: 'host', score: 0, answered: false, lastOption: null, lastCorrect: null });
-    room.send_(server, { type: 'joined', sessionId, role: 'host', phase: room.phase, currentIndex: room.currentIndex, total: room.questions.length, participantCount: room.participantCount_() });
-  } else {
-    // mirror addParticipant_ (no reconnect path on first join)
-    room.sessions.set(sessionId, { ws: server, name: name || 'Anonymous', role: 'participant', score: 0, answered: false, lastOption: null, lastCorrect: null });
-    room.broadcast_({ type: 'participant-joined', name: name || 'Anonymous', count: room.participantCount_() }, server);
-    room.send_(server, { type: 'joined', sessionId, role: 'participant', phase: room.phase, currentIndex: room.currentIndex, total: room.questions.length, participantCount: room.participantCount_() });
-  }
-  return { ws: server, sessionId };
+// Cloudflare evicted the idle object; the next event builds a fresh one on the same state.
+async function hibernate(room) {
+  const fresh = new LiveRoom(room.state, room.env);
+  fresh.now = () => T;
+  await fresh.ready;
+  return fresh;
 }
 
-function lastMsg(ws) {
-  const m = ws.__sent[ws.__sent.length - 1];
-  return m ? JSON.parse(m) : null;
+async function connect(room, email, { role = 'participant', token } = {}) {
+  const ws = mockWs();
+  room.state.acceptWebSocket(ws);
+  await room.accept_(ws, role);
+  await room.webSocketMessage(ws, JSON.stringify({ type: 'auth', email, token: token === undefined ? 'tok-' + email : token }));
+  return ws;
 }
-function allMsgs(ws) { return ws.__sent.map(JSON.parse); }
-function findMsg(ws, type) { return allMsgs(ws).find(m => m.type === type); }
+const msgs = (ws) => ws.__sent.map(JSON.parse);
+const last = (ws, type) => msgs(ws).filter(m => !type || m.type === type).at(-1);
+const send = (room, ws, obj) => room.webSocketMessage(ws, JSON.stringify(obj));
+const clear = (...wss) => wss.forEach(w => { w.__sent.length = 0; });
 
 const QUESTIONS = [
   { question: 'Q1', options: ['a', 'b', 'c', 'd'], answer: 1, explanation: 'why 1' },
   { question: 'Q2', options: ['a', 'b', 'c', 'd'], answer: 0, explanation: 'why 0' },
+  { question: 'Q3', options: ['a', 'b', 'c', 'd'], answer: 3 },
 ];
 
 // ──────────────────────────────────────────────────────────────────────
-test('host can start the quiz and questions are broadcast', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'Alice' });
+test('nothing works before sign-in; bad and expired tokens are refused', async () => {
+  const room = await makeRoom();
+  const ws = mockWs(); room.state.acceptWebSocket(ws);
+  await room.accept_(ws, 'participant');
+  assert.equal(last(ws).type, 'hello');
+  await send(room, ws, { type: 'answer', index: 0, option: 1 });
+  assert.match(last(ws, 'error').message, /Sign in first/);
 
-  // Host sends start
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
+  const bad = await connect(room, 'sita@example.com', { token: 'wrong' });
+  assert.equal(last(bad, 'auth-failed').message, 'Unauthorized');
+  assert.equal(bad.closeCode, 4003);
 
-  assert.equal(room.phase, 'playing');
-  assert.equal(room.currentIndex, 0);
-  // Participant should have received the first question
-  const q = findMsg(p1.ws, 'question');
-  assert.ok(q, 'participant received question');
+  const exp = await connect(room, 'sita@example.com', { token: 'expired' });
+  assert.equal(last(exp, 'auth-failed').sessionExpired, true);
+
+  const none = await connect(room, 'nobody@example.com');
+  assert.equal(last(none, 'auth-failed').message, 'User not found');
+});
+
+test('display name comes from the profile, not from the client', async () => {
+  const room = await makeRoom();
+  const ws = await connect(room, 'Sita@Example.com '.trim().toLowerCase());
+  const j = last(ws, 'joined');
+  assert.equal(j.role, 'participant');
+  assert.equal(j.name, 'Sita Sharma');
+});
+
+test('only admins can host', async () => {
+  const room = await makeRoom();
+  const ws = await connect(room, 'sita@example.com', { role: 'host' });
+  assert.match(last(ws, 'auth-failed').message, /Only admins can host/);
+  assert.equal(verifyCalls.at(-1).wantAdmin, true);
+  const h = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  assert.equal(last(h, 'joined').role, 'host');
+});
+
+test('second admin joins as participant while the host is online, takes over when the host is gone', async () => {
+  const room = await makeRoom();
+  const h1 = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const h2 = await connect(room, 'admin2@cprecnepal.org.np', { role: 'host' });
+  assert.equal(last(h2, 'joined').role, 'participant');
+  assert.match(last(h2, 'joined').notice, /already has a host/);
+  await room.webSocketClose(h2); h2.close(1000);
+  h1.close(1000); await room.webSocketClose(h1);
+  const h3 = await connect(room, 'admin2@cprecnepal.org.np', { role: 'host' });
+  assert.equal(last(h3, 'joined').role, 'host');
+});
+
+test('full game: scoring, answer kept secret until time-up, per-player results', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  const ram = await connect(room, 'ram@example.com');
+  assert.deepEqual(last(host, 'roster').participants.map(p => p.name).sort(), ['Ram Thapa', 'Sita Sharma']);
+
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  const q = last(sita, 'question');
   assert.equal(q.question, 'Q1');
-  assert.equal(q.total, 2);
-});
+  assert.equal(q.answer, undefined, 'question does not carry the answer');
+  assert.equal(q.remainingMs, 30000);
+  assert.equal(room.state.storage.alarmAt, T + 30000, 'deadline alarm armed');
 
-test('correct answer scores base + speed bonus; wrong answer scores 0', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'Alice' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
+  T += 10000;                                         // 20 s left → 200 + round(20/30*800)=733
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });
+  const ack = last(sita, 'answer-ack');
+  assert.equal(ack.locked, true);
+  assert.equal(ack.answer, undefined, 'receipt does not reveal the correct option');
+  assert.equal(ack.correct, undefined);
+  assert.deepEqual(last(host, 'answered'), { type: 'answered', count: 1, of: 2 });
 
-  // Alice answers correctly (option 1) almost immediately
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'answer', index: 0, option: 1 }));
-  const ack = findMsg(p1.ws, 'answer-ack');
-  assert.ok(ack.correct, 'ack says correct');
-  // 200 base + up to 800 speed → between 200 and 1000
-  assert.ok(ack.yourScore >= 200 && ack.yourScore <= 1000, `score in range: ${ack.yourScore}`);
-  // Early-advance triggers time-up since everyone answered
-  const tu = findMsg(p1.ws, 'time-up');
-  assert.ok(tu, 'time-up broadcast after all answered');
+  await send(room, ram, { type: 'answer', index: 0, option: 2 });   // everyone answered → early time-up
+  const tu = last(sita, 'time-up');
   assert.equal(tu.answer, 1);
+  assert.equal(tu.yourCorrect, true);
+  assert.equal(tu.yourScore, 733);
+  assert.equal(tu.yourRank, 1);
+  assert.equal(last(ram, 'time-up').yourCorrect, false);
+  assert.equal(last(ram, 'time-up').yourRank, 2);
+  assert.equal(last(host, 'time-up').yourScore, null);
+
+  await send(room, host, { type: 'end' });
+  const r = last(ram, 'results');
+  assert.deepEqual(r.podium, [{ name: 'Sita Sharma', score: 733 }, { name: 'Ram Thapa', score: 0 }]);
+  assert.equal(r.yourRank, 2);
+  assert.equal(r.players, 2);
+  for (const row of r.leaderboard) assert.deepEqual(Object.keys(row).sort(), ['name', 'score'], 'no ids or emails on the board');
 });
 
-test('wrong answer scores 0 and ack reports correct:false', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'Bob' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'answer', index: 0, option: 0 })); // wrong (answer is 1)
-  const ack = findMsg(p1.ws, 'answer-ack');
-  assert.equal(ack.correct, false);
-  assert.equal(ack.yourScore, 0);
+test('alarm closes a question when time runs out', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await connect(room, 'ram@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 20000 });
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });
+  assert.equal(last(sita, 'time-up'), undefined, 'still open: Ram has not answered');
+  T += 20000;
+  await room.alarm();
+  assert.equal(last(sita, 'time-up').answer, 1);
+  assert.equal(last(host, 'time-up').index, 0);
 });
 
-test('leaderboard is sorted by score descending', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const a = connectClient(room, { role: 'participant', name: 'A' });
-  const b = connectClient(room, { role: 'participant', name: 'B' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  // A correct, B wrong
-  room.webSocketMessage(a.ws, JSON.stringify({ type: 'answer', index: 0, option: 1 }));
-  room.webSocketMessage(b.ws, JSON.stringify({ type: 'answer', index: 0, option: 0 }));
-  const tu = findMsg(a.ws, 'time-up');
-  assert.ok(tu.leaderboard.length >= 2);
-  assert.ok(tu.leaderboard[0].score >= tu.leaderboard[1].score, 'sorted desc');
-  assert.equal(tu.leaderboard[0].name, 'A');
+test('HIBERNATION: lobby, mid-question and between questions — nothing is lost', async () => {
+  let room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  const ram = await connect(room, 'ram@example.com');
+
+  T += 60000; room = await hibernate(room);           // quiet lobby for a minute
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  assert.equal(last(sita, 'question').question, 'Q1', 'players still in the room after hibernation');
+  assert.equal(last(ram, 'question').question, 'Q1');
+
+  T += 15000;
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });       // 200 + 400 = 600
+  room = await hibernate(room);                                          // mid-question
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });       // double answer still refused
+  T += 15000; room = await hibernate(room);
+  await room.alarm();                                                    // deadline alarm on a fresh object
+  assert.equal(last(sita, 'time-up').yourScore, 600);
+  assert.equal(last(ram, 'time-up').yourCorrect, false);
+
+  T += 120000; room = await hibernate(room);          // host reads the explanation for two minutes
+  await send(room, host, { type: 'next' });
+  assert.equal(last(ram, 'question').question, 'Q2');
+  await send(room, ram, { type: 'answer', index: 1, option: 0 });        // 30 s left → 1000
+  await send(room, sita, { type: 'answer', index: 1, option: 3 });
+  room = await hibernate(room);
+  await send(room, host, { type: 'end' });
+  const r = last(sita, 'results');
+  assert.deepEqual(r.leaderboard, [{ name: 'Ram Thapa', score: 1000 }, { name: 'Sita Sharma', score: 600 }]);
+  assert.equal(r.yourRank, 2);
 });
 
-test('host next advances to the next question and end produces results', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const a = connectClient(room, { role: 'participant', name: 'A' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  room.webSocketMessage(a.ws, JSON.stringify({ type: 'answer', index: 0, option: 1 }));
-  // advance to Q2
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'next' }));
-  assert.equal(room.currentIndex, 1);
-  const q2 = allMsgs(a.ws).filter(m => m.type === 'question').pop();
-  assert.equal(q2.question, 'Q2');
-  // answer Q2 then end
-  room.webSocketMessage(a.ws, JSON.stringify({ type: 'answer', index: 1, option: 0 }));
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'end' }));
-  assert.equal(room.phase, 'results');
-  const results = findMsg(a.ws, 'results');
-  assert.ok(results, 'results broadcast');
-  assert.ok(results.podium.length <= 3);
+test('reconnect keeps the score and catches up; a second tab replaces the first', async () => {
+  let room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await connect(room, 'ram@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });       // 1000
+  sita.close(1006); await room.webSocketClose(sita);
+  assert.equal(last(host, 'participant-left').name, 'Sita Sharma');
+  T += 5000; room = await hibernate(room);
+  const back = await connect(room, 'sita@example.com');
+  assert.equal(last(back, 'joined').yourScore, 1000);
+  const q = last(back, 'question');
+  assert.equal(q.question, 'Q1');
+  assert.equal(q.answered, true, 'already answered — cannot answer again');
+  assert.equal(q.remainingMs, 25000);
+
+  const tab2 = await connect(room, 'sita@example.com');
+  assert.equal(back.closeCode, 4001, 'old tab closed');
+  assert.equal(last(tab2, 'joined').yourScore, 1000);
 });
 
-test('non-host cannot start the quiz', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'Eve' });
-  // Eve tries to start
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  assert.equal(room.phase, 'lobby', 'still lobby');
-  const err = findMsg(p1.ws, 'error');
-  assert.ok(err && /only the host/.test(err.message), 'error sent to non-host');
+test('reconnect between questions shows the question and its result', async () => {
+  let room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, sita, { type: 'answer', index: 0, option: 2 });          // only player → early time-up
+  sita.close(1001); await room.webSocketClose(sita);
+  room = await hibernate(room);
+  const back = await connect(room, 'sita@example.com');
+  const types = msgs(back).map(m => m.type);
+  assert.deepEqual(types.slice(types.indexOf('joined')), ['joined', 'question', 'time-up']);
+  assert.equal(last(back, 'question').remainingMs, 0);
+  assert.equal(last(back, 'time-up').yourAnswer, 2);
+  assert.equal(last(back, 'time-up').yourCorrect, false);
 });
 
-test('cannot answer twice for the same question', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'A' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'answer', index: 0, option: 1 }));
-  const firstScore = findMsg(p1.ws, 'answer-ack').yourScore;
-  const acksBefore = allMsgs(p1.ws).filter(m => m.type === 'answer-ack').length;
-  // Second answer attempt should be ignored
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'answer', index: 0, option: 0 }));
-  const acksAfter = allMsgs(p1.ws).filter(m => m.type === 'answer-ack').length;
-  assert.equal(acksAfter, acksBefore, 'no second ack');
+test('the host never scores in their own room', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  host.close(1006); await room.webSocketClose(host);
+  const again = await connect(room, 'admin@cprecnepal.org.np', { role: 'participant' });
+  assert.equal(last(again, 'joined').role, 'host');
 });
 
-test('answer for wrong question index is ignored', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const p1 = connectClient(room, { role: 'participant', name: 'A' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: QUESTIONS, durationMs: 10000 }));
-  room.webSocketMessage(p1.ws, JSON.stringify({ type: 'answer', index: 5, option: 1 }));
-  assert.equal(allMsgs(p1.ws).filter(m => m.type === 'answer-ack').length, 0, 'no ack for wrong index');
+test('late answers (after deadline + grace) are ignored; wrong index / bad option ignored', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await connect(room, 'ram@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 10000 });
+  await send(room, sita, { type: 'answer', index: 1, option: 1 });
+  await send(room, sita, { type: 'answer', index: 0, option: 9 });
+  await send(room, sita, { type: 'answer', index: 0, option: '1x' });
+  assert.equal(last(sita, 'answer-ack'), undefined);
+  T += 10000 + LiveRoomConfig.AUTH_WINDOW_MS;         // well past deadline, alarm not yet run
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });
+  assert.equal(last(sita, 'answer-ack'), undefined, 'late answer refused');
 });
 
-test('start with no questions is rejected', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  room.webSocketMessage(host.ws, JSON.stringify({ type: 'start', questions: [], durationMs: 10000 }));
-  assert.equal(room.phase, 'lobby');
-  const err = findMsg(host.ws, 'error');
-  assert.ok(err && /no questions/.test(err.message));
+test('participants cannot control the quiz', async () => {
+  const room = await makeRoom();
+  await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, sita, { type: 'start', questions: QUESTIONS });
+  assert.match(last(sita, 'error').message, /only the host/);
+  await send(room, sita, { type: 'next' });
+  await send(room, sita, { type: 'end' });
+  assert.equal(room.meta.phase, 'lobby');
 });
 
-test('participant disconnect sets ws null and broadcast still works to others', () => {
-  const room = makeRoom();
-  const host = connectClient(room, { role: 'host', name: 'Host' });
-  const a = connectClient(room, { role: 'participant', name: 'A' });
-  const b = connectClient(room, { role: 'participant', name: 'B' });
-  // A disconnects
-  room.webSocketClose(a.ws);
-  const aSession = [...room.sessions.values()].find(s => s.name === 'A');
-  assert.equal(aSession.ws, null, 'ws ref cleared on disconnect');
-  // host should still see participant-left broadcast
-  const left = findMsg(host.ws, 'participant-left');
-  assert.ok(left, 'host notified of participant-left');
-  // B remains
-  assert.equal(room.participantCount_(), 1);
+test('start validates and caps questions', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  await send(room, host, { type: 'start', questions: [] });
+  assert.match(last(host, 'error').message, /no questions/);
+  await send(room, host, { type: 'start', questions: [{ question: '', options: ['a', 'b'], answer: 0 }, { question: 'x', options: ['a'], answer: 0 }, { question: 'y', options: ['a', 'b'], answer: 5 }] });
+  assert.match(last(host, 'error').message, /no questions/);
+  const many = Array.from({ length: 300 }, (_, i) => ({ question: 'Q' + i, options: ['a', 'b', 'c', 'd'], answer: i % 4 }));
+  await send(room, host, { type: 'start', questions: many });
+  assert.equal(room.meta.total, LiveRoomConfig.MAX_QUESTIONS);
+  assert.equal((await room.state.storage.list({ prefix: 'q:' })).size, 200);
+  const fresh = await hibernate(room);
+  assert.equal(fresh.questions[150].question, 'Q150', 'questions reload in order (zero-padded keys)');
 });
 
-console.log('Running LiveRoom test suite…');
+test('privacy: no email is stored; storage is wiped after everyone leaves', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  const dump = JSON.stringify([...room.state.storage._map]);
+  assert.ok(!dump.includes('@'), 'no email in storage');
+  assert.ok(!dump.includes('tok-'), 'no token in storage');
+  assert.ok(dump.includes('Sita Sharma'));
+
+  await send(room, host, { type: 'end' });
+  sita.close(1000); await room.webSocketClose(sita);
+  host.close(1000); await room.webSocketClose(host);
+  assert.equal(room.state.storage.alarmAt, T + LiveRoomConfig.EMPTY_GRACE_MS);
+  T += LiveRoomConfig.EMPTY_GRACE_MS;
+  await room.alarm();
+  assert.equal(room.state.storage._map.size, 0, 'storage deleted');
+  assert.equal(room.state.storage.alarmAt, null);
+});
+
+test('results stay 30 min, then the room closes even with sockets open', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS });
+  await send(room, host, { type: 'end' });
+  T += LiveRoomConfig.RESULTS_KEEP_MS;
+  await room.alarm();
+  assert.equal(last(sita, 'room-closed').type, 'room-closed');
+  assert.equal(sita.closeCode, 4000);
+  assert.equal(room.state.storage._map.size, 0);
+});
+
+test('a socket that never signs in is closed after 20 s', async () => {
+  const room = await makeRoom();
+  const ws = mockWs(); room.state.acceptWebSocket(ws);
+  await room.accept_(ws, 'participant');
+  assert.equal(room.state.storage.alarmAt, T + LiveRoomConfig.AUTH_WINDOW_MS);
+  T += LiveRoomConfig.AUTH_WINDOW_MS;
+  await room.alarm();
+  assert.equal(ws.closeCode, 4003);
+  assert.equal(room.state.storage.alarmAt, null);
+});
+
+test('verifySession_: getProfile for identity, diagnose `sheets` for admin, errors handled', async () => {
+  const seen = [];
+  const reply = (obj) => ({ text: async () => JSON.stringify(obj) });
+  const fake = (map) => async (url) => {
+    const u = new URL(url); seen.push(u);
+    return reply(map[u.searchParams.get('type')]);
+  };
+  let v = await verifySession_({}, 'sita@example.com', 't', false, fake({ getProfile: { success: true, profile: { fullName: 'Sita Sharma' } } }));
+  assert.deepEqual(v, { ok: true, name: 'Sita Sharma', isAdmin: false });
+  assert.equal(seen.at(-1).origin + seen.at(-1).pathname, API_FALLBACK_);
+  assert.equal(seen.at(-1).searchParams.get('email'), 'sita@example.com');
+  assert.equal(seen.length, 1, 'no admin check for players');
+
+  v = await verifySession_({ UPSTREAM_URL: 'https://example.org/exec' }, 'a@b.c', 't', true, fake({ getProfile: { success: true, profile: { fullName: 'A' } }, diagnose: { success: true, version: '3.52', sheets: {} } }));
+  assert.equal(v.isAdmin, true);
+  assert.equal(seen.at(-1).host, 'example.org');
+  v = await verifySession_({}, 'a@b.c', 't', true, fake({ getProfile: { success: true, profile: { fullName: 'A' } }, diagnose: { success: true, version: '3.52', message: 'Backend OK. Sign in as an admin…' } }));
+  assert.equal(v.isAdmin, false, 'anonymous diagnose reply (no sheets) is not admin');
+  v = await verifySession_({}, 'a@b.c', 't', false, fake({ getProfile: { success: false, sessionExpired: true, message: 'expired' } }));
+  assert.deepEqual(v, { ok: false, expired: true, message: 'expired' });
+  v = await verifySession_({}, 'a@b.c', 't', false, async () => { throw new Error('net'); });
+  assert.equal(v.ok, false);
+  assert.match(v.message, /did not answer/);
+});
+
+test('API fallback URL matches worker.js', () => {
+  const w = readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8');
+  assert.ok(w.includes(JSON.stringify(API_FALLBACK_)), 'FALLBACK_UPSTREAM in worker.js equals API_FALLBACK_');
+});
+
+test('normalizeQuestion_ caps lengths and option count', () => {
+  const q = normalizeQuestion_({ question: 'x'.repeat(900), options: Array(9).fill('o'.repeat(400)), answer: '2', explanation: 'e' });
+  assert.equal(q.question.length, 500);
+  assert.equal(q.options.length, 6);
+  assert.equal(q.options[0].length, 300);
+  assert.equal(q.answer, 2);
+});

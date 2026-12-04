@@ -1,5 +1,5 @@
 /**
- * Aushadhi License Hub — Cloudflare Worker reverse proxy (v3.36 → v3.50).
+ * Aushadhi License Hub — Cloudflare Worker reverse proxy (v3.36 → v3.54).
  *
  * Serves the Aushadhi License Hub web app from a custom domain (e.g.
  * aushadhi.cprecnepal.org.np) by proxying the Apps Script deployment.
@@ -33,10 +33,14 @@
  * and API responses carry Cache-Control: no-store so tokens / personal data
  * are never kept by browsers, proxies or the Cloudflare edge.
  *
- * v3.50 — Live Quiz (Cloudflare Durable Object): /live/create and /live/ws
+ * v3.54 — Live Quiz (Cloudflare Durable Object): /live/create and /live/ws
  * route to a LiveRoom Durable Object that hosts real-time multiplayer quiz
  * sessions over hibernatable WebSockets. These routes are handled BEFORE the
- * Apps Script proxy fallthrough; everything else is unchanged.
+ * Apps Script proxy fallthrough; everything else is unchanged. Room state is
+ * kept in Durable Object storage (survives hibernation) and every socket must
+ * sign in with an Aushadhi session (see liveroom.mjs). The live-quiz page, its
+ * scripts/styles/template and /vendor scripts are served from the repo like
+ * the other static assets; the page gets its own strict CSP (LIVE_CSP).
  */
 
 import { LiveRoom } from './liveroom.mjs';
@@ -48,15 +52,19 @@ const FALLBACK_UPSTREAM =
 
 const ASSET_ORIGIN =
   "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
-const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg))$/;
+const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg)|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
 const ASSET_TYPES = {
   png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
   webp: "image/webp", svg: "image/svg+xml",
-  html: "text/html; charset=utf-8", md: "text/plain; charset=utf-8"
+  html: "text/html; charset=utf-8", md: "text/plain; charset=utf-8",
+  js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 };
 
 const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests";
 const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+// v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
+const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 function securityHeaders_(headers, csp) {
   headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   headers.set("x-content-type-options", "nosniff");
@@ -81,7 +89,7 @@ async function serveAsset_(request, path) {
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff"
   });
-  securityHeaders_(headers, STATIC_CSP);
+  securityHeaders_(headers, path === "/live-quiz.html" ? LIVE_CSP : STATIC_CSP);
   return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
 }
 
@@ -89,7 +97,7 @@ const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
 const MAX_HOPS = 6;
 const UPSTREAM_TIMEOUT_MS = 60000;
 
-// ── Live Quiz routes (v3.50) ──────────────────────────────────────────────
+// ── Live Quiz routes (v3.54) ──────────────────────────────────────────────
 // 6-char room code, collision-resistant enough for small-scale live sessions.
 function generateRoomCode_() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -110,7 +118,8 @@ async function handleLive_(request, env, url) {
     securityHeaders_(headers);
     return new Response(JSON.stringify({ roomCode }), { status: 200, headers });
   }
-  // GET /live/ws?room=XXXXXX&role=host|participant&name=... → WebSocket upgrade → LiveRoom DO
+  // GET /live/ws?room=XXXXXX&role=host|participant → WebSocket upgrade → LiveRoom DO
+  // (the first message on the socket must be {type:'auth', email, token})
   if (path === '/live/ws' && request.headers.get('Upgrade') === 'websocket') {
     const roomCode = (url.searchParams.get('room') || '').toUpperCase();
     if (!LIVE_ROOM_RE.test(roomCode)) {
@@ -144,7 +153,7 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && ASSET_PATH.test(url.pathname)) {
       return serveAsset_(request, url.pathname);
     }
-    // Live Quiz (v3.50): handle /live/create and /live/ws before the Apps Script fallthrough.
+    // Live Quiz (v3.54): handle /live/create and /live/ws before the Apps Script fallthrough.
     const liveResp = await handleLive_(request, env, url);
     if (liveResp) return liveResp;
 

@@ -3,10 +3,12 @@ main = "worker/worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
-# ── Live Quiz (v3.50): Durable Object for real-time quiz rooms ─────────────
+# ── Live Quiz (v3.54): Durable Object for real-time quiz rooms ─────────────
 # One LiveRoom instance per live quiz session. The room code is the DO name
-# (env.LIVE_ROOM.idFromName(roomCode)). Room state is in-memory for the life
-# of the active session; no PII is persisted to durable storage.
+# (env.LIVE_ROOM.idFromName(roomCode)). Room state (questions, display names,
+# scores — emails only as a SHA-256 id) is kept in the DO's own storage so it
+# survives hibernation, and is deleted automatically when the room ends
+# (30 min after results, 10 min after everyone leaves, or 3 h idle).
 [[durable_objects.bindings]]
 name = "LIVE_ROOM"
 class_name = "LiveRoom"
