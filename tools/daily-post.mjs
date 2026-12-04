@@ -275,7 +275,10 @@ export async function publish({ img, cap, date, today, prev, env = process.env, 
   const rec = { date, n: today.n, q: today.q };
   if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId; // re-run the same day: keep the id
   if (!fbCreds(env).id || !fbCreds(env).token) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
-  if (rec.fbPostId && !force) { log(`Already posted today (${rec.fbPostId}) — not posting twice.`); return rec; }
+  if (rec.fbPostId && !force) { // still check the token, so a renewed token can be confirmed without posting twice
+    await pageToken(env, fetchImpl, log);
+    log(`Already posted today (${rec.fbPostId}) — not posting twice. Facebook token OK.`); return rec;
+  }
   env = { ...env, FB_PAGE_ID: fbCreds(env).id, FB_PAGE_TOKEN: await pageToken(env, fetchImpl, log) };
   const r = await postToFacebook(img, cap, env, fetchImpl);
   rec.fbPostId = r.id; rec.postedAt = new Date().toISOString();
