@@ -11,6 +11,9 @@ const dom = new JSDOM(html, {
       const url = new URL(String(u));
       const p = init && init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : Object.fromEntries(url.searchParams);
       calls.push({ method: (init && init.method) || 'GET', p, url: String(u) });
+      // v3.52: simulate a browser that blocks the reply to a cross-site POST
+      // (the request still reaches the server, the page just can't read it).
+      if (win.__blockPost && init && init.method === 'POST') { win.__postReached = (win.__postReached || 0) + 1; throw new TypeError('Failed to fetch'); }
       const t = p.type, em = (p.email || '').toLowerCase(); let body = { success: false, message: 'offline' };
       if (t === 'sendCode') {
         if (em === 'busy@x.com' && busyOnce++ < 1) body = { success: false, busy: true, message: 'The server is busy' };
@@ -125,6 +128,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   $('auth-email').value = 'totp@x.com'; $('auth-password').value = 'bosspass1'; $('btn-auth-action').click(); await sleep(30);
   ok('authenticator admin → app-code dialog, no resend', modalOpen() && /authenticator app/.test($('otp-hint').textContent) && $('btn-otp-resend').style.display === 'none' && $('input-otp').placeholder === 'App code');
 
+  // ---- v3.52: POST reply blocked → same request retried by GET ----
+  w.eval("showStep('step-auth')"); reset(); w.__blockPost = true;
+  $('auth-email').value = 'stu9@x.com'; $('btn-auth-action').click(); await sleep(30);
+  type('input-otp', '123456'); await sleep(60);
+  const vPost = calls.find(c => c.p.type === 'verifyCode' && c.method === 'POST'), vGet = calls.find(c => c.p.type === 'verifyCode' && c.method === 'GET');
+  ok('blocked POST is retried once by GET with the SAME request id', vPost && vGet && /^[0-9a-f]{24}$/.test(vPost.p.rid) && vGet.p.rid === vPost.p.rid && vGet.p.code === '123456');
+  ok('…and the person is signed in (no "Network Error")', w.eval('state.token') === 'TOKstu9@x.com' && !/Network Error/.test($('toast-container').textContent));
+  w.eval("showStep('step-auth')"); reset(); w.__postReached = 0;
+  $('btn-toggle-method').click();
+  $('auth-email').value = 'pw@x.com'; $('auth-password').value = 'goodpass1'; enter('auth-password'); await sleep(60);
+  ok('after one blocked POST, later sign-ins go straight to GET', !w.__postReached && w.eval('state.token') === 'TOKpw');
+  w.__blockPost = false;
+  ok('network failure message is plain-language', /Couldn't reach the server/.test(w.eval("(async()=>0)") && (await w.eval("(async () => { const f = window.fetch; window.fetch = async () => { throw new TypeError('x'); }; const r = await apiOnce({ type: 'getFilters' }); window.fetch = f; return r.message; })()"))));
   console.log(`\n${n} passed, ${f} failed`);
   process.exit(f ? 1 : 0);
 })();

@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.52 — 2026-11-27 · Fix "Network Error" at Verify
+- **Cause:** sign-in codes and passwords are sent to Google by POST (so they never appear in a web address). Some browsers block the page from reading the reply to that cross-site POST, even though Google has already processed it. The app showed "Network Error", and because the one-time code was already used, retrying failed too.
+- **Fix:**
+  - Small requests now carry a random request id. If the POST reply is blocked, the app repeats the same request once by GET with the same id. The backend (`ridHandle_`) returns the first answer stored under that id for 5 minutes, so the person is signed in.
+  - Codes stay one-time: a different id, or no id, is still refused.
+  - After one blocked POST, the rest of that visit goes straight to GET.
+- Clearer messages: "You're offline…" and "Couldn't reach the server…" replace "Network Error".
+- Tests: backend +11, login +4. The browser check now runs with web security ON. The headless-Chromium package disables CORS by default, which is why earlier browser checks could not catch this.
+
 ## v3.51 — 2026-11-27 · Hardening + lighter page
 - **Passwords hashed:** salted, iterated HMAC-SHA256 (`h1$…`); existing plain-text passwords keep working and are converted at next sign-in (plus 10 per maintenance run).
 - **Sessions expire:** 30 days for students, 24 hours for admins (from sign-in); the app returns to the sign-in screen.

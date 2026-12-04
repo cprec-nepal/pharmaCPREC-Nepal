@@ -711,7 +711,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.51</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.52</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -960,7 +960,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.51';
+    const APP_VERSION = '3.52';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1016,8 +1016,26 @@ window.STUDY_RESOURCES = [];
           const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
           try {
              if (params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password || params.otp || params.code) {
-                const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params), signal: ctl ? ctl.signal : undefined });
-                return await res.json();
+                // v3.52: some browsers/networks block the reply to a cross-site
+                // POST to Google (seen as "Network Error" at Verify). Small
+                // requests carry a random request id and, if the POST fails,
+                // are repeated once by GET with the SAME id — the server
+                // returns the first answer, so a one-time code the POST already
+                // used still signs the person in. After one failure this visit
+                // goes straight to GET. Uploads (large) always stay POST.
+                const small = !big;
+                if (small) params = { ...params, rid: params.rid || newRid() };
+                if (!(small && postBlocked)) {
+                   try {
+                      const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params), signal: ctl ? ctl.signal : undefined });
+                      return await res.json();
+                   } catch (postErr) {
+                      if (!small || (postErr && postErr.name === 'AbortError')) throw postErr;
+                      postBlocked = true;
+                      try { sessionStorage.setItem('mcq_post_blocked', '1'); } catch (e2) {}
+                      console.warn('POST blocked — retrying the same request by GET', postErr);
+                   }
+                }
              }
              const url = new URL(API);
              Object.keys(params).forEach(k => url.searchParams.append(k, params[k]));
@@ -1027,8 +1045,14 @@ window.STUDY_RESOURCES = [];
        } catch(e) {
           console.error(e);
           if (e && e.name === 'AbortError') return slowMsg;
-          return { success: false, message: "Network Error" };
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return { success: false, offline: true, message: "You're offline — check your internet connection and try again." };
+          return { success: false, network: true, message: "Couldn't reach the server — check your internet connection and try again. If it keeps happening, try another browser or network." };
        }
+    };
+    let postBlocked = (() => { try { return sessionStorage.getItem('mcq_post_blocked') === '1'; } catch (e) { return false; } })();
+    const newRid = () => {
+       try { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+       catch (e) { return (Date.now().toString(16) + Math.random().toString(16).slice(2) + '0000000000000000').slice(0, 24); }
     };
 
     // --- Instant-load cache: seed the UI from localStorage/bundled NPC set,
@@ -1100,7 +1124,7 @@ window.STUDY_RESOURCES = [];
        }
     };
 
-    // Auth-error detector (W2/D3): network failures ("Network Error") do NOT
+    // Auth-error detector (W2/D3): network failures ("Couldn't reach the server") do NOT
     // match, so an offline user is never mistaken for a logged-out one.
     // Loading skeletons (v3.51): grey placeholder rows/cards instead of a bare
     // "Loading…" so lists don't jump when data arrives.

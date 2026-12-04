@@ -9,14 +9,39 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.51";
+const APP_VERSION_ = "3.52";
 function doGet(e) {
-  if (e && e.parameter && e.parameter.type) return handleRequest(e);
+  if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
     .setTitle('Aushadhi License Hub — CPREC Nepal')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
-function doPost(e) { return handleRequest(e); }
+function doPost(e) { return ridHandle_(e); }
+
+// Retry-safe requests (v3.52). The website sends codes/passwords by POST; if
+// the browser blocks the reply (cross-site redirect), the app repeats the
+// SAME request by GET with the same random request id ("rid"). The first
+// answer is kept for 5 minutes under that id, so a one-time code that the
+// blocked POST already used still signs the person in instead of failing
+// with "invalid code". The rid is random per request and never stored by
+// the app, so it cannot be used to replay someone else's sign-in.
+function ridKey_(e) {
+  const p = (e && e.parameter) || {};
+  if (!/^[0-9a-f]{16,40}$/.test(String(p.rid || ""))) return "";
+  return "rid_" + p.rid + "_" + String(p.email || "").trim().toLowerCase().slice(0, 100);
+}
+function ridHandle_(e) {
+  const k = ridKey_(e);
+  const out = handleRequest(e);
+  if (k) {
+    try {
+      const txt = out.getContent();
+      if (txt.length < 90000 && txt.indexOf('"busy":true') === -1) CacheService.getScriptCache().put(k, txt, 300);
+      else CacheService.getScriptCache().remove(k);
+    } catch (err) {}
+  }
+  return out;
+}
 
 /* NOTE: Avatars are stored as data URIs directly in the sheet — no DriveApp
    and no Drive scope required. Any function run + Review permissions only
@@ -45,6 +70,23 @@ function handleRequest(e) {
   const reqType = e && e.parameter ? e.parameter.type : "";
   if (!locked && READ_ONLY_TYPES_.indexOf(reqType) === -1) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, busy: true, message: "The server is busy — please try again in a few seconds." })).setMimeType(ContentService.MimeType.JSON);
+  }
+  // v3.52: a repeat of an already-answered request (same rid) gets the same
+  // answer. Checked AFTER taking the lock; if the first copy is still being
+  // finished, wait briefly for its answer.
+  const ridK = ridKey_(e);
+  if (ridK) {
+    const rc = CacheService.getScriptCache();
+    for (let w = 0; w < 24; w++) {
+      const hit = rc.get(ridK);
+      if (hit === null || hit === undefined) break;
+      if (hit !== "PENDING") {
+        if (locked) lock.releaseLock();
+        return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+      }
+      Utilities.sleep(250);
+    }
+    rc.put(ridK, "PENDING", 120);
   }
 
   try {
