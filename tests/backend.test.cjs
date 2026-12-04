@@ -220,7 +220,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.51');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.52');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -322,4 +322,27 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   clearCache();
 }
 
+// ---- v3.52: retry-safe POST → GET fallback ----
+{
+  const post = (p) => JSON.parse(doPost({ parameter: p }).getContent());
+  const get = (p) => JSON.parse(doGet({ parameter: p }).getContent());
+  clearCache();
+  rowOf('batch@pw.com')[3] = ''; rowOf('batch@pw.com')[2] = 'Verified';
+  ok('sendCode via GET', get({type:'sendCode', email:'batch@pw.com'}).success);
+  const c1 = String(rowOf('batch@pw.com')[1]);
+  const rid = 'a1b2c3d4e5f60718293a4b5c';
+  const first = post({type:'verifyCode', email:'batch@pw.com', code:c1, rid});
+  ok('POST verify signs in (reply may be blocked by the browser)', first.success && first.token);
+  ok('code is consumed by the POST', rowOf('batch@pw.com')[1] === '');
+  const retry = get({type:'verifyCode', email:'batch@pw.com', code:c1, rid});
+  ok('GET retry with the same rid gets the SAME session', retry.success && retry.token === first.token, retry);
+  ok('without the rid the used code is refused (still one-time)', !get({type:'verifyCode', email:'batch@pw.com', code:c1}).success);
+  ok('a different rid cannot replay it', !get({type:'verifyCode', email:'batch@pw.com', code:c1, rid:'ffffffffffffffffffffffff'}).success);
+  ok('rid is bound to the email', !get({type:'verifyCode', email:'other@x.com', code:c1, rid}).token);
+  ok('malformed rid ignored', !get({type:'verifyCode', email:'batch@pw.com', code:c1, rid:'../x'}).success);
+  global.__lockFree = false;
+  const busyRid = '0123456789abcdef01234567';
+  ok('busy reply is not cached', post({type:'saveScore', email:'batch@pw.com', token:'x', rid:busyRid}).busy === true && cacheStore['rid_' + busyRid + '_batch@pw.com'] === undefined);
+  global.__lockFree = true;
+}
 done();
