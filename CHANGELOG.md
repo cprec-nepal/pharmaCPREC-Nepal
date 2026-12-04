@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.61 — 2026-11-27 · Access codes easier to find and always responsive
+- **Sidebar shortcut:** super admins get an **Access codes** item in the left menu that jumps straight to the code generator.
+- **Other admins** now see a note explaining that only super admins (admin@cprecnepal.org.np, manish.pharma0512@gmail.com) can create codes, instead of the section silently missing.
+- **Create codes** no longer depends on a browser confirm pop-up (some browsers and in-app browsers block it silently, so nothing happened). A live line above the button says exactly what will be created, e.g. "Will create 10 single codes · All premium · 90 days after redeeming".
+- The result (or a clear error) shows right under the button and scrolls into view. If the backend is outdated, the message asks for a Code.gs paste.
+- Tests: frontend 80.
+
 ## v3.60 — 2026-11-27 · Fix: premium content was still open on the student side
 - **Same-tab account switch leak (main cause):** on page load the app pre-fetches the question bank for whoever was last signed in. After signing out with the header icon (no reload) and signing in as a student, that pre-fetched copy (e.g. the admin's full, unlocked bank) was handed to the student. The pre-fetch is now tied to its account and discarded on sign-out, and its leftover browser copy (`mcq_cache_mcqs`) is deleted.
 - **Built-in NPC set:** the 100-question "Pharmacy — NPC" set is also built into the page, so marking it premium on the server left the page's own copy open. When a set is premium the app now removes it from every source. The built-in set also appears under Premium content (showing "100 built into the page"), so it can be ticked even if it isn't in the question sheet. The last known locks are remembered, so they apply from the very first second after sign-in.
