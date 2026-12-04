@@ -1,0 +1,79 @@
+# Daily Facebook "Question of the Day" (v3.66)
+# Every day at 07:00 Nepal time this makes the post image + caption
+# (tools/daily-post.mjs) and:
+#   1. puts them on the "daily-post" release — permanent download links:
+#      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png
+#      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt
+#   2. keeps a copy as a run artifact (Actions tab → run → "daily-post", 30 days)
+#   3. posts it to the Facebook Page — only if the repository secrets
+#      FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27). Otherwise download and post by hand.
+# Run it now: Actions → "Daily Facebook post" → Run workflow.
+name: Daily Facebook post
+
+on:
+  schedule:
+    - cron: '15 1 * * *'   # 01:15 UTC = 07:00 Nepal time
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Date (YYYY-MM-DD, empty = today in Nepal)'
+        required: false
+        default: ''
+      post:
+        description: 'Also post to Facebook (needs FB_PAGE_ID / FB_PAGE_TOKEN secrets)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # update the daily-post release
+
+concurrency:
+  group: daily-facebook-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install renderer
+        run: npm install --no-save --no-audit --no-fund puppeteer-core@23
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Make today's image and caption
+        env:
+          POST_DATE: ${{ inputs.date }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # yesterday's post, so the caption reveals exactly what was asked
+          gh release download daily-post -p today.json -D prev 2>/dev/null || true
+          ARGS=(--out daily-post --prev prev/today.json)
+          if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
+          node tools/daily-post.mjs "${ARGS[@]}"
+      - name: Publish to the daily-post release (download links)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
+            --notes "Today's Question of the Day image and caption, replaced every morning at 07:00 Nepal time. Download today.png and caption.txt." --latest=false
+          gh release upload daily-post daily-post/today.png daily-post/caption.txt daily-post/today.json --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily-post
+          path: daily-post/
+          retention-days: 30
+      - name: Post to Facebook
+        if: github.event_name == 'schedule' || inputs.post
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: |
+          if [ -z "$FB_PAGE_ID" ] || [ -z "$FB_PAGE_TOKEN" ]; then
+            echo "::notice::Facebook secrets not set — download today.png + caption.txt from the daily-post release and post by hand."
+            exit 0
+          fi
+          node -e "import('./tools/daily-post.mjs').then(async m => { const fs = await import('node:fs'); const r = await m.postToFacebook('daily-post/today.png', fs.readFileSync('daily-post/caption.txt', 'utf8')); console.log(r.skipped ? r.reason : 'Posted: ' + r.id); }).catch(e => { console.error(e.message); process.exit(1); })"

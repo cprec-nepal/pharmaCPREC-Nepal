@@ -13,3 +13,5 @@ pdfs/
 *.pptx
 node_modules/
 .arena/
+# v3.66: daily Facebook post output (published to the daily-post release instead)
+/daily-post/

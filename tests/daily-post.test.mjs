@@ -1,0 +1,81 @@
+// v3.66: daily Facebook "Question of the Day" (tools/daily-post.mjs)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as dp from '../tools/daily-post.mjs';
+
+const list = dp.order(dp.loadPool());
+
+test('pool: public NPC questions with 4 options, a key and an explanation', () => {
+  assert.ok(list.length >= 50, 'pool ' + list.length);
+  for (const q of list) {
+    assert.equal(q.options.length, 4);
+    assert.match(q.answer, /^[ABCD]$/);
+    assert.ok(q.explanation.length > 0);
+  }
+});
+
+test('same date → same question; no repeats inside one cycle', () => {
+  assert.deepEqual(dp.pick(list, '2027-03-01').q, dp.pick(dp.order(dp.loadPool()), '2027-03-01').q);
+  const seen = new Set();
+  for (let d = 0; d < list.length; d++) {
+    const date = new Date(Date.parse(dp.START + 'T00:00:00Z') + d * 86400000).toISOString().slice(0, 10);
+    seen.add(dp.pick(list, date).q.q);
+  }
+  assert.equal(seen.size, list.length);
+});
+
+test("yesterday's answer = what was posted yesterday", () => {
+  const y = dp.pick(list, '2027-01-09').q, t = dp.pick(list, '2027-01-10');
+  assert.deepEqual(t.y, y);
+  const special = { date: '2027-01-09', n: 44, q: { q: 'Special?', options: ['w', 'x', 'y', 'z'], answer: 'C', explanation: 'Because.' } };
+  assert.equal(dp.pick(list, '2027-01-10', special).y.q, 'Special?');
+  assert.notEqual(dp.pick(list, '2027-01-11', special).y.q, 'Special?', 'old --prev file ignored');
+});
+
+test('dated questions replace the rotation on their day only', () => {
+  const l2 = dp.order({ npc: dp.loadPool().npc, extra: [{ q: 'Festival question?', options: ['a', 'b', 'c', 'd'], answer: 'B', explanation: '', subject: 'X', date: '2027-02-02' }] });
+  assert.equal(dp.pick(l2, '2027-02-02').q.q, 'Festival question?');
+  assert.deepEqual(dp.pick(l2, '2027-02-03').q, dp.pick(list, '2027-02-03').q);
+  assert.equal(dp.pick(l2, '2027-02-03').y.q, 'Festival question?');
+});
+
+test('caption: question, options, comment ask, answer reveal, website, email, hashtags', () => {
+  const p = dp.pick(list, '2027-01-10'), c = dp.caption(p, '2027-01-10');
+  assert.ok(c.includes(p.q.q));
+  for (const [i, o] of p.q.options.entries()) assert.ok(c.includes('ABCD'[i] + ') ' + o));
+  assert.match(c, /Comment the correct answer/);
+  assert.ok(c.includes(`Yesterday's answer (#${p.n - 1}): ${p.y.answer})`));
+  assert.ok(c.includes('https://aushadhi.cprecnepal.org.np') && c.includes('support@aushadhi.cprecnepal.org.np'));
+  assert.match(c, /#CPRECNepal/);
+  assert.doesNotMatch(dp.caption(dp.pick(list, dp.START), dp.START), /Yesterday/, 'day 1 has no reveal');
+});
+
+test('image html: logo embedded, text escaped, site + email shown', () => {
+  const h = dp.html({ n: 3, q: { q: '<img src=x onerror=alert(1)> dose?', options: ['a&b', 'c', 'd', 'e'], answer: 'A' } }, '2027-01-10');
+  assert.match(h, /src="data:image\/png;base64,/);
+  assert.ok(!h.includes('<img src=x') && h.includes('&lt;img src=x') && h.includes('a&amp;b'));
+  assert.ok(h.includes('aushadhi.cprecnepal.org.np') && h.includes('support@aushadhi.cprecnepal.org.np') && h.includes('QUESTION<br>OF THE DAY'));
+});
+
+test('Nepal date is UTC+5:45', () => {
+  assert.equal(dp.nepalToday(new Date('2026-12-01T18:14:00Z')), '2026-12-01');
+  assert.equal(dp.nepalToday(new Date('2026-12-01T18:16:00Z')), '2026-12-02');
+});
+
+test('Facebook: skipped without secrets, photo upload with them, errors reported', async () => {
+  const f = path.join(os.tmpdir(), 'dp-test.png'); fs.writeFileSync(f, Buffer.from([137, 80, 78, 71]));
+  assert.equal((await dp.postToFacebook(f, 'hi', {})).skipped, true);
+  let seen;
+  const r = await dp.postToFacebook(f, 'caption!', { FB_PAGE_ID: '123', FB_PAGE_TOKEN: 'tok' }, async (url, init) => {
+    seen = { url, form: init.body }; return { ok: true, json: async () => ({ id: '9', post_id: '123_9' }) };
+  });
+  assert.equal(r.id, '123_9');
+  assert.equal(seen.url, 'https://graph.facebook.com/v21.0/123/photos');
+  assert.equal(seen.form.get('message'), 'caption!');
+  assert.equal(seen.form.get('access_token'), 'tok');
+  assert.ok(seen.form.get('source') instanceof Blob);
+  await assert.rejects(dp.postToFacebook(f, 'x', { FB_PAGE_ID: '1', FB_PAGE_TOKEN: 't' }, async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'Invalid OAuth access token' } }) })), /Invalid OAuth/);
+});

@@ -6,4 +6,5 @@ Run from the repo root (Node 18+):
 node tests/backend.test.cjs      # Code.gs against an in-memory Sheets/Gmail mock (73 checks)
 node tests/worker.test.mjs       # Cloudflare Worker routing (assets, POST→302→GET, security headers, HTTPS redirect)
 npm i --no-save jsdom && node tests/frontend.e2e.cjs   # index.html: XSS escaping, POST logins, quiz flow, CSP/footer/terms/2FA/quiz cap
+node --test tests/daily-post.test.mjs   # daily Facebook post: question rotation, caption, escaping, Graph API upload (mocked)
 ```
