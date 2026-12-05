@@ -7,6 +7,7 @@ node tests/backend.test.cjs      # Code.gs against an in-memory Sheets/Gmail moc
 node tests/worker.test.mjs       # Cloudflare Worker routing (assets, POST→302→GET, security headers, HTTPS redirect)
 npm i --no-save jsdom && node tests/frontend.e2e.cjs   # index.html: XSS escaping, POST logins, quiz flow, CSP/footer/terms/2FA/quiz cap
 node --test tests/daily-post.test.mjs   # daily Facebook post: question rotation, caption, escaping, Graph API upload (mocked)
+node --test tests/tiktok-post.test.mjs   # TikTok: encrypted login, connect/renew, inbox + direct upload (mocked), never twice a day, 1080×1920 video (needs ffmpeg)
 ```
 
 CI: `.github/workflows/tests.yml` runs all of these on every pull request and push to `main`, and fails if `index.html` was not rebuilt with `python3 tools/inline-assets.py`.

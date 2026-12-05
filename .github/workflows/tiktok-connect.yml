@@ -1,0 +1,60 @@
+# Connect TikTok (v3.72) — one time, and again if TikTok ever asks.
+# 1. Open https://aushadhi.cprecnepal.org.np/tiktok-connect.html, allow access,
+#    copy the one-time code.
+# 2. Actions → "Connect TikTok" → Run workflow → paste the code → Run.
+# The code becomes a login that is saved, encrypted (key made from the
+# TIKTOK_CLIENT_SECRET secret), as tiktok-state.enc on the daily-post release.
+# The daily workflow renews it every morning. Leave "code" empty to only check
+# the saved login. Steps: docs/TIKTOK-AUTOPOST.md
+name: Connect TikTok
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'One-time code from tiktok-connect.html (empty = only check the saved login)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # save the encrypted login on the daily-post release
+
+concurrency:
+  group: daily-facebook-post   # never at the same time as the daily run (same saved login)
+  cancel-in-progress: false
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Connect or check the TikTok account
+        env:
+          TIKTOK_CODE: ${{ inputs.code }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$TIKTOK_CODE" ] && echo "::add-mask::$TIKTOK_CODE"
+          if [ -z "$TIKTOK_CLIENT_KEY" ] || [ -z "$TIKTOK_CLIENT_SECRET" ]; then
+            echo "::error::Add the TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET secrets first (docs/TIKTOK-AUTOPOST.md, Part 4)."; exit 1
+          fi
+          gh release download daily-post -p tiktok-state.enc -D tt 2>/dev/null || true
+          if [ -n "$TIKTOK_CODE" ]; then
+            node tools/tiktok-post.mjs --connect --state-out tiktok-state.enc
+          else
+            node tools/tiktok-post.mjs --check --state-in tt/tiktok-state.enc --state-out tiktok-state.enc
+          fi
+      - name: Save the encrypted login
+        if: ${{ hashFiles('tiktok-state.enc') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
+            --notes "Today's Question of the Day image, video and caption, replaced every morning at 07:00 Nepal time." --latest=false
+          gh release upload daily-post tiktok-state.enc --clobber

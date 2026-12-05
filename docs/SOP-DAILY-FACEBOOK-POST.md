@@ -9,6 +9,7 @@
 | **Effective** | 4 December 2026 |
 | **Applies to** | Code v3.66+ (`tools/daily-post.mjs`, `.github/workflows/daily-facebook-post.yml`) |
 | **Click-by-click Facebook setup** | Annex A → [`docs/FACEBOOK-AUTOPOST.md`](FACEBOOK-AUTOPOST.md) |
+| **TikTok (v3.72)** | Section 19 · click-by-click: Annex B → [`docs/TIKTOK-AUTOPOST.md`](TIKTOK-AUTOPOST.md) |
 
 ---
 
@@ -287,9 +288,10 @@ Find the run: **GitHub → Actions → Daily Facebook post → the newest run**.
 ## 17. References
 
 - **Annex A**, connecting the Facebook Page click by click: [`docs/FACEBOOK-AUTOPOST.md`](FACEBOOK-AUTOPOST.md)
+- **Annex B**, connecting TikTok click by click: [`docs/TIKTOK-AUTOPOST.md`](TIKTOK-AUTOPOST.md)
 - Special-day question format: [`social/README.md`](../social/README.md)
 - Workflow: [`.github/workflows/daily-facebook-post.yml`](../.github/workflows/daily-facebook-post.yml)
-- Generator: [`tools/daily-post.mjs`](../tools/daily-post.mjs). Tests: [`tests/daily-post.test.mjs`](../tests/daily-post.test.mjs).
+- Generator: [`tools/daily-post.mjs`](../tools/daily-post.mjs). Tests: [`tests/daily-post.test.mjs`](../tests/daily-post.test.mjs). TikTok: [`tools/tiktok-post.mjs`](../tools/tiktok-post.mjs), [`tests/tiktok-post.test.mjs`](../tests/tiktok-post.test.mjs), [`.github/workflows/tiktok-connect.yml`](../.github/workflows/tiktok-connect.yml).
 - Main SOP: [`SOP.md`](../SOP.md), SOP-27
 
 ## 18. Revision history
@@ -298,3 +300,21 @@ Find the run: **GitHub → Actions → Daily Facebook post → the newest run**.
 |---|---|---|
 | 1.0 | 2026-11-27 | Daily image, caption and download links. Optional auto-post (v3.66). |
 | 1.1 | 2026-12-04 | Fully automatic: never posts twice a day, answer comment under yesterday's post, readable Facebook errors, cleanup of pasted secrets, personal-token detection. Complete SOP written. |
+| 1.2 | 2026-12-05 | TikTok added (v3.72): the same question as a 12-second 1080×1920 video, sent to the TikTok inbox as a draft (or posted directly after TikTok's review). New section 19 and Annex B. |
+
+## 19. TikTok (v3.72)
+
+| Item | Detail |
+|---|---|
+| What | The same question, as a **12-second vertical video** (`today.mp4`, 1080×1920, made from `today.png` with ffmpeg) plus the same caption |
+| When | Same run, right after Facebook (07:00 NPT). A Facebook failure does not stop TikTok, and the other way round |
+| Where it goes | **Inbox mode** (default): a draft in the TikTok app — the Page moderator adds a sound, pastes `caption.txt` and posts (≈30 s). **Direct mode** (`TIKTOK_MODE=direct`, only after TikTok's app review): posted automatically with the caption |
+| Never twice | `today.json` keeps `tiktok.publishId`; a re-run on the same day skips TikTok unless **Post again** is ticked |
+| Secrets | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (optional `TIKTOK_REFRESH_TOKEN`). Variables: `TIKTOK_MODE`, `TIKTOK_PRIVACY` |
+| Login | Connected once with `tiktok-connect.html` + workflow **Connect TikTok**; stored encrypted as `tiktok-state.enc` on the daily-post release and renewed every morning; valid 365 days (warning 30 days before) |
+| Answer | TikTok has no comment API — yesterday's answer is in the caption |
+| Manual run | Actions → Daily Facebook post (+ TikTok) → Run workflow → tick **Also post** → **Where to post** = *tiktok*, *facebook* or both |
+
+**Daily check (Page moderator, after 07:30 NPT):** open the TikTok draft and post it (inbox mode), or check the video is on the profile (direct mode).
+**Monthly (super admin):** Actions → Connect TikTok → Run workflow with *code* empty → green ✓ means the login is fine.
+**Troubleshooting:** the table at the end of [`docs/TIKTOK-AUTOPOST.md`](TIKTOK-AUTOPOST.md).

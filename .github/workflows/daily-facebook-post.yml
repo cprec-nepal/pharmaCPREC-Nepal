@@ -1,4 +1,4 @@
-# Daily Facebook "Question of the Day" (v3.66)
+# Daily "Question of the Day" — Facebook (v3.66) + TikTok (v3.72)
 # Every day at 07:00 Nepal time this makes the post image + caption
 # (tools/daily-post.mjs) and:
 #   1. puts them on the "daily-post" release — permanent download links:
@@ -9,9 +9,14 @@
 #      yesterday's answer under yesterday's post — only if the repository
 #      secrets FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27).
 #      Otherwise download and post by hand.
+#   4. (v3.72) turns the image into a 12-second 1080×1920 video (today.mp4 on the
+#      release) and sends it to TikTok — to the TikTok inbox as a draft
+#      (TIKTOK_MODE inbox, default) or straight to the profile (direct) — only
+#      if the secrets TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET are set and the
+#      account was connected (workflow "Connect TikTok"). docs/TIKTOK-AUTOPOST.md
 # Run it now: Actions → "Daily Facebook post" → Run workflow.
 # Connect the Facebook Page step by step: docs/FACEBOOK-AUTOPOST.md
-name: Daily Facebook post
+name: Daily Facebook post (+ TikTok)
 
 on:
   schedule:
@@ -23,9 +28,14 @@ on:
         required: false
         default: ''
       post:
-        description: 'Also post to Facebook (needs FB_PAGE_ID / FB_PAGE_TOKEN secrets)'
+        description: 'Also post (Facebook needs FB_PAGE_ID / FB_PAGE_TOKEN, TikTok needs TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET)'
         type: boolean
         default: false
+      platforms:
+        description: 'Where to post (when "Also post" is ticked)'
+        type: choice
+        options: [facebook and tiktok, facebook, tiktok]
+        default: facebook and tiktok
       force:
         description: 'Post again even if today was already posted'
         type: boolean
@@ -54,8 +64,8 @@ jobs:
       - name: Make today's image and caption, post to Facebook
         env:
           POST_DATE: ${{ inputs.date }}
-          DO_POST: ${{ github.event_name == 'schedule' || inputs.post }}
-          FORCE: ${{ inputs.force }}
+          DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'tiktok') }}
+          FORCE: ${{ inputs.force && inputs.platforms != 'tiktok' }}
           GH_TOKEN: ${{ github.token }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
@@ -67,6 +77,25 @@ jobs:
           if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
           if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           node tools/daily-post.mjs "${ARGS[@]}"
+      - name: TikTok video, send to TikTok
+        if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
+        env:
+          DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'facebook') }}
+          FORCE: ${{ inputs.force && inputs.platforms != 'facebook' }}
+          GH_TOKEN: ${{ github.token }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          TIKTOK_MODE: ${{ vars.TIKTOK_MODE }}
+          TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY }}
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
+          # the saved (encrypted) TikTok login from yesterday
+          gh release download daily-post -p tiktok-state.enc -D tt 2>/dev/null || true
+          ARGS=(--dir daily-post --prev prev/today.json --state-in tt/tiktok-state.enc --state-out daily-post/tiktok-state.enc)
+          if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
+          node tools/tiktok-post.mjs "${ARGS[@]}"
       - name: Publish to the daily-post release (download links)
         if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
         env:
@@ -74,10 +103,15 @@ jobs:
         run: |
           gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
             --notes "Today's Question of the Day image and caption, replaced every morning at 07:00 Nepal time. Download today.png and caption.txt." --latest=false
-          gh release upload daily-post daily-post/today.png daily-post/caption.txt daily-post/today.json --clobber
+          FILES=(daily-post/today.png daily-post/caption.txt daily-post/today.json)
+          [ -f daily-post/today.mp4 ] && FILES+=(daily-post/today.mp4)
+          [ -f daily-post/tiktok-state.enc ] && FILES+=(daily-post/tiktok-state.enc)
+          gh release upload daily-post "${FILES[@]}" --clobber
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
         with:
           name: daily-post
-          path: daily-post/
+          path: |
+            daily-post/
+            !daily-post/tiktok-state.enc
           retention-days: 30
