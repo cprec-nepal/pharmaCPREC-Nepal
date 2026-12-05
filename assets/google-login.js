@@ -7,7 +7,7 @@
  * Code.gs). Kept out of index.html (size budget); only runs on our own domain
  * — the Client ID's "Authorized JavaScript origins" must list it. */
 (function () {
-  var GOOGLE_CLIENT_ID = '';
+  var GOOGLE_CLIENT_ID = '941488690765-qdp6f6uf1gc5tbpr15lciao1vgsp6kt2.apps.googleusercontent.com';
   var cid = (window.__GOOGLE_CLIENT_ID__ || GOOGLE_CLIENT_ID || '').trim();
   if (!cid || !/^(aushadhi\.cprecnepal\.org\.np|localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
   var action = document.getElementById('btn-auth-action');

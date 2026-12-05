@@ -5,6 +5,11 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.84 — 2026-12-06 · Google sign-in switched on
+
+- The **Continue with Google** button is now on the sign-in page. The Google Client ID has been added to the website and the backend.
+- **Owner:** redeploy Apps Script (paste `Code.gs`, Run once and **Allow** "Connect to an external service", then Deploy a new version). Until then, Google sign-ins answer "Google sign-in is not set up yet".
+
 ## v3.83 — 2026-12-06 · Continue with Google
 
 - **"Continue with Google" on the sign-in card**, under "Continue with Email". Students with an approved account tap it, pick their Google account and are in. No code or password needed. Their session lasts the same 30 days as a code sign-in.
