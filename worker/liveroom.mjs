@@ -49,8 +49,14 @@
  *                   | host-left | host-back | roster {participants}
  *                   | question {index, total, question, options, durationMs, startTime, remainingMs, answered}
  *                   | answer-ack {index, locked} | answered {count, of}   (host only)
- *                   | time-up {index, answer, explanation, leaderboard, yourAnswer, yourCorrect, yourScore, yourRank}
- *                   | results {podium, leaderboard, yourScore, yourRank}
+ *                   | time-up {index, total, answer, explanation, leaderboard, dist, answeredCount, players,
+ *                   |          yourAnswer, yourCorrect, yourScore, yourRank, yourPoints, yourStreak, yourStats}
+ *                   | results {podium, leaderboard, players, total, yourScore, yourRank, yourStats}
+ *
+ * v3.78 — leaderboards are built per viewer. Rows: {rank, name, you, score,
+ * correct, incorrect} (incorrect = wrong + unanswered). Students get `name`
+ * only on their own row (null for everybody else); hosts and admins get every
+ * name. participant-joined/left carry the name only for admins.
  *                   | room-closed {message} | error {message} | pong
  */
 
@@ -213,7 +219,7 @@ export class LiveRoom {
         if (att.role === 'host') {
           if (this.meta.hostPid === att.pid) this.broadcast_({ type: 'host-left' }, ws);
         } else {
-          this.broadcast_({ type: 'participant-left', name: att.name, count: this.participantCount_(ws) }, ws);
+          this.notify_({ type: 'participant-left', name: att.name, count: this.participantCount_(ws) }, ws);
           this.sendRosterToHost_(ws);
         }
       }
@@ -262,12 +268,12 @@ export class LiveRoom {
         try { other.close(4001, 'Opened in another window'); } catch {}
       }
     }
-    ws.serializeAttachment({ pid, role, name });
+    ws.serializeAttachment({ pid, role, name, admin: !!v.isAdmin });
 
     let p = null;
     if (role === 'participant') {
       p = this.people.get(pid);
-      if (!p) { p = { name, score: 0, answered: false, lastOption: null, lastCorrect: null }; this.people.set(pid, p); }
+      if (!p) { p = { name, score: 0, answered: false, lastOption: null, lastCorrect: null, correct: 0, wrong: 0, missed: 0, streak: 0, lastPoints: 0 }; this.people.set(pid, p); }
       else p.name = name;
       await this.savePerson_(pid);
     }
@@ -277,15 +283,16 @@ export class LiveRoom {
     await this.saveMeta_();
 
     this.send_(ws, {
-      type: 'joined', role, name, phase: this.meta.phase,
+      type: 'joined', role, name, phase: this.meta.phase, admin: role === 'host' || !!v.isAdmin,
       currentIndex: this.meta.currentIndex, total: this.meta.total,
       participantCount: this.participantCount_(), yourScore: p ? p.score : 0, notice,
+      yourStats: p ? statsOf_(p) : null, yourStreak: p ? p.streak || 0 : null,
     });
     if (role === 'host') {
       this.sendRoster_(ws);
       this.broadcast_({ type: 'host-back' }, ws);
     } else {
-      this.broadcast_({ type: 'participant-joined', name, count: this.participantCount_() }, ws);
+      this.notify_({ type: 'participant-joined', name, count: this.participantCount_() }, ws);
       this.sendRosterToHost_();
     }
     // Late joiners / reconnects catch up with the current screen.
@@ -317,7 +324,7 @@ export class LiveRoom {
     const entries = {};
     qs.forEach((q, i) => { entries[qkey_(i)] = q; });
     for (const [pid, p] of this.people) {
-      Object.assign(p, { score: 0, answered: false, lastOption: null, lastCorrect: null });
+      Object.assign(p, { score: 0, answered: false, lastOption: null, lastCorrect: null, correct: 0, wrong: 0, missed: 0, streak: 0, lastPoints: 0 });
       entries['p:' + pid] = p;
     }
     await this.putMany_(entries);
@@ -366,9 +373,16 @@ export class LiveRoom {
     p.answered = true;
     p.lastOption = option;
     p.lastCorrect = option === q.answer;
+    p.lastPoints = 0;
     if (p.lastCorrect) {
       const remaining = clamp_(this.meta.deadline - now, 0, this.meta.durationMs);
-      p.score += BASE_POINTS + Math.round((remaining / this.meta.durationMs) * SPEED_BONUS_MAX);
+      p.lastPoints = BASE_POINTS + Math.round((remaining / this.meta.durationMs) * SPEED_BONUS_MAX);
+      p.score += p.lastPoints;
+      p.correct = (p.correct || 0) + 1;
+      p.streak = (p.streak || 0) + 1;
+    } else {
+      p.wrong = (p.wrong || 0) + 1;
+      p.streak = 0;
     }
     await this.savePerson_(att.pid);
     this.send_(ws, { type: 'answer-ack', index: this.meta.currentIndex, locked: true });
@@ -385,8 +399,8 @@ export class LiveRoom {
     if (!q) return this.endQuiz_();
     const changed = {};
     for (const [pid, p] of this.people) {
-      if (p.answered || p.lastOption !== null || p.lastCorrect !== null) {
-        Object.assign(p, { answered: false, lastOption: null, lastCorrect: null });
+      if (p.answered || p.lastOption !== null || p.lastCorrect !== null || p.lastPoints) {
+        Object.assign(p, { answered: false, lastOption: null, lastCorrect: null, lastPoints: 0 });
         changed['p:' + pid] = p;
       }
     }
@@ -405,6 +419,12 @@ export class LiveRoom {
     this.meta.deadline = 0;
     this.meta.expiresAt = this.now() + ROOM_IDLE_MS;
     await this.saveMeta_();
+    // v3.78: everyone in the room who did not answer gets an "incorrect" (unanswered)
+    const changed = {};
+    for (const [pid, p] of this.people) {
+      if (!p.answered) { p.missed = (p.missed || 0) + 1; p.streak = 0; p.lastPoints = 0; changed['p:' + pid] = p; }
+    }
+    await this.putMany_(changed);
     const q = this.questions[this.meta.currentIndex];
     for (const [ws, a] of this.authed_()) this.send_(ws, this.timeUpMsg_(q, a));
     await this.armAlarm_();
@@ -415,28 +435,41 @@ export class LiveRoom {
       type: 'question', index: this.meta.currentIndex, total: this.meta.total,
       question: q.question, options: q.options, durationMs: this.meta.durationMs,
       startTime: this.meta.startTs, remainingMs: Math.max(0, this.meta.deadline - this.now()),
-      answered: !!(p && p.answered),
+      answered: !!(p && p.answered), players: this.participantCount_(),
+      yourScore: p ? p.score : null, yourStreak: p ? p.streak || 0 : null,
     };
   }
   timeUpMsg_(q, a) {
     const ranked = this.ranked_();
     const p = a.role === 'participant' ? this.people.get(a.pid) : null;
+    const dist = q.options.map(() => 0);
+    let answeredCount = 0;
+    for (const x of this.people.values()) if (x.answered && x.lastOption !== null && x.lastOption < dist.length) { dist[x.lastOption]++; answeredCount++; }
     return {
-      type: 'time-up', index: this.meta.currentIndex,
+      type: 'time-up', index: this.meta.currentIndex, total: this.meta.total,
       answer: q.answer, explanation: q.explanation || null,
-      leaderboard: ranked.slice(0, BOARD_MAX).map(boardRow_),
+      leaderboard: this.boardFor_(ranked, a), dist, answeredCount, players: ranked.length,
       yourAnswer: p ? p.lastOption : null, yourCorrect: p ? !!p.lastCorrect : null,
       yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null,
+      yourPoints: p ? p.lastPoints || 0 : null, yourStreak: p ? p.streak || 0 : null, yourStats: p ? statsOf_(p) : null,
     };
   }
   resultsMsg_(a) {
     const ranked = this.ranked_();
     const p = a.role === 'participant' ? this.people.get(a.pid) : null;
+    const board = this.boardFor_(ranked, a);
     return {
-      type: 'results', podium: ranked.slice(0, 3).map(boardRow_),
-      leaderboard: ranked.slice(0, BOARD_MAX).map(boardRow_), players: ranked.length,
-      yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null,
+      type: 'results', podium: board.slice(0, 3), leaderboard: board, players: ranked.length, total: this.meta.total,
+      yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null, yourStats: p ? statsOf_(p) : null,
     };
+  }
+  // v3.78: names only for hosts/admins; a student sees their own name and the numbers of everybody else
+  boardFor_(ranked, a) {
+    const admin = a.role === 'host' || !!a.admin;
+    return ranked.slice(0, BOARD_MAX).map((r, i) => ({
+      rank: i + 1, name: admin || r.pid === a.pid ? r.name : null, you: r.pid === a.pid,
+      score: r.score, correct: r.correct, incorrect: r.incorrect,
+    }));
   }
 
   // ── Alarm: question deadline, sign-in timeout and room clean-up ──
@@ -484,10 +517,16 @@ export class LiveRoom {
   // ── Helpers ──
   ranked_() {
     return [...this.people.entries()]
-      .map(([pid, p]) => ({ pid, name: p.name, score: p.score }))
+      .map(([pid, p]) => ({ pid, name: p.name, score: p.score, correct: p.correct || 0, incorrect: (p.wrong || 0) + (p.missed || 0) }))
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   }
-  leaderboard_() { return this.ranked_().map(boardRow_); }
+  // names of joiners/leavers go to admins only (v3.78)
+  notify_(msg, excludeWs) {
+    for (const [ws, a] of this.authed_(excludeWs)) {
+      const admin = a.role === 'host' || !!a.admin;
+      this.send_(ws, admin ? msg : Object.assign({}, msg, { name: undefined }));
+    }
+  }
   sendRoster_(ws) {
     const online = new Set(this.onlineParticipants_());
     this.send_(ws, {
@@ -532,8 +571,9 @@ export async function verifySession_(env, email, token, wantAdmin, fetchImpl) {
   if (!p || !p.success || !p.profile) {
     return { ok: false, expired: !!(p && p.sessionExpired), message: (p && p.message) || 'Sign-in failed.' };
   }
-  let isAdmin = false;
-  if (wantAdmin) {
+  // v3.78: the profile says whether this account is an admin (players too: admins see names)
+  let isAdmin = !!(p.profile.accessAdmin || p.profile.role === 'Admin');
+  if (wantAdmin && !isAdmin) {
     const d = await call('diagnose');
     isAdmin = !!(d && d.success && d.sheets);
   }
@@ -547,6 +587,7 @@ export async function pidOf_(email) {
 }
 function qkey_(i) { return 'q:' + String(i).padStart(4, '0'); }
 function boardRow_(r) { return { name: r.name, score: r.score }; }
+function statsOf_(p) { return { correct: p.correct || 0, incorrect: (p.wrong || 0) + (p.missed || 0), wrong: p.wrong || 0, unanswered: p.missed || 0 }; }
 export function json_(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,

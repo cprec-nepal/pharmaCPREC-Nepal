@@ -1,4 +1,4 @@
-// v3.77: live-quiz client — which address it connects to, falling back when one
+// v3.77/v3.78: live-quiz client — which address it connects to, falling back when one
 // does not answer, and what people are told when nothing answers.
 const fs = require('fs');
 const { JSDOM } = require('jsdom');
@@ -65,6 +65,43 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
   const page_ = fs.readFileSync(__dirname + '/../live-quiz.html', 'utf8'), wr = fs.readFileSync(__dirname + '/../wrangler.toml', 'utf8'), wk = fs.readFileSync(__dirname + '/../worker/worker.js', 'utf8');
   ok('page CSP and Worker CSP allow our own domain for the live connection', /connect-src[^;]*wss:\/\/aushadhi\.cprecnepal\.org\.np/.test(page_) && /connect-src[^;]*wss:\/\/aushadhi\.cprecnepal\.org\.np/.test(wk));
   ok('Worker route covers only /live/ws on our domain (the /live page stays on Pages)', /pattern = "aushadhi\.cprecnepal\.org\.np\/live\/ws\*", zone_name = "cprecnepal\.org\.np"/.test(wr) && !/live\/\*"/.test(wr));
+  // v3.78: game screens — question X of N, timer ring, reveal, results with correct count, anonymous board
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' });
+  await join(p.w);
+  const d = p.w.document, $ = (id) => d.getElementById(id), H = p.w.__liveQuiz.handle;
+  H({ type: 'question', index: 1, total: 5, question: 'Q2?', options: ['a', 'b', 'c', 'd'], durationMs: 30000, remainingMs: 30000, answered: false, yourScore: 900, yourStreak: 1 });
+  ok('question shows "Question 2 of 5", what is left, a progress bar and a dot per question',
+    $('q-index').textContent === '2' && $('q-total').textContent === '5' && /3 to go/.test($('q-left').textContent) && $('q-bar').style.width === '40%' && $('q-dots').children.length === 5 && $('q-dots').children[1].className === 'cur',
+    { i: $('q-index').textContent, w: $('q-bar').style.width });
+  ok('timer ring counts down from 30', $('q-timer').textContent === '30' && $('q-ring-arc').style.strokeDashoffset !== '');
+  ok('four colour-lettered options', d.querySelectorAll('#q-options .lq-opt .k').length === 4 && d.querySelectorAll('#q-options .k')[2].textContent === 'C');
+  d.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'c' }));
+  ok('pressing C answers option C', d.querySelectorAll('#q-options button')[2].classList.contains('picked'));
+  H({ type: 'time-up', index: 1, total: 5, answer: 1, explanation: 'because', dist: [1, 3, 1, 0], answeredCount: 5, players: 6,
+    leaderboard: [{ rank: 1, name: null, you: false, score: 1800, correct: 2, incorrect: 0 }, { rank: 2, name: 'Stu', you: true, score: 900, correct: 1, incorrect: 1 }],
+    yourAnswer: 2, yourCorrect: false, yourScore: 900, yourRank: 2, yourPoints: 0, yourStreak: 0, yourStats: { correct: 1, incorrect: 1 } });
+  const ob = d.querySelectorAll('#q-options button');
+  ok('reveal: right answer ticked, my wrong pick marked, answer spread shown', ob[1].classList.contains('right') && ob[2].classList.contains('wrong') && /3 · 60%/.test(ob[1].textContent), ob[1].textContent);
+  ok('feedback says not this time + the answer + explanation', /Not this time/.test($('q-feedback').textContent) && /answer was B/.test($('q-feedback').textContent) && /because/.test($('q-feedback').textContent));
+  ok('HUD shows correct count', $('hud-correct').textContent === '1');
+  H({ type: 'results', total: 5, players: 6, yourScore: 2600, yourRank: 2, yourStats: { correct: 3, incorrect: 2, wrong: 1, unanswered: 1 },
+    podium: [{ rank: 1, name: null, you: false, score: 4000, correct: 5, incorrect: 0 }, { rank: 2, name: 'Stu', you: true, score: 2600, correct: 3, incorrect: 2 }],
+    leaderboard: [{ rank: 1, name: null, you: false, score: 4000, correct: 5, incorrect: 0 }, { rank: 2, name: 'Stu', you: true, score: 2600, correct: 3, incorrect: 2 }] });
+  ok('results: "3 of 5 correct", ✓ 3, ✗ 2, points and rank', $('results-correct').textContent === '3' && $('results-total').textContent === '5' && $('results-ok').textContent === '3' && $('results-bad').textContent === '2' && $('results-score').textContent === '2,600' && $('results-rank').textContent === '#2 / 6');
+  const th = [...d.querySelectorAll('#results-board th')].map(x => x.textContent);
+  ok('student board: no Player column — only rank, correct, incorrect, points', th.join('|') === '#|✓ Correct|✗ Incorrect|Points', th);
+  ok('own row says You, nobody else is named', /You/.test(d.querySelector('#results-board tr.me').textContent) && d.querySelectorAll('#results-board tr.me').length === 1 && !/Stu/.test($('results-board').textContent));
+  ok('podium names nobody else', /Player #1/.test($('results-podium').textContent) && /You/.test($('results-podium').textContent));
+
+  // admin playing: the room marks joined.admin → names shown
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' });
+  await join(p.w);
+  p.w.__liveQuiz.handle({ type: 'joined', role: 'participant', admin: true, name: 'Boss', phase: 'lobby', participantCount: 2 });
+  p.w.__liveQuiz.handle({ type: 'results', total: 2, players: 2, yourScore: 0, yourRank: 2, yourStats: { correct: 0, incorrect: 2 },
+    podium: [], leaderboard: [{ rank: 1, name: 'Sita Sharma', you: false, score: 900, correct: 1, incorrect: 1 }, { rank: 2, name: 'Boss', you: true, score: 0, correct: 0, incorrect: 2 }] });
+  const th2 = [...p.w.document.querySelectorAll('#results-board th')].map(x => x.textContent);
+  ok('admin board: Player column with names', th2[1] === 'Player' && /Sita Sharma/.test(p.w.document.getElementById('results-board').textContent), th2);
+
   console.log(`\n${n} passed, ${f} failed`);
   process.exit(f ? 1 : 0);
 })();

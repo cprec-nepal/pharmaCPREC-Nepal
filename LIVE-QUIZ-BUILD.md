@@ -174,15 +174,17 @@ hibernation) and deleted automatically when the room ends — see "v3.54 changes
 |---|---|---|---|
 | `hello` | `needAuth` | the joiner | socket open — send `auth` |
 | `auth-failed` | `message`, `sessionExpired` | the joiner | sign-in refused (socket closed, code 4003) |
-| `joined` | `role`, `name`, `phase`, `currentIndex`, `total`, `participantCount`, `yourScore`, `notice` | the joiner | signed in; name from the profile |
+| `joined` | `role`, `name`, `admin`, `phase`, `currentIndex`, `total`, `participantCount`, `yourScore`, `yourStats`, `yourStreak`, `notice` | the joiner | signed in; name from the profile |
 | `roster` | `participants[]` | host | current participant list |
-| `participant-joined` / `participant-left` | `name`, `count` | everyone else | roster change |
+| `participant-joined` / `participant-left` | `name` (hosts/admins only), `count` | everyone else | roster change |
 | `host-left` / `host-back` | — | participants | host disconnected / returned |
-| `question` | `index`, `total`, `question`, `options`, `durationMs`, `startTime`, `remainingMs`, `answered` | everyone | new question pushed (also on reconnect) |
+| `question` | `index`, `total`, `question`, `options`, `durationMs`, `startTime`, `remainingMs`, `answered`, `players`, `yourScore`, `yourStreak` | everyone | new question pushed (also on reconnect) |
 | `answer-ack` | `index`, `locked` | the answerer | answer received — correctness is **not** revealed yet |
 | `answered` | `count`, `of` | host | answer progress |
-| `time-up` | `index`, `answer`, `explanation`, `leaderboard`, `yourAnswer`, `yourCorrect`, `yourScore`, `yourRank` | everyone (personalised) | question closed |
-| `results` | `podium[]`, `leaderboard[]`, `players`, `yourScore`, `yourRank` | everyone (personalised) | final podium |
+| `time-up` | `index`, `total`, `answer`, `explanation`, `leaderboard`, `dist[]`, `answeredCount`, `players`, `yourAnswer`, `yourCorrect`, `yourScore`, `yourRank`, `yourPoints`, `yourStreak`, `yourStats` | everyone (personalised) | question closed |
+| `results` | `podium[]`, `leaderboard[]`, `players`, `total`, `yourScore`, `yourRank`, `yourStats` | everyone (personalised) | final podium |
+
+**v3.78 — leaderboard privacy.** Board rows are `{rank, name, you, score, correct, incorrect}`, built per viewer: hosts and admins (the `accessAdmin` flag from `getProfile`) get every name; a student gets `name` only on their own row (`you: true`) and `null` for everybody else. `incorrect` = wrong answers + unanswered questions. `yourStats` = `{correct, incorrect, wrong, unanswered}`. `dist[]` = how many players picked each option (no names).
 | `room-closed` | `message` | everyone | room expired and was deleted |
 | `error` | `message` | the sender | protocol/guard error |
 | `pong` | — | the pinger | keepalive reply |
