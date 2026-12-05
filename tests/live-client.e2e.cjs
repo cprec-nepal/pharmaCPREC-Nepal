@@ -212,10 +212,38 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
   await p.w.__liveQuiz.loadUpcoming();
   D = p.w.document;
   let items = [...D.querySelectorAll('#upcoming li')].map(li => li.textContent);
-  ok('upcoming list (students): public list from our own domain, Join / Link / Calendar, no Manage', fetched.length === 1 && fetched[0][0] === 'https://aushadhi.cprecnepal.org.np/live/ws/upcoming' && items.length === 1 && /Open mock/.test(items[0]) && /in 30 min/.test(items[0]) && /Join/.test(items[0]) && /Link/.test(items[0]) && /Calendar/.test(items[0]) && !/Manage/.test(items[0]) && D.getElementById('upcoming-title').textContent === '📅 Upcoming live quizzes', items);
+  ok('upcoming list (students): public list from our own domain, Join / Link / Calendar, no Manage', fetched.length === 1 && fetched[0][0] === 'https://aushadhi.cprecnepal.org.np/live/ws/upcoming' && items.length === 1 && /Open mock/.test(items[0]) && /in 30 min/.test(items[0]) && /Join/.test(items[0]) && /Link/.test(items[0]) && /Calendar/.test(items[0]) && !/Manage/.test(items[0]) && D.getElementById('upcoming-title').textContent === '📡 Live & upcoming quizzes', items);
   [...D.querySelectorAll('#upcoming li')][0].querySelector('button').click();
   await sleep(30);
   ok('Join on the list connects to that room', p.tried.some(u => /room=PUB222&role=participant/.test(u)), p.tried);
+
+  // v3.82 students see what is on: live first, then open rooms, then scheduled
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' });
+  const PUB2 = { quizzes: [
+    { code: 'LIV111', title: 'Running now', state: 'live', startsInMs: -300000, total: 10 },
+    { code: 'OPN222', title: 'Class test', state: 'open', startsInMs: -60000, total: 0 },
+    { code: 'SCH333', title: 'Sunday mock', state: 'scheduled', startsInMs: 7200000, total: 20 },
+  ] };
+  p.w.fetch = async () => ({ ok: true, status: 200, json: async () => PUB2 });
+  await p.w.__liveQuiz.loadUpcoming();
+  D = p.w.document;
+  items = [...D.querySelectorAll('#upcoming li')].map(li => li.textContent);
+  ok('v3.82 students: live (Join now) → open (waiting room) → scheduled; no Manage, no Calendar for live/open', items.length === 3 && /Running now.*● Live now/.test(items[0]) && /Join now/.test(items[0]) && !/Calendar|Manage|link only/.test(items[0]) && /Class test.*Open — starting soon.*Waiting room open/.test(items[1]) && !/questions/.test(items[1]) && /Sunday mock/.test(items[2]) && /in 2 h/.test(items[2]) && /Calendar/.test(items[2]) && !items.some(t => /Manage/.test(t)), items);
+  [...D.querySelectorAll('#upcoming li')][0].querySelector('button').click(); await sleep(40);
+  ok('v3.82 Join now on a live quiz connects to it', p.tried.some(u => /room=LIV111&role=participant/.test(u)), p.tried);
+
+  // v3.82 "Start now" rooms send title + listed with the guests setting; in-room switch
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' }, { admin: true });
+  D = p.w.document;
+  D.getElementById('btn-show-host').click(); D.getElementById('btn-sample').click();
+  D.getElementById('sched-title').value = 'Class test'; D.getElementById('sched-listed').checked = true;
+  D.getElementById('btn-create').click(); await sleep(60);
+  const st82 = p.sent.find(m => m.type === 'settings');
+  ok('v3.82 Start now: title and "show on the list" are sent to the room', st82 && st82.title === 'Class test' && st82.listed === true && st82.allowGuests === true, st82);
+  p.w.__liveQuiz.handle({ type: 'joined', role: 'host', admin: true, name: 'Boss', phase: 'lobby', participantCount: 0, allowGuests: true, listed: true });
+  ok('v3.82 room switch shows the list setting', D.getElementById('room-listed').checked === true);
+  D.getElementById('room-listed').checked = false; D.getElementById('room-listed').dispatchEvent(new p.w.Event('change'));
+  ok('v3.82 un-ticking hides it from the list', p.sent.at(-1).type === 'settings' && p.sent.at(-1).listed === false && !('allowGuests' in p.sent.at(-1)));
 
   // v3.81 admins: every open room from any device — scheduled, live, finished, link-only
   p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' }, { admin: true, store: { live_hosted: JSON.stringify([{ code: 'PRV111', title: 'Only on this browser', startAt: Date.now() + 86400000, total: 3, durationMs: 20000 }]) } });
@@ -235,7 +263,7 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
   ok('v3.81 admins ask /live/ws/manage (POST, session in the body, not the URL)', fetched[0][0] === 'https://aushadhi.cprecnepal.org.np/live/ws/manage' && fetched[0][1].method === 'POST' && body.email === 'stu@x.com' && body.token === 'tok' && !/tok/.test(fetched[0][0]), fetched.map(f => f[0]));
   ok('v3.81 admins see live first, then upcoming (soonest first), then finished; plus this browser\'s link-only ones', lis.map(li => li.dataset.state).join() === 'live,scheduled,scheduled,scheduled,done' && /Running now/.test(items[0]) && /Sunday mock/.test(items[1]) && /Only on this browser/.test(items[2]) && /Staff only/.test(items[3]) && /Morning quiz/.test(items[4]), items);
   ok('v3.81 badges: Live now / link only / guests / Finished', /● Live now/.test(items[0]) && /guests/.test(items[0]) && /🔒 link only/.test(items[3]) && !/link only/.test(items[1]) && /✓ Finished/.test(items[4]) && /results kept until/.test(items[4]), items);
-  ok('v3.81 buttons: Manage (live) / Manage / Results; finished rooms have no Join, Link or Calendar', /Manage \(live\)/.test(items[0]) && !/Calendar/.test(items[0]) && /⚙ Manage/.test(items[1]) && /Calendar/.test(items[1]) && /📊 Results/.test(items[4]) && !/Join|Link|Calendar/.test(items[4]) && D.getElementById('upcoming-title').textContent.includes('running and finished'), items);
+  ok('v3.81 buttons: Manage (live) / Manage / Results; finished rooms have no Join, Link or Calendar', /Manage \(live\)/.test(items[0]) && !/Calendar/.test(items[0]) && /⚙ Manage/.test(items[1]) && /Calendar/.test(items[1]) && /📊 Results/.test(items[4]) && !/Join|Link|Calendar/.test(items[4]) && D.getElementById('upcoming-title').textContent.includes('running, upcoming and finished'), items);
   [...lis[4].querySelectorAll('button')].find(b => /Results/.test(b.textContent)).click();
   await sleep(60);
   ok('v3.81 Results / Manage opens that room as host', p.tried.some(u => /room=DON444&role=host/.test(u)) && !D.getElementById('host-room').classList.contains('hidden') && D.getElementById('host-code').textContent === 'DON444', p.tried);
@@ -248,6 +276,47 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
   await p.w.__liveQuiz.loadUpcoming();
   items = [...p.w.document.querySelectorAll('#upcoming li')].map(li => li.textContent);
   ok('v3.81 fallback: public list + link-only from this browser, Manage still offered', items.length === 2 && /Open mock/.test(items[0]) && /Private one.*link only/.test(items[1]) && items.every(t => /Manage/.test(t)), items);
+
+  // v3.82: dashboard card (assets/live-now.js) — live & upcoming quizzes for everyone signed in
+  {
+    const ln = fs.readFileSync(__dirname + '/../assets/live-now.js', 'utf8');
+    const mk = (opts = {}) => {
+      const dom = new JSDOM('<div id="panel-overview" class="' + (opts.hidden ? 'hidden' : '') + '"><div id="live-now" class="hidden"></div></div><a id="btn-nav-live" href="/live">Live Quiz <span class="ml-auto bg-amber-500">NEW</span></a><iframe id="live-frame" src="/live-quiz?embed=1"></iframe>', { url: opts.url || 'https://aushadhi.cprecnepal.org.np/dashboard', runScripts: 'outside-only' });
+      const w = dom.window, calls = [];
+      if (!opts.signedOut) w.localStorage.setItem('mcq_token', 'tok');
+      w.fetch = async (u) => { calls.push(u); return { ok: true, json: async () => opts.data || { quizzes: [] } }; };
+      w.__clicked = 0; w.document.getElementById('btn-nav-live').addEventListener('click', () => w.__clicked++);
+      w.eval(ln);
+      return { w, calls };
+    };
+    const DATA = { quizzes: [
+      { code: 'LIV111', title: 'Running now', state: 'live', startsInMs: -300000, total: 10 },
+      { code: 'OPN222', title: '<img src=x onerror=alert(1)>', state: 'open', startsInMs: -60000, total: 0 },
+      { code: 'SCH333', title: 'Sunday mock', state: 'scheduled', startsInMs: 3 * 3600000, total: 20 },
+      { code: 'SCH444', title: 'Monday mock', state: 'scheduled', startsInMs: 27 * 3600000, total: 20 },
+      { code: 'SCH555', title: 'Tuesday mock', state: 'scheduled', startsInMs: 51 * 3600000, total: 20 },
+      { code: 'bad!', title: 'Broken', state: 'live', startsInMs: 0 },
+    ] };
+    let d = mk({ data: DATA }); await sleep(30);
+    const box = d.w.document.getElementById('live-now'), lis = [...box.querySelectorAll('li')];
+    ok('v3.82 dashboard card: reads /live/ws/upcoming on our own domain and shows live → open → scheduled (max 4)', d.calls[0] === '/live/ws/upcoming' && !box.classList.contains('hidden') && lis.length === 4 && lis.map(l => l.dataset.state).join() === 'live,open,scheduled,scheduled' && /Live & upcoming quizzes/.test(box.textContent) && /\+ 1 more on the Live page/.test(box.textContent), lis.map(l => l.textContent));
+    ok('v3.82 dashboard card: badges + buttons (Join now / Join / Open), titles as text (no HTML injection), bad codes dropped', /● Live now/.test(lis[0].textContent) && /Join now/.test(lis[0].textContent) && /Open — starting soon/.test(lis[1].textContent) && !box.querySelector('img') && /<img/.test(lis[1].textContent) && /in 3 h/.test(lis[2].textContent) && /Scheduled/.test(lis[2].textContent) && !/Broken/.test(box.textContent));
+    d.w.__liveNow.join('LIV111');
+    ok('v3.82 dashboard Join: hands the code to the Live page (fresh frame) and opens it', d.w.localStorage.getItem('live_join') === 'LIV111' && !d.w.document.getElementById('live-frame').hasAttribute('src') && d.w.__clicked === 1);
+    d = mk({ data: { quizzes: [] } }); await sleep(30);
+    ok('v3.82 dashboard card hidden when nothing is on', d.w.document.getElementById('live-now').classList.contains('hidden') && d.calls.length === 1);
+    d = mk({ data: DATA, signedOut: true }); await sleep(30);
+    ok('v3.82 dashboard card: not loaded when signed out', d.calls.length === 0);
+    d = mk({ data: DATA, hidden: true }); await sleep(30);
+    const bd = d.w.document.querySelector('#btn-nav-live span');
+    ok('v3.82 menu badge: "● LIVE" (red) on every page while a quiz runs', d.calls.length === 1 && bd.textContent === '● LIVE' && !/amber/.test(bd.className) && /1 live quiz running/.test(bd.title));
+    d = mk({ data: { quizzes: [DATA.quizzes[2]] } }); await sleep(30);
+    ok('…and back to NEW when nothing is live', d.w.document.querySelector('#btn-nav-live span').textContent === 'NEW');
+    d = mk({ data: DATA, url: 'https://script.googleusercontent.com/x' }); await sleep(30);
+    ok('v3.82 dashboard card: off outside our domain (Apps Script copy)', d.calls.length === 0);
+    const idx2 = fs.readFileSync(__dirname + '/../index.html', 'utf8'), sw2 = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
+    ok('v3.82 index has the card + script; service worker never caches /live/ws', /<div id="live-now" class="hidden mb-6"><\/div>/.test(idx2) && /<script src="assets\/live-now\.js\?v=[\d.]+" defer><\/script>/.test(idx2) && /startsWith\('\/live\/ws'\)\) return;/.test(sw2));
+  }
 
   const embed = fs.readFileSync(__dirname + '/../assets/live-embed.js', 'utf8'), idx = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   ok('/live-quiz?join= → /live?join= keeps the code; the app stores it and opens Live', /'\/live' \+ \(j \? '\?join=' \+ j\[1\]\.toUpperCase\(\) : ''\)/.test(embed) && /localStorage\.setItem\('live_join', lj\.toUpperCase\(\)\); startRoute = 'panel-live'/.test(idx));

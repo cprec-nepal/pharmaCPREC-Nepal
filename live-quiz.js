@@ -150,7 +150,7 @@
         allowGuests: $('host-guests').checked,
       };
     }
-    pendingSettings = { type: 'settings', allowGuests: $('host-guests').checked };
+    pendingSettings = { type: 'settings', allowGuests: $('host-guests').checked, listed: $('sched-listed').checked, title: $('sched-title').value.trim() };
     banner('');
     roomCode = newRoomCode();
     wantRole = 'host';
@@ -275,6 +275,7 @@
           renderShare($('host-share'), roomCode, m.schedule);
           setSchedule(m.phase === 'lobby' ? m.schedule : null);
           $('room-guests').checked = !!m.allowGuests;
+          $('room-listed').checked = !!m.listed;
           hide('btn-csv');
           if (pendingSettings) { send(pendingSettings); pendingSettings = null; }
           if (pendingSchedule && m.phase === 'lobby') { send(pendingSchedule); pendingSchedule = null; }
@@ -306,7 +307,7 @@
         renderRoster(m.participants);
         break;
       case 'settings':
-        if (role === 'host') $('room-guests').checked = !!m.allowGuests;
+        if (role === 'host') { $('room-guests').checked = !!m.allowGuests; $('room-listed').checked = !!m.listed; }
         break;
       case 'participant-joined':
       case 'participant-left':
@@ -746,31 +747,32 @@
     if (seq !== upSeq) return;
     const now = Date.now();
     const all = listed.map(q => Object.assign({ state: 'scheduled', listed: true }, q, { startAt: now + q.startsInMs }))
-      .map(q => Object.assign(q, { unlisted: q.state === 'scheduled' && q.listed === false }));
+      .map(q => Object.assign(q, { unlisted: q.state !== 'done' && q.listed === false }));
     if (admin) hostedList().forEach(h => { if (!all.some(q => q.code === h.code)) all.push(Object.assign({ unlisted: true, state: 'scheduled' }, h)); });
-    const order = { live: 0, scheduled: 1, done: 2 };
+    const order = { live: 0, open: 1, scheduled: 2, done: 3 };
     all.sort((a, b) => (order[a.state] - order[b.state]) || (a.state === 'done' ? b.startAt - a.startAt : a.startAt - b.startAt));
     const ul = $('upcoming');
     ul.innerHTML = '';
     $('upcoming-wrap').classList.toggle('hidden', !all.length);
-    $('upcoming-title').textContent = admin ? '📅 Live quizzes — upcoming, running and finished' : '📅 Upcoming live quizzes';
+    $('upcoming-title').textContent = admin ? '📡 Live quizzes — running, upcoming and finished' : '📡 Live & upcoming quizzes';
     all.forEach((q, i) => {
       const li = el('li'); li.style.animationDelay = Math.min(i, 8) * 50 + 'ms';
       li.dataset.state = q.state;
       const info = el('div', 'info');
       const t = el('div', 't', q.title || 'Live quiz');
       if (q.state === 'live') t.appendChild(el('span', 'lq-state live', '● Live now'));
+      else if (q.state === 'open') t.appendChild(el('span', 'lq-state open', 'Open — starting soon'));
       else if (q.state === 'done') t.appendChild(el('span', 'lq-state done', '✓ Finished'));
       if (q.unlisted) t.appendChild(el('span', 'lq-state lock', '🔒 link only'));
       if (admin && q.allowGuests) t.appendChild(el('span', 'lq-state guests', 'guests'));
       info.appendChild(t);
-      const w = el('div', 'w', (q.state === 'scheduled' ? whenText(q.startAt) : 'Started ' + whenText(q.startAt)) + ' · ' + (q.total || '?') + ' questions');
+      const w = el('div', 'w', q.state === 'open' ? 'Waiting room open — join now' : (q.state === 'scheduled' ? whenText(q.startAt) : 'Started ' + whenText(q.startAt)) + ' · ' + (q.total || '?') + ' questions');
       if (q.state === 'scheduled') { w.appendChild(document.createTextNode(' · ')); w.appendChild(el('span', q.startAt - Date.now() < 3600000 ? 'soon' : '', inText(q.startAt - Date.now()))); }
       if (q.state === 'done' && q.until) w.appendChild(document.createTextNode(' · results kept until ' + new Date(q.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
       info.appendChild(w);
       li.appendChild(info);
       const acts = el('div', 'acts');
-      if (q.state !== 'done') acts.appendChild(actBtn('Join', () => { showJoin(); $('join-code').value = q.code; joinRoom(); }, admin ? '' : 'lq-btn-main'));
+      if (q.state !== 'done') acts.appendChild(actBtn(q.state === 'live' ? 'Join now' : 'Join', () => { showJoin(); $('join-code').value = q.code; joinRoom(); }, admin ? '' : 'lq-btn-main'));
       if (q.state !== 'done') { const cp = actBtn('🔗 Link', () => copyText(shareUrl(q.code), cp)); acts.appendChild(cp); }
       if (q.state === 'scheduled') acts.appendChild(linkBtn('📅 Calendar', calendarLinks(q).google));
       if (admin) acts.appendChild(actBtn(q.state === 'done' ? '📊 Results' : q.state === 'live' ? '⚙ Manage (live)' : '⚙ Manage', () => manageRoom(q.code), 'lq-btn-main'));
@@ -923,6 +925,7 @@
     $('btn-guest-join').addEventListener('click', guestJoin);
     ['guest-name', 'guest-email'].forEach(id => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') guestJoin(); }));
     $('room-guests').addEventListener('change', () => send({ type: 'settings', allowGuests: $('room-guests').checked }));
+    $('room-listed').addEventListener('change', () => send({ type: 'settings', listed: $('room-listed').checked }));
     $('btn-csv').addEventListener('click', downloadCsv);
     $('btn-unschedule').addEventListener('click', () => { if (confirm('Cancel the scheduled start? The room stays open until you close it.')) send({ type: 'unschedule' }); });
     // v3.81: back to the list from any room; the room keeps going (open it again with Manage)
