@@ -86,6 +86,9 @@
     :focus { outline: none; }
     :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
     .input-field:focus-visible { outline-offset: 0; }
+    /* v3.71: menu stays on during a quiz — dashboard panels make way for the quiz; on phones the quiz comes first */
+    #step-dashboard.quiz-mode #dashboard-content > [id^="panel-"] { display: none !important; }
+    @media (max-width: 1023px) { #step-dashboard.quiz-mode aside { order: 2; } }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
     body {
       margin: 0; font-family: 'Inter', sans-serif;
@@ -882,7 +885,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.70</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.71</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1131,7 +1134,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.70';
+    const APP_VERSION = '3.71';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1300,10 +1303,24 @@ window.STUDY_RESOURCES = [];
     } catch(e) { prefetchMcqs = prefetchFilters = null; }
 
     // --- Nav ---
+    // v3.71: the quiz and results live INSIDE the dashboard, so the sidebar
+    // menu stays on while a quiz runs (sections moved into #dashboard-content once).
+    try { $('dashboard-content').append($('step-quiz'), $('step-results')); } catch(e) {}
     const showStep = (id) => {
-       ['step-auth', 'step-dashboard', 'step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+       const quizOn = id === 'step-quiz' || id === 'step-results';
+       $('step-auth').classList.toggle('hidden', id !== 'step-auth');
+       $('step-dashboard').classList.toggle('hidden', !(quizOn || id === 'step-dashboard'));
+       $('step-dashboard').classList.toggle('quiz-mode', quizOn);
+       ['step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+       if (quizOn && window.scrollY > 0) { try { window.scrollTo(0, 0); } catch(e) {} }
     };
     const showPanel = (id) => {
+       // v3.71: a menu click during a quiz leaves it — progress is saved, "Resume quiz" brings it back
+       if ($('step-dashboard').classList.contains('quiz-mode')) {
+          if (!$('step-quiz').classList.contains('hidden')) { try { stopQuizTimer(); saveQuizProgress(); } catch(e) {} }
+          showStep('step-dashboard');
+          try { syncResumeBtn(); } catch(e) {}
+       }
        ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin', 'panel-resources', 'panel-study'].forEach(p => $(p).classList.toggle('hidden', p !== id));
        if (id === 'panel-history') loadHistory();
        if (id === 'panel-study') renderStudy(true);
@@ -3069,6 +3086,7 @@ window.STUDY_RESOURCES = [];
     const quizSeenKey = () => 'mcq_seen_' + (state.demo ? 'demo' : (state.email || 'anon'));
 
     $('btn-start-quiz').onclick = () => {
+       if (!$('step-quiz').classList.contains('hidden') && Object.keys((state.quiz && state.quiz.answers) || {}).length && !confirm('Start a new quiz? The quiz in progress will be replaced.')) return;
        let list = state.mcqs;
        const f = $('filter-faculty').value;
        const l = $('filter-level').value;
