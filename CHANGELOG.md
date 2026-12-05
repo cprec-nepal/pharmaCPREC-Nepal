@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.71 — 2026-12-05 · Menu stays on during quizzes
+
+- **The side menu stays visible while you take a quiz and on the results screen.** Dashboard, Settings, History, My Study, Study Materials, Live Quiz, Admin and Quiz Setup are always one click away.
+- Clicking a menu item during a quiz saves your progress and opens that page; *Resume quiz* brings the quiz back. In a timed exam, the clock keeps running.
+- Pressing *Start Quiz* during a quiz asks before replacing the quiz in progress.
+- On phones, the quiz is shown first and the menu below it.
+
 ## v3.70 — 2026-12-05 · QA report fixes (QA-AUDIT-ALH-2026-12)
 
 - **Demo Mode fixed:** pressing Finish now shows the score and answer review. Before, the screen stayed on the last question. A new **✕ Exit** button on every quiz returns to the dashboard and keeps your progress for *Resume quiz*. A reload keeps the demo going in that tab.
