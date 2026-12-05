@@ -16,5 +16,5 @@ const done = (code) => { console.log('\nRESULT:', gotHello && gotRefusal ? 'OK â
 setTimeout(() => { log('timeout (15 s)'); done(1); }, 15000);
 ws.onopen = () => { log('socket open'); ws.send(JSON.stringify({ type: 'auth', email: 'probe@example.com', token: 'not-a-real-token' })); };
 ws.onmessage = (ev) => { log('message:', String(ev.data).slice(0, 300)); try { const m = JSON.parse(ev.data); if (m.type === 'hello') gotHello = true; if (m.type === 'auth-failed') gotRefusal = true; } catch {} };
-ws.onerror = (ev) => log('socket error:', (ev && (ev.message || (ev.error && ev.error.message))) || 'unknown');
+ws.onerror = (ev) => { log('socket error:', (ev && (ev.message || (ev.error && ev.error.message))) || 'unknown'); setTimeout(() => done(1), 1000); };
 ws.onclose = (ev) => { log('socket closed: code', ev.code, 'reason', JSON.stringify(ev.reason || '')); done(gotHello && gotRefusal ? 0 : 1); };
