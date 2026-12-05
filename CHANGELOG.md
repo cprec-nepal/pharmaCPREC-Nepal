@@ -5,6 +5,19 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.70 — 2026-12-05 · QA report fixes (QA-AUDIT-ALH-2026-12)
+
+- **Demo Mode fixed:** pressing Finish now shows the score and answer review. Before, the screen stayed on the last question. A new **✕ Exit** button on every quiz returns to the dashboard and keeps your progress for *Resume quiz*. A reload keeps the demo going in that tab.
+- **Keyboard and screen-reader friendly quiz:**
+  - Answer options are real buttons, so Tab plus Enter/Space work.
+  - Results are read aloud: "Correct!" or "Wrong. The correct answer is B."
+  - Keyboard focus is clearly visible everywhere.
+  - Pinch-zoom works on phones.
+- **Easier to read:** darker green for buttons and links, and darker grey for helper text. Both meet the WCAG AA contrast level.
+- **Notifications:** at most two at a time, each with a × to close. On phones they appear below the header.
+- 180 px iPhone home-screen icon. The unused dark-theme styles were removed.
+- Cloudflare settings for the owner (Facebook Pixel via Zaraz, security headers, favicon cache) and the status of every finding: `docs/qa-remediation-v3.70.md`.
+
 ## v3.69 — 2026-12-04
 
 - **Easier to find on Google and better when shared:**
