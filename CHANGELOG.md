@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.72 — 2026-12-05 · Daily Question of the Day on TikTok
+
+- **The daily question now goes to TikTok too.** Every morning at 07:00 the same question becomes a 12-second vertical video (1080×1920), sent to the CPREC TikTok account with the same caption.
+  - **Inbox mode (default):** the video arrives in the TikTok app as a draft — add a sound, paste the caption, Post (about 30 seconds).
+  - **Direct mode:** posted automatically, once TikTok has reviewed the app (`TIKTOK_MODE=direct`).
+- One-time connection: `tiktok-connect.html` + the GitHub workflow **Connect TikTok**. The login is stored encrypted and renewed every day.
+- Manual runs can post to *Facebook*, *TikTok* or both. The video is also downloadable (Admin panel → **TikTok video**).
+- Privacy Policy 1.4: new section about the Facebook and TikTok posting tool.
+- Step-by-step setup: `docs/TIKTOK-AUTOPOST.md`.
+
 ## v3.71 — 2026-12-05 · Menu stays on during quizzes
 
 - **The side menu stays visible while you take a quiz and on the results screen.** Dashboard, Settings, History, My Study, Study Materials, Live Quiz, Admin and Quiz Setup are always one click away.
