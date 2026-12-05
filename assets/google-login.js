@@ -1,8 +1,9 @@
 /* v3.83: "Continue with Google" on the sign-in card.
  * Google Identity Services gives us a signed ID token for the Google account;
  * the backend (type=googleSignIn) checks it with Google and then signs the
- * student in, asks an admin for the second-factor code, or files a normal
- * "Request access" for a new email (admin approval, Terms box required).
+ * student in, asks an admin for the second-factor code, or (v3.85) goes
+ * straight on to a normal "Request access" for a new email — pending until an
+ * admin approves it (consent: "By continuing you agree…" on the card).
  * Off until GOOGLE_CLIENT_ID is filled in (same value as GOOGLE_CLIENT_ID_ in
  * Code.gs). Kept out of index.html (size budget); only runs on our own domain
  * — the Client ID's "Authorized JavaScript origins" must list it. */
@@ -23,8 +24,13 @@
   var holder = document.createElement('div');
   holder.id = 'google-signin';
   holder.setAttribute('style', 'display:flex;justify-content:center;min-height:44px');
+  var hint = document.createElement('p');
+  hint.id = 'google-signin-hint';
+  hint.setAttribute('style', 'margin:8px 0 0;font-size:11px;color:var(--fg-muted)');
+  hint.textContent = 'New here? Continue with Google to request access — an admin approves it, then you sign in with the same button.';
   wrap.appendChild(or);
   wrap.appendChild(holder);
+  wrap.appendChild(hint);
   action.parentNode.insertBefore(wrap, action.nextSibling);
 
   var busy = false;
@@ -33,13 +39,11 @@
 
   function onCredential(resp) {
     if (busy || !resp || !resp.credential) return;
-    var register = state.mode === 'register';
-    if (register && !v('auth-accept-terms').checked) {
-      say('Please tick the box to accept the Terms of Service and Privacy Policy, then press "Continue with Google" again.', 'error');
-      return;
-    }
-    var p = { type: 'googleSignIn', credential: resp.credential, ip: 'web' };
-    if (register) { p.register = '1'; p.acceptTerms = 'yes'; p.termsVersion = APP_VERSION; p.referralCode = (v('auth-referral').value || '').trim(); }
+    // v3.85: no extra step — a new Google email goes straight on to a pending access request
+    var p = { type: 'googleSignIn', credential: resp.credential, ip: 'web', register: '1', termsVersion: APP_VERSION };
+    var ref = (v('auth-referral').value || '').trim();
+    if (ref) p.referralCode = ref;
+    if (state.mode === 'register' && v('auth-accept-terms').checked) p.acceptTerms = 'yes';
     busy = true;
     holder.style.opacity = '0.5';
     Promise.resolve(api(p)).then(function (res) {
@@ -60,8 +64,11 @@
       } else if (res.notRegistered) {
         if (state.mode !== 'register') document.getElementById('btn-toggle-mode').onclick();
         say(res.message, 'info');
+      } else if (res.pending) {
+        v('auth-pending-msg').classList && v('auth-pending-msg').classList.remove('hidden');
+        if (state.mode === 'register') document.getElementById('btn-toggle-mode').onclick();
+        say(res.message, 'info');
       } else {
-        if (res.pending) v('auth-pending-msg').classList && v('auth-pending-msg').classList.remove('hidden');
         say(res.message || 'Google sign-in failed — please try again.', 'error');
       }
     }).catch(function () {

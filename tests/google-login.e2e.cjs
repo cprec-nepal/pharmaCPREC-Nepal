@@ -52,24 +52,33 @@ function page(opts = {}) {
   w.__gis.init.callback({ credential: 'aaa.bbb.ccc' });
   await sleep(60);
   let c = calls.find(x => x.p.type === 'googleSignIn');
-  ok('credential sent by POST (never in the address)', c && c.method === 'POST' && c.p.credential === 'aaa.bbb.ccc' && !c.url.includes('aaa.bbb.ccc') && !c.p.register, c);
+  ok('credential sent by POST (never in the address)', c && c.method === 'POST' && c.p.credential === 'aaa.bbb.ccc' && !c.url.includes('aaa.bbb.ccc'), c);
   ok('student lands on the dashboard, session saved', w.localStorage.getItem('mcq_token') === 'tok-g' && w.localStorage.getItem('mcq_email') === 'gita@gmail.com' && !d.getElementById('step-dashboard').classList.contains('hidden'));
 
-  // 3) unknown email → register mode, then Terms box required, then request
+  // 3) v3.85: a new Google email goes straight on to a pending request (no second press)
   ({ w, d, calls } = page()); await sleep(80); w.eval(gl); w.__googleLogin.start();
-  w.__reply = { success: false, notRegistered: true, email: 'newbie@gmail.com', message: 'There is no account for newbie@gmail.com yet. Tick the box…' };
+  ok('hint under the button explains new users get a request', /request access/i.test(d.getElementById('google-signin-hint').textContent));
+  w.__reply = { success: true, requested: true, email: 'newbie@gmail.com', message: 'Request sent to Admin for newbie@gmail.com.' };
   w.__gis.init.callback({ credential: 'a.b.c' }); await sleep(60);
-  ok('unknown email: switches to Register with the email filled in', w.eval('state.mode') === 'register' && !d.getElementById('referral-input-group').classList.contains('hidden') && d.getElementById('auth-email').value === 'newbie@gmail.com');
-  const before = calls.length;
-  w.__gis.init.callback({ credential: 'a.b.d' }); await sleep(60);
-  ok('register: nothing sent until the Terms box is ticked', calls.length === before && /tick the box/i.test(d.getElementById('toast-container').textContent));
+  c = calls.filter(x => x.p.type === 'googleSignIn').at(-1);
+  ok('one press: request sent with register + version (no Terms box needed on the sign-in screen)', c && c.p.register === '1' && c.p.termsVersion === w.eval('APP_VERSION') && !c.p.acceptTerms, c && c.p);
+  ok('request filed: pending banner shown, email filled in, stays on sign-in, no session', !d.getElementById('auth-pending-msg').classList.contains('hidden') && d.getElementById('auth-email').value === 'newbie@gmail.com' && w.eval('state.mode') === 'login' && !w.localStorage.getItem('mcq_token') && /Request sent/.test(d.getElementById('toast-container').textContent));
+  // from the Register form: ticked box + referral are sent, then back to sign-in
+  ({ w, d, calls } = page()); await sleep(80); w.eval(gl); w.__googleLogin.start();
+  w.eval("$('btn-toggle-mode').onclick()");
   d.getElementById('auth-accept-terms').checked = true;
   d.getElementById('auth-referral').value = ' GITA1234 ';
-  w.__reply = { success: true, requested: true, email: 'newbie@gmail.com', message: 'Request sent to Admin for newbie@gmail.com.' };
+  w.__reply = { success: true, requested: true, email: 'boxed@gmail.com', message: 'Request sent to Admin for boxed@gmail.com.' };
   w.__gis.init.callback({ credential: 'a.b.e' }); await sleep(60);
   c = calls.filter(x => x.p.type === 'googleSignIn').at(-1);
-  ok('register: request carries Terms acceptance, version and referral', c.p.register === '1' && c.p.acceptTerms === 'yes' && c.p.termsVersion === w.eval('APP_VERSION') && c.p.referralCode === 'GITA1234', c.p);
-  ok('request filed: pending banner shown, back to sign-in, no session', !d.getElementById('auth-pending-msg').classList.contains('hidden') && w.eval('state.mode') === 'login' && !w.localStorage.getItem('mcq_token'));
+  ok('Register form: ticked box and referral are sent', c.p.acceptTerms === 'yes' && c.p.referralCode === 'GITA1234', c.p);
+  ok('Register form: back to sign-in with the pending banner', w.eval('state.mode') === 'login' && !d.getElementById('auth-pending-msg').classList.contains('hidden'));
+  // older backend (3.84) still answering notRegistered → Register form opens
+  ({ w, d, calls } = page()); await sleep(80); w.eval(gl); w.__googleLogin.start();
+  w.__reply = { success: false, notRegistered: true, email: 'old@gmail.com', message: 'There is no account yet.' };
+  w.__gis.init.callback({ credential: 'a.b.h' }); await sleep(60);
+  ok('older backend reply (notRegistered) still handled: Register form with the email', w.eval('state.mode') === 'register' && d.getElementById('auth-email').value === 'old@gmail.com');
+  w.eval("$('btn-toggle-mode').onclick()");
 
   // 4) admin → second-factor code box
   w.__reply = { success: false, otpRequired: true, email: 'admin@cprecnepal.org.np', message: 'Google account confirmed — enter the 6-digit code we emailed you.' };
@@ -81,6 +90,7 @@ function page(opts = {}) {
   w.__reply = { success: false, pending: true, message: '<img src=x onerror="window.__pwned=1"> waiting for approval' };
   w.__gis.init.callback({ credential: 'a.b.g' }); await sleep(60);
   ok('pending: banner + message as text (no HTML injection)', !d.getElementById('auth-pending-msg').classList.contains('hidden') && !w.__pwned && !d.querySelector('#toast-container img'));
+  ok('pending is shown as information, not an error', d.getElementById('toast-container').lastElementChild.getAttribute('role') === 'status' && !/error/.test(d.getElementById('toast-container').lastElementChild.className));
 
   // 6) off without a client ID, and off on other hosts (Apps Script copy)
   ({ w, d } = page({ cid: false })); await sleep(80); w.eval(gl);

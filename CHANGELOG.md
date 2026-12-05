@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.85 — 2026-12-06 · Google sign-in goes straight to "pending"
+
+- **New students: one press.** If someone taps **Continue with Google** with an email that has no account yet, the access request is now filed straight away and marked **pending**, just like the email Register flow. There is no extra step with the Terms box. The sign-in card shows the yellow "Registration pending approval" banner. Once an admin approves the request, the student signs in with the same Google button.
+- Consent comes from the "By continuing you agree to our Terms of Service and Privacy Policy" line on the sign-in card. It is recorded with the request as "continued with Google", or "ticked box" when the student was on the Register form. A referral code typed on the Register form is kept.
+- A short hint under the button explains this to new users. Someone whose request is already pending sees a friendly notice instead of an error.
+- If Apps Script has not yet been allowed to contact Google, the message now says so ("waiting for the site owner…") instead of "Could not reach Google".
+
 ## v3.84 — 2026-12-06 · Google sign-in switched on
 
 - The **Continue with Google** button is now on the sign-in page. The Google Client ID has been added to the website and the backend.

@@ -10,7 +10,7 @@ The **"Continue with Google"** button is built in, but it stays hidden until a G
 |---|---|
 | Approved student | Signed in straight away (30-day session, same as an email code) |
 | Admin / super admin | Google replaces the **password** only; the emailed (or authenticator) 6-digit code is still asked for |
-| New email | The card switches to **Register**; after ticking the Terms box and pressing the button again, a normal **access request** is filed for admin approval (marked "Google sign-in (email verified by Google)") |
+| New email | Goes straight on to a normal **access request**, which shows as **pending** (yellow banner) until an admin approves it. It is marked "Google sign-in (email verified by Google)" in Admin → Pending requests. After approval, the student signs in with the same Google button. |
 | Request still pending | "Waiting for admin approval" |
 | Blocked account | Refused |
 
