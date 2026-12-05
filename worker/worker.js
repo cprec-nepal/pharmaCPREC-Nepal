@@ -45,7 +45,7 @@
  * app keeps working now that the domain is routed through this Worker (PR #73).
  */
 
-import { LiveRoom, INDEX_NAME } from './liveroom.mjs';
+import { LiveRoom, INDEX_NAME, verifySession_ } from './liveroom.mjs';
 // Re-export so wrangler can bind the Durable Object class declared in wrangler.toml.
 export { LiveRoom };
 
@@ -160,6 +160,31 @@ async function handleLive_(request, env, url) {
     if (!env.LIVE_ROOM) return new Response(JSON.stringify({ quizzes: [] }), { status: 200, headers });
     const stub = env.LIVE_ROOM.get(env.LIVE_ROOM.idFromName(INDEX_NAME));
     const r = await stub.fetch('https://index/index/list');
+    return new Response(await r.text(), { status: 200, headers });
+  }
+  // v3.81: POST /live/ws/manage {email, token} → every open room (scheduled, live, finished,
+  // link-only too) for admins on any device. The session is checked with Apps Script;
+  // the body is text/plain so the browser sends it without a CORS preflight.
+  if (path === '/live/ws/manage' && (request.method === 'POST' || request.method === 'OPTIONS')) {
+    const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    securityHeaders_(headers);
+    const origin = request.headers.get('Origin') || '';
+    if (/^https:\/\/aushadhi\.cprecnepal\.org\.np$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      headers.set('access-control-allow-origin', origin);
+      headers.set('vary', 'Origin');
+    }
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    const out = (obj, status) => new Response(JSON.stringify(obj), { status, headers });
+    let body = {};
+    try { body = JSON.parse((await request.text()).slice(0, 2000)) || {}; } catch (e) {}
+    const email = String(body.email || '').trim().toLowerCase().slice(0, 254), token = String(body.token || '').slice(0, 256);
+    if (!email || !token) return out({ error: 'Sign in as an admin.' }, 401);
+    const v = await (env.__verifyForTests || ((e, t, a) => verifySession_(env, e, t, a)))(email, token, true);
+    if (!v || !v.ok) return out({ error: (v && v.message) || 'Sign-in failed.', sessionExpired: !!(v && v.expired) }, 401);
+    if (!v.isAdmin) return out({ error: 'Only admins can manage live quizzes.' }, 403);
+    if (!env.LIVE_ROOM) return out({ quizzes: [] }, 200);
+    const stub = env.LIVE_ROOM.get(env.LIVE_ROOM.idFromName(INDEX_NAME));
+    const r = await stub.fetch('https://index/index/list?all=1');
     return new Response(await r.text(), { status: 200, headers });
   }
   return null; // not a live route → fall through to Apps Script proxy

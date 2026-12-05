@@ -77,6 +77,13 @@
  * email. Guests can never host. Their email is kept in the room (deleted with
  * it) and shown only to the host and admins, so the host can download the
  * results; account holders' emails are still never stored.
+ *
+ * v3.81 — manage from anywhere. The index keeps every room from the moment it
+ * is scheduled (or started) until it is deleted, with a state: scheduled →
+ * live → done. GET /live/ws/upcoming still shows only listed, not-yet-started
+ * quizzes; POST /live/ws/manage (admins, checked with Apps Script) shows all
+ * of them, so any admin on any device can open one. Admins who open a room as
+ * host while another admin is hosting become co-hosts (same controls).
  */
 
 const PHASE_LOBBY = 'lobby';
@@ -123,7 +130,7 @@ export class LiveRoom {
       durationMs: DEFAULT_QUESTION_MS, startTs: 0, deadline: 0,
       hostPid: null, expiresAt: 0,
       code: '', title: '', scheduledAt: 0, auto: false, revealMs: DEFAULT_REVEAL_MS, nextAt: 0, listed: false,
-      allowGuests: false,
+      allowGuests: false, startedAt: 0,
     };
     this.questions = [];
     /** @type {Map<string, {name:string, score:number, answered:boolean, lastOption:number|null, lastCorrect:boolean|null}>} */
@@ -172,7 +179,7 @@ export class LiveRoom {
   }
   participantCount_(exclude) { return this.onlineParticipants_(exclude).length; }
   hostOnline_(exclude) {
-    return !!this.meta.hostPid && this.authed_(exclude).some(([, a]) => a.pid === this.meta.hostPid);
+    return this.authed_(exclude).some(([, a]) => a.role === 'host');      // v3.81: any host or co-host
   }
 
   // ── HTTP fetch: health/info + WebSocket upgrade ──
@@ -248,7 +255,7 @@ export class LiveRoom {
       const stillHere = this.authed_(ws).some(([, a]) => a.pid === att.pid);
       if (!stillHere) {
         if (att.role === 'host') {
-          if (this.meta.hostPid === att.pid) this.broadcast_({ type: 'host-left' }, ws);
+          if (!this.hostOnline_(ws)) this.broadcast_({ type: 'host-left' }, ws);
         } else {
           this.notify_({ type: 'participant-left', name: att.name, count: this.participantCount_(ws) }, ws);
           this.sendRosterToHost_(ws);
@@ -315,9 +322,12 @@ export class LiveRoom {
     if (this.meta.hostPid === pid) {
       role = 'host';                                       // the host never plays in their own room
     } else if (att.want === 'host') {
-      if (!this.hostOnline_(ws)) { role = 'host'; this.meta.hostPid = pid; }
-      else notice = 'This room already has a host; you joined as a participant.';
+      // only verified admins get here (handleAuth refuses others); v3.81: a second admin becomes co-host
+      role = 'host';
+      if (!this.hostOnline_(ws)) this.meta.hostPid = pid;
+      else notice = 'Another admin is also managing this room — you are co-host with the same controls.';
     }
+    const hostWasOnline = this.hostOnline_(ws);
 
     // One connection per person: a new tab or device takes over from the old one.
     for (const [other, a] of this.authed_(ws)) {
@@ -352,7 +362,7 @@ export class LiveRoom {
     });
     if (role === 'host') {
       this.sendRoster_(ws);
-      this.broadcast_({ type: 'host-back' }, ws);
+      if (!hostWasOnline) this.broadcast_({ type: 'host-back' }, ws);
     } else {
       this.notify_({ type: 'participant-joined', name, count: this.participantCount_() }, ws);
       this.sendRosterToHost_();
@@ -390,7 +400,8 @@ export class LiveRoom {
 
   // v3.79: start the quiz (host's Start, or the schedule alarm)
   async begin_(qs) {
-    if (this.meta.scheduledAt) { this.meta.scheduledAt = 0; await this.unlist_(); }
+    this.meta.scheduledAt = 0;
+    this.meta.startedAt = this.now();
     this.questions = qs;
     const entries = {};
     qs.forEach((q, i) => { entries[qkey_(i)] = q; });
@@ -402,6 +413,7 @@ export class LiveRoom {
     this.meta.total = qs.length;
     this.meta.phase = PHASE_PLAYING;
     this.meta.currentIndex = 0;
+    await this.indexPut_('live');
     await this.sendQuestion_();
   }
 
@@ -439,7 +451,7 @@ export class LiveRoom {
     if ('allowGuests' in data) this.meta.allowGuests = !!data.allowGuests;
     this.meta.expiresAt = this.keepUntil_(now + ROOM_IDLE_MS);
     await this.saveMeta_();
-    if (this.meta.listed) await this.list_(); else await this.unlist_();
+    await this.indexPut_('scheduled');
     this.broadcast_({ type: 'scheduled', schedule: this.scheduleInfo_() });
     await this.armAlarm_();
   }
@@ -447,6 +459,8 @@ export class LiveRoom {
     if (att.role !== 'host') return this.send_(ws, { type: 'error', message: 'only the host can change settings' });
     if ('allowGuests' in data) this.meta.allowGuests = !!data.allowGuests;
     await this.saveMeta_();
+    const st = this.meta.phase === PHASE_PLAYING ? 'live' : this.meta.phase === PHASE_RESULTS ? 'done' : this.meta.scheduledAt ? 'scheduled' : '';
+    if (st) await this.indexPut_(st);                                    // keep the admins' list in step
     this.sendToHost_({ type: 'settings', allowGuests: !!this.meta.allowGuests });
   }
   async handleUnschedule_(ws, att) {
@@ -455,7 +469,7 @@ export class LiveRoom {
     this.meta.auto = false;
     this.meta.expiresAt = this.now() + ROOM_IDLE_MS;
     await this.saveMeta_();
-    await this.unlist_();
+    await this.indexRemove_();
     this.broadcast_({ type: 'unscheduled' });
     await this.armAlarm_();
   }
@@ -476,12 +490,21 @@ export class LiveRoom {
     const ns = this.env.LIVE_ROOM;
     return ns && this.meta.code ? ns.get(ns.idFromName(INDEX_NAME)) : null;
   }
-  async list_() {
+  // v3.81: every room is in the index from scheduling/start until it is deleted
+  async indexPut_(state) {
     const ix = this.index_(); if (!ix) return;
-    const e = this.scheduleInfo_();
-    try { await ix.fetch('https://index/index/put', { method: 'POST', body: JSON.stringify({ code: e.code, title: e.title, startAt: e.startAt, total: e.total, durationMs: e.durationMs }) }); } catch (err) { console.error('index put', err); }
+    const m = this.meta, now = this.now();
+    const until = state === 'scheduled' ? m.scheduledAt + ROOM_IDLE_MS
+      : state === 'live' ? now + m.total * (m.durationMs + (m.revealMs || DEFAULT_REVEAL_MS) + 5000) + ROOM_IDLE_MS
+      : m.expiresAt || now + RESULTS_KEEP_MS;
+    const e = {
+      code: m.code, title: m.title || 'Live quiz', startAt: state === 'scheduled' ? m.scheduledAt : m.startedAt || now,
+      total: m.total, durationMs: m.durationMs, listed: state === 'scheduled' && !!m.listed, state, until,
+      allowGuests: !!m.allowGuests,
+    };
+    try { await ix.fetch('https://index/index/put', { method: 'POST', body: JSON.stringify(e) }); } catch (err) { console.error('index put', err); }
   }
-  async unlist_() {
+  async indexRemove_() {
     const ix = this.index_(); if (!ix) return;
     try { await ix.fetch('https://index/index/remove', { method: 'POST', body: JSON.stringify({ code: this.meta.code }) }); } catch (err) { console.error('index remove', err); }
   }
@@ -491,7 +514,12 @@ export class LiveRoom {
     if (url.pathname === '/index/put' && request.method === 'POST') {
       const e = await request.json();
       if (!/^[A-Z0-9]{6}$/.test(e.code || '')) return json_({ error: 'bad code' }, 400);
-      await st.put('i:' + e.code, { code: e.code, title: String(e.title || '').slice(0, 80), startAt: Number(e.startAt) || 0, total: Number(e.total) || 0, durationMs: Number(e.durationMs) || 0 });
+      const state = ['scheduled', 'live', 'done'].includes(e.state) ? e.state : 'scheduled';
+      await st.put('i:' + e.code, {
+        code: e.code, title: String(e.title || '').slice(0, 80), startAt: Number(e.startAt) || 0, total: Number(e.total) || 0,
+        durationMs: Number(e.durationMs) || 0, listed: e.listed !== false && state === 'scheduled', state,
+        until: Number(e.until) || 0, allowGuests: !!e.allowGuests,
+      });
       return json_({ ok: true });
     }
     if (url.pathname === '/index/remove' && request.method === 'POST') {
@@ -500,13 +528,21 @@ export class LiveRoom {
       return json_({ ok: true });
     }
     if (url.pathname === '/index/list') {
+      // public: listed quizzes that have not started; ?all=1 (admins, via /live/ws/manage): every room still open
+      const everything = url.searchParams.get('all') === '1';
       const all = await st.list({ prefix: 'i:' }), out = [];
-      for (const [k, e] of all) {
-        if (e.startAt < now - 60000) { await st.delete(k); continue; }    // started (or missed) → gone
-        out.push(Object.assign({}, e, { startsInMs: e.startAt - now }));
+      for (const [k, e0] of all) {
+        const e = Object.assign({ state: 'scheduled', listed: true }, e0);                // v3.79 entries
+        const until = e.until || e.startAt + 60000;
+        if (until < now) { await st.delete(k); continue; }                               // room gone → forget it
+        if (!everything && !(e.state === 'scheduled' && e.listed && e.startAt >= now - 60000)) continue;
+        const row = Object.assign({}, e, { startsInMs: e.startAt - now });
+        if (!everything) { delete row.until; delete row.allowGuests; delete row.state; delete row.listed; }
+        out.push(row);
       }
-      out.sort((a, b) => a.startAt - b.startAt);
-      return json_({ quizzes: out.slice(0, 50) });
+      const order = { live: 0, scheduled: 1, done: 2 };
+      out.sort((a, b) => everything ? (order[a.state] - order[b.state]) || (a.state === 'done' ? b.startAt - a.startAt : a.startAt - b.startAt) : a.startAt - b.startAt);
+      return json_({ quizzes: out.slice(0, everything ? 100 : 50) });
     }
     return json_({ error: 'not found' }, 404);
   }
@@ -523,6 +559,7 @@ export class LiveRoom {
     this.meta.nextAt = 0;
     this.meta.expiresAt = this.now() + RESULTS_KEEP_MS;
     await this.saveMeta_();
+    await this.indexPut_('done');
     for (const [ws, a] of this.authed_()) this.send_(ws, this.resultsMsg_(a));
     await this.armAlarm_();
   }
@@ -692,7 +729,7 @@ export class LiveRoom {
   }
 
   async wipe_() {
-    if (this.meta.scheduledAt) await this.unlist_();
+    if (this.meta.scheduledAt || this.meta.startedAt) await this.indexRemove_();
     for (const ws of this.sockets_()) {
       this.send_(ws, { type: 'room-closed', message: 'This live quiz room has closed.' });
       try { ws.serializeAttachment({ refused: true }); ws.close(4000, 'Room closed'); } catch {}
