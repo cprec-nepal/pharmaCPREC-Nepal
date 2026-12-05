@@ -234,7 +234,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.82');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.83');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -587,5 +587,56 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
     ok('users sheet read once per request', reads === 1, reads);
   }
   delete global.STUDY_SETS_DATA_;
+}
+// ── v3.83 Google sign-in ──
+{
+  clearCache();
+  const tok = (n) => 'eyJhbGciOiJSUzI1NiJ9.' + Buffer.from(n).toString('base64url') + '.c2ln';
+  ok('google: off until a client ID is set', /not set up/.test(call({ type: 'googleSignIn', credential: tok('x') }).message));
+  const CID = '1234-abc.apps.googleusercontent.com';
+  global.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => k === 'GOOGLE_CLIENT_ID' ? CID : null }) };
+  const now = Math.floor(Date.now() / 1000);
+  const claim = (email, extra = {}) => ({ aud: CID, iss: 'https://accounts.google.com', exp: String(now + 3000), iat: String(now), email, email_verified: 'true', sub: 'sub-' + email, jti: 'jti-' + Math.random(), name: 'Gita Sharma', ...extra });
+  const tokens = {}; const fetched = [];
+  global.UrlFetchApp = { fetch: (u) => { fetched.push(u); if (global.__gDown) throw new Error('dns'); const id = decodeURIComponent(u.split('id_token=')[1]); const c = tokens[id];
+    return { getResponseCode: () => c ? 200 : 400, getContentText: () => JSON.stringify(c || { error: 'invalid_token' }) }; } };
+  const G = (name, c, extra = {}) => { const t = tok(name); tokens[t] = c; return call({ type: 'googleSignIn', credential: t, ip: 'web', ...extra }); };
+  ok('diagnose says Google sign-in is on', call({ type: 'diagnose' }).googleSignIn === true);
+  book.EmailVerifications.appendRow(['gita@gmail.com', '', 'Verified', '', '', 0, '', 'No', '', 'User', 'gita', '', '', '', '', '', '', '', 'GITA1234', 0]);
+  ok('google: malformed credential refused (Google not even asked)', !call({ type: 'googleSignIn', credential: 'not a jwt' }).success && fetched.length === 0);
+  ok('google: token Google rejects → refused', !call({ type: 'googleSignIn', credential: tok('forged') }).success);
+  ok('google: token made for another app (aud) refused', !G('aud', claim('gita@gmail.com', { aud: 'evil.apps.googleusercontent.com' })).token);
+  ok('google: wrong issuer refused', !G('iss', claim('gita@gmail.com', { iss: 'https://evil.example' })).token);
+  ok('google: unverified email refused', !G('unv', claim('gita@gmail.com', { email_verified: 'false' })).token);
+  ok('google: expired token refused', !G('exp', claim('gita@gmail.com', { exp: String(now - 5) })).token);
+  const gc = claim('Gita@Gmail.com');
+  let r = G('ok', gc);
+  ok('google: approved student signed in (30-day session, email normalised)', r.success && r.token && r.role === 'User' && r.email === 'gita@gmail.com' && rowOf('gita@gmail.com')[4] === r.token, r);
+  ok('google: first sign-in fills the name from Google', r.fullName === 'Gita Sharma' && rowOf('gita@gmail.com')[10] === 'Gita Sharma');
+  ok('google: session works for the app', call({ type: 'getProfile', email: 'gita@gmail.com', token: r.token }).success);
+  ok('google: sign-in logged as "Login (Google)"', book.UserActivity.rows.some(x => x[1] === 'gita@gmail.com' && x[2] === 'Login (Google)'));
+  ok('google: the same Google token cannot be used twice', !G('ok', gc).success);
+  ok('google: a name the student set is kept', G('ok2', claim('gita@gmail.com', { name: 'Someone Else' })).fullName === 'Gita Sharma');
+  r = G('new1', claim('newbie@gmail.com'));
+  ok('google: unknown email → asked to accept the Terms (no request yet)', !r.success && r.notRegistered && r.email === 'newbie@gmail.com' && !book.PendingRequests.rows.some(x => x[1] === 'newbie@gmail.com'), r);
+  ok('google: register without the Terms box → still no request', G('new2', claim('newbie@gmail.com'), { register: '1' }).notRegistered === true);
+  r = G('new3', claim('newbie@gmail.com'), { register: '1', acceptTerms: 'yes', termsVersion: '3.83', referralCode: 'gita1234' });
+  const gp = book.PendingRequests.rows.find(x => x[1] === 'newbie@gmail.com');
+  ok('google: request for access filed (admin approval, Terms recorded, referral kept)', r.success && r.requested && !r.token && gp && gp[4] === 'Pending' && /Google/.test(gp[3]) && /^Yes · v3\.83 · /.test(gp[6]) && gp[5] === 'GITA1234', r);
+  r = G('new4', claim('newbie@gmail.com'));
+  ok('google: pending request → told to wait, no session', !r.success && r.pending && !r.token);
+  book.EmailVerifications.appendRow(['bad@gmail.com', '', 'Verified', '', '', 0, 'Blocked', 'No', '', 'User', 'Bad', '', '', '', '', '', '', '', 'BADX1234', 0]);
+  ok('google: blocked account refused', /blocked/i.test(G('blk', claim('bad@gmail.com')).message));
+  sent.length = 0;
+  r = G('adm', claim(SUPER));
+  ok('google: admin still needs the second factor (no session yet)', !r.success && r.otpRequired && !r.token, r);
+  ok('google: admin code emailed, mentions Google', sent.length === 1 && /admin sign-in code/.test(sent[0].sub) && /Google account was confirmed/.test(sent[0].plain));
+  r = call({ type: 'verifyCode', email: SUPER, code: String(rowOf(SUPER)[1]) });
+  ok('google: admin signed in after the emailed code', r.success && r.role === 'Admin', r);
+  ok('google: wrong code after Google still refused', (() => { G('adm2', claim(SUPER)); return !call({ type: 'verifyCode', email: SUPER, code: '000000' }).success; })());
+  global.__gDown = true;
+  ok('google: Google unreachable → friendly retry message', /Could not reach Google/.test(G('down', claim('gita@gmail.com')).message));
+  global.__gDown = false;
+  delete global.PropertiesService; delete global.UrlFetchApp;
 }
 done();

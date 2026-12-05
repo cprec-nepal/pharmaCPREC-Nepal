@@ -9,7 +9,17 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.82";
+const APP_VERSION_ = "3.83";
+// v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
+// Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
+// assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
+// Empty = Google sign-in is off (the button stays hidden).
+const GOOGLE_CLIENT_ID_ = "";
+function googleClientId_() {
+  let id = "";
+  try { id = PropertiesService.getScriptProperties().getProperty("GOOGLE_CLIENT_ID") || ""; } catch (err) {}
+  return String(id || GOOGLE_CLIENT_ID_).trim();
+}
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -997,6 +1007,64 @@ function handleRequest(e) {
       return sendJSON({ success: true, message: "Verification code sent" });
     }
 
+    // v3.83: the admin second factor (emailed code) is shared by the password and
+    // the Google sign-in. false = the email could not be sent.
+    const sendAdminCode_ = (email, rowIdx, row, how) => {
+      const cache = CacheService.getScriptCache();
+      const warn = /Google/.test(how) ? "Someone may be signed in to your Google account — secure it and tell a super admin right away." : "Someone may know your password — change it in Settings right away.";
+      const lastSent = row[3];
+      const recent = row[2] === "Pending2FA" && row[1] && lastSent && (new Date() - new Date(lastSent)) < 60000;
+      if (!recent) {
+        const code2 = sixDigit_();
+        sheets.verify.getRange(rowIdx, 2).setValue(code2);
+        sheets.verify.getRange(rowIdx, 3).setValue("Pending2FA");
+        sheets.verify.getRange(rowIdx, 4).setValue(new Date());
+        cache.put("otpsent_" + email, String(Date.now()), 21600);
+        try {
+          const inner = `
+            <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Admin sign-in confirmation</h2>
+            <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">${how} for the admin account<br><b>${email}</b>. Enter this code to finish signing in:</p>
+            ${brandCodeBox_(code2, "ADMIN SIGN-IN CODE")}
+            <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes.</p>
+            ${brandSecurityNote_("this code")}
+            <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't try to sign in? ${warn}</p>
+            ${brandSignOff_()}`;
+          const plain = `Admin sign-in code for Aushadhi License Hub: ${code2}\n\n${how} for ${email}. Enter this code to finish signing in. It expires in 10 minutes.\n\nDidn't try to sign in? ${warn}${SIG_PLAIN_}`;
+          GmailApp.sendEmail(email, code2 + " is your Aushadhi License Hub admin sign-in code", plain, brandMailOpts_(inner));
+        } catch (err) { return false; }
+      }
+      return true;
+    };
+    // v3.83: start a session (shared by code/password sign-in and Google sign-in)
+    const issueSession_ = (email, rowIdx, row, method, role, fullName, avatar, ip, location) => {
+      const cache = CacheService.getScriptCache(), failKey = "vfail_" + email, pwKey = "pw2fa_" + email;
+      const token = Utilities.getUuid();
+      const now = new Date();
+
+      cache.remove(failKey);
+      cache.remove(pwKey);
+      cache.remove("otpsent_" + email);
+      if (method !== 'password') sheets.verify.getRange(rowIdx, 2).setValue(""); // one-time code
+      sheets.verify.getRange(rowIdx, 3).setValue("Verified");
+      sheets.verify.getRange(rowIdx, 4).setValue(now);
+      sheets.verify.getRange(rowIdx, 5).setValue(token);
+      sheets.verify.getRange(rowIdx, 8).setValue("Yes");
+      
+      let loginCount = (Number(row[5]) || 0) + 1;
+      sheets.verify.getRange(rowIdx, 6).setValue(loginCount);
+      sheets.verify.getRange(rowIdx, 12).setValue(now);
+
+      // Sync Admin Token
+      const adminData = sheets.admin.getDataRange().getValues();
+      for (let k = 1; k < adminData.length; k++) {
+        if (em_(adminData[k][0]) === email) sheets.admin.getRange(k + 1, 5).setValue(token);
+      }
+
+      logActivity(sheets.activity, email, method === "google" ? "Login (Google)" : "Login", token, ip, location);
+
+      return { success: true, token: token, role: role, email: email, fullName: fullName, avatar: avatar };
+    };
+
     // VERIFY CODE / PASSWORD
     if (type === "verifyCode") {
       const method = e.parameter.method || 'code'; 
@@ -1073,27 +1141,7 @@ function handleRequest(e) {
         }
         if (auth.admin) {
           cache.remove(failKey);
-          const lastSent = rows[foundRowIdx - 1][3];
-          const recent = rows[foundRowIdx - 1][2] === "Pending2FA" && rows[foundRowIdx - 1][1] && lastSent && (new Date() - new Date(lastSent)) < 60000;
-          if (!recent) {
-            const code2 = sixDigit_();
-            sheets.verify.getRange(foundRowIdx, 2).setValue(code2);
-            sheets.verify.getRange(foundRowIdx, 3).setValue("Pending2FA");
-            sheets.verify.getRange(foundRowIdx, 4).setValue(new Date());
-            cache.put("otpsent_" + email, String(Date.now()), 21600);
-            try {
-              const inner = `
-                <h2 style="margin:0 0 8px;font-size:20px;color:#111827;text-align:center;">Admin sign-in confirmation</h2>
-                <p style="margin:0 0 8px;font-size:14px;color:#4b5563;text-align:center;">Your password was accepted for the admin account<br><b>${email}</b>. Enter this code to finish signing in:</p>
-                ${brandCodeBox_(code2, "ADMIN SIGN-IN CODE")}
-                <p style="margin:0 0 20px;font-size:13px;color:#6b7280;text-align:center;">This code expires in 10 minutes.</p>
-                ${brandSecurityNote_("this code")}
-                <p style="margin:0 0 16px;font-size:13px;color:#6b7280;">Didn't try to sign in? Someone may know your password — change it in Settings right away.</p>
-                ${brandSignOff_()}`;
-              const plain = `Admin sign-in code for Aushadhi License Hub: ${code2}\n\nYour password was accepted for ${email}. Enter this code to finish signing in. It expires in 10 minutes.\n\nDidn't try to sign in? Change your password right away.${SIG_PLAIN_}`;
-              GmailApp.sendEmail(email, code2 + " is your Aushadhi License Hub admin sign-in code", plain, brandMailOpts_(inner));
-            } catch (err) { return sendJSON({ success: false, message: "Email failed to send." }); }
-          }
+          if (!sendAdminCode_(email, foundRowIdx, rows[foundRowIdx - 1], "Your password was accepted")) return sendJSON({ success: false, message: "Email failed to send." });
           cache.put(pwKey, "1", 600);
           return sendJSON({ success: false, otpRequired: true, message: "Password accepted — enter the 6-digit code we emailed you." });
         }
@@ -1126,33 +1174,72 @@ function handleRequest(e) {
         isValid = true;
       }
 
-      if (isValid) {
-        const token = Utilities.getUuid();
-        const now = new Date();
+      if (isValid) return sendJSON(issueSession_(email, foundRowIdx, rows[foundRowIdx - 1], method, role, fullName, avatar, ip, location));
+    }
 
-        cache.remove(failKey);
-        cache.remove(pwKey);
-        cache.remove("otpsent_" + email);
-        if (method !== 'password') sheets.verify.getRange(foundRowIdx, 2).setValue(""); // one-time code
-        sheets.verify.getRange(foundRowIdx, 3).setValue("Verified");
-        sheets.verify.getRange(foundRowIdx, 4).setValue(now);
-        sheets.verify.getRange(foundRowIdx, 5).setValue(token);
-        sheets.verify.getRange(foundRowIdx, 8).setValue("Yes");
-        
-        let loginCount = (Number(rows[foundRowIdx - 1][5]) || 0) + 1;
-        sheets.verify.getRange(foundRowIdx, 6).setValue(loginCount);
-        sheets.verify.getRange(foundRowIdx, 12).setValue(now);
-
-        // Sync Admin Token
-        const adminData = sheets.admin.getDataRange().getValues();
-        for (let k = 1; k < adminData.length; k++) {
-          if (em_(adminData[k][0]) === email) sheets.admin.getRange(k + 1, 5).setValue(token);
-        }
-
-        logActivity(sheets.activity, email, "Login", token, ip, location);
-
-        return sendJSON({ success: true, token: token, role: role, email: email, fullName: fullName, avatar: avatar });
+    // GOOGLE SIGN-IN (v3.83)
+    // The website gets a Google ID token ("credential") from Google Identity
+    // Services and sends it here. Google checks the signature and expiry
+    // (tokeninfo); we check it was made for OUR client ID, by Google, for a
+    // verified email, and only once (jti). Then:
+    //  • approved student → signed in (same 30-day session as a code login)
+    //  • admin → still needs the second factor (emailed / authenticator code)
+    //  • new email → a normal "Request access" (admin approval), after the
+    //    Terms box is ticked; pending → told to wait for approval.
+    if (type === "googleSignIn") {
+      const clientId = googleClientId_();
+      if (!clientId) return sendJSON({ success: false, message: "Google sign-in is not set up yet — please use your email." });
+      const cred = String(e.parameter.credential || "");
+      if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(cred) || cred.length > 4096) return sendJSON({ success: false, message: "Google sign-in failed — please try again." });
+      let claims = null;
+      try {
+        const res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(cred), { muteHttpExceptions: true });
+        if (res.getResponseCode() === 200) claims = JSON.parse(res.getContentText());
+      } catch (err) { return sendJSON({ success: false, message: "Could not reach Google — please try again." }); }
+      const now = Date.now();
+      if (!claims || claims.aud !== clientId || !/^(https:\/\/)?accounts\.google\.com$/.test(String(claims.iss || "")) ||
+          !(Number(claims.exp) * 1000 > now) || !claims.email || String(claims.email_verified) !== "true") {
+        return sendJSON({ success: false, message: "Google sign-in failed — please try again." });
       }
+      const cache = CacheService.getScriptCache();
+      const jtiKey = "gjti_" + String(claims.jti || claims.sub + "_" + claims.iat).slice(0, 120);
+      if (cache.get(jtiKey)) return sendJSON({ success: false, message: "This Google sign-in was already used — please try again." });
+      cache.put(jtiKey, "1", 3600);
+      const email = em_(claims.email);
+      const ip = e.parameter.ip || "", location = "Google sign-in";
+
+      const rows = sheets.verify.getDataRange().getValues();
+      let rowIdx = -1;
+      for (let i = 1; i < rows.length; i++) if (em_(rows[i][0]) === email) { rowIdx = i + 1; break; }
+
+      if (rowIdx === -1) {
+        const pend = sheets.pending.getDataRange().getValues();
+        for (let i = 1; i < pend.length; i++) {
+          if (em_(pend[i][1]) === email && pend[i][4] !== "Approved") return sendJSON({ success: false, pending: true, email: email, message: "Your request for " + email + " is waiting for admin approval. You will get an email when it is approved." });
+        }
+        if (e.parameter.register !== "1" || e.parameter.acceptTerms !== "yes") {
+          return sendJSON({ success: false, notRegistered: true, email: email, message: "There is no account for " + email + " yet. Tick the box to accept the Terms and Privacy Policy, then press \"Continue with Google\" again to request access." });
+        }
+        sheets.pending.appendRow([new Date(), email, safe_(String(ip).slice(0, 60)), "Google sign-in (email verified by Google)", "Pending", safe_(String(e.parameter.referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString()]);
+        return sendJSON({ success: true, requested: true, email: email, message: "Request sent to Admin for " + email + ". You will get an email when it is approved — after that, just press \"Continue with Google\"." });
+      }
+
+      const row = rows[rowIdx - 1];
+      if (isBlocked_(row[6])) return sendJSON({ success: false, message: "🚫 Account is blocked." });
+      let role = isAdminRole_(row[9]) || isSuperAdmin(email) ? "Admin" : "User";
+      const auth = adminAuthInfo_(email, row);
+      if (auth.admin) {
+        // Google replaces the password step only; the second factor is still required.
+        cache.put("pw2fa_" + email, "1", 600);
+        if (totpSecretOf_(row)) return sendJSON({ success: false, otpRequired: true, totp: true, email: email, message: "Google account confirmed — enter the 6-digit code from your authenticator app." });
+        if (!sendAdminCode_(email, rowIdx, row, "Your Google account was confirmed")) return sendJSON({ success: false, message: "Email failed to send." });
+        return sendJSON({ success: false, otpRequired: true, email: email, message: "Google account confirmed — enter the 6-digit code we emailed you." });
+      }
+      // First Google sign-in fills in a name that is still the email prefix.
+      let fullName = String(row[10] || "") || email.split("@")[0];
+      const gName = String(claims.name || "").replace(/[<>"]/g, "").trim().slice(0, 60);
+      if (gName && fullName === email.split("@")[0]) { fullName = gName; sheets.verify.getRange(rowIdx, 11).setValue(safe_(gName)); }
+      return sendJSON(issueSession_(email, rowIdx, row, "google", role, fullName, row[15] || "", ip, location));
     }
 
     // =========================================
@@ -2156,7 +2243,7 @@ function handleRequest(e) {
       // v3.51: anonymous callers only learn that the backend is up and its
       // version; sheet names, headers and row counts need an admin session.
       if (!isAdmin(e.parameter.email, e.parameter.token)) {
-        return sendJSON({ success: true, version: APP_VERSION_, message: "Backend OK. Sign in as an admin for the full sheet report." });
+        return sendJSON({ success: true, version: APP_VERSION_, googleSignIn: !!googleClientId_(), message: "Backend OK. Sign in as an admin for the full sheet report." });
       }
       const report = {};
       Object.keys(sheets).forEach(name => {
