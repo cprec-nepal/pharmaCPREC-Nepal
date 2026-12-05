@@ -1,0 +1,21 @@
+# Live quiz health check (v3.77): opens a WebSocket to the live server (Cloudflare
+# Worker + Durable Object) and shows what it answers. Run it from Actions → "Live
+# quiz check" → Run workflow when the live quiz says it is not available.
+name: Live quiz check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/live-probe.mjs', '.github/workflows/live-probe.yml', 'worker/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Wait for the Worker deploy (Cloudflare builds on push)
+        if: github.event_name == 'push'
+        run: sleep 90
+      - run: node tools/live-probe.mjs
