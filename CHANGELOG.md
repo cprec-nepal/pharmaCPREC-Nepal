@@ -5,6 +5,11 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.76 — 2026-12-06 · "Export my data" fixed
+
+- **Fixed: "Export my data" showed "Server error".** A date cell that holds text, such as a date typed by hand ("13/12/2026") or "--", crashed the whole export. Such cells are now exported as written. The same fix protects the admin access-codes list. *Needs the Apps Script redeploy (new `Code.gs`).*
+- Until the backend is redeployed, a failed export still downloads a partial copy from this device (profile and quiz history), with a note about how to get the full copy.
+
 ## v3.75 — 2026-12-06 · Admin sub-pages
 
 - **Admin is split into pages, each with its own address.** In the side menu, Admin now has sub-items:
