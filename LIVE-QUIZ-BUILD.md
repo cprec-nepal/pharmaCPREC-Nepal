@@ -61,6 +61,8 @@ live-quiz/
 │   └── worker.js        your existing proxy + /live/create + /live/ws + live-quiz assets
 ├── wrangler.toml        LIVE_ROOM binding + migration
 ├── live-quiz.html       client page (host + participant) — markup only, strict CSP;
+│                        v3.77: connects to wss://aushadhi.cprecnepal.org.np/live/ws (Worker
+│                        route) first, then the workers.dev address in <meta name="live-server">;
 │                        since v3.74 shown inside the dashboard at /live (embed mode,
 │                        assets/live-embed.js); /live-quiz?standalone = full page
 ├── live-quiz.js         client logic (sign-in, reconnect, countdown, Excel upload)

@@ -1,0 +1,44 @@
+# Live quiz health check (v3.77): opens a WebSocket to the live server (Cloudflare
+# Worker + Durable Object) and shows what it answers. Run it from Actions → "Live
+# quiz check" → Run workflow when the live quiz says it is not available.
+name: Live quiz check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/live-probe*', '.github/workflows/live-probe.yml', 'worker/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Wait for the Worker deploy (Cloudflare builds on push)
+        if: github.event_name == 'push'
+        run: sleep 90
+      - name: Probe the live server
+        run: |
+          set -o pipefail
+          node tools/live-probe.mjs | tee probe.txt
+          echo >> probe.txt
+          node tools/live-probe.mjs https://aushadhi.cprecnepal.org.np | tee -a probe.txt || echo "(own-domain route not active yet)" | tee -a probe.txt
+      - name: Response headers of the main site
+        if: always()
+        run: |
+          for u in https://aushadhi.cprecnepal.org.np/live-quiz https://aushadhi.cprecnepal.org.np/live-quiz.html https://aushadhi.cprecnepal.org.np/live; do
+            echo "== $u"; curl -sSI "$u" | grep -iE '^(HTTP|content-security|x-frame|location|server|cf-cache)' ; done | tee headers.txt
+      - name: Probe from a real browser (main site)
+        if: always()
+        run: |
+          npm i --no-save --no-package-lock puppeteer@23 >/dev/null 2>&1
+          node tools/live-probe-browser.cjs | tee browser.txt
+          echo >> browser.txt
+          BLOCK_WORKERS_DEV=1 node tools/live-probe-browser.cjs | tee -a browser.txt
+      - name: Show the result as an annotation
+        if: always()
+        run: |
+          for f in probe.txt headers.txt browser.txt; do
+            [ -f $f ] && echo "::notice title=$f::$(sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' $f)"
+          done; true

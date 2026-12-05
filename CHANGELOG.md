@@ -5,6 +5,12 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.77 — 2026-12-06 · Live Quiz connects on more networks
+
+- **Fixed: "Live quiz is not available right now".** The live server worked, but the live connection used a `*.workers.dev` address, which many college/office networks, ISPs and web filters block. The connection now goes through our own domain (`aushadhi.cprecnepal.org.np/live/ws`) first and falls back to the old address only if needed.
+- If nothing can connect, the message now says what to try (check the internet; on college or office Wi-Fi try mobile data) and shows an error code for support.
+- New **Live quiz check** (GitHub → Actions → "Live quiz check" → Run workflow) tests the live server from outside, both from a script and from a real browser.
+
 ## v3.76 — 2026-12-06 · "Export my data" fixed
 
 - **Fixed: "Export my data" showed "Server error".** A date cell that holds text, such as a date typed by hand ("13/12/2026") or "--", crashed the whole export. Such cells are now exported as written. The same fix protects the admin access-codes list. *Needs the Apps Script redeploy (new `Code.gs`).*
