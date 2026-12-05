@@ -318,7 +318,7 @@
                <p class="text-[11px] text-[var(--fg-muted)] mt-2 text-left">If you enter a referral code, the person who shared it is credited with your sign-up (they see a referral count, not your details). Leave it blank to opt out.</p>
                <label class="text-xs text-[var(--fg-muted)] mt-3 text-left" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer">
                   <input type="checkbox" id="auth-accept-terms" style="margin-top:2px;flex-shrink:0" />
-                  <span>I am 18 or older (or have a parent/guardian's consent) and I agree to the <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</span>
+                  <span>I am 18 or older (or have a parent/guardian's consent) and I agree to the <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</span>
                </label>
             </div>
 
@@ -339,7 +339,7 @@
             
             <button id="btn-demo" class="btn btn-secondary w-full">Try Demo Mode</button>
             <p class="text-xs text-[var(--fg-muted)] mt-4" style="overflow-wrap:anywhere">Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np" class="text-[var(--accent)]">support@<wbr>aushadhi.<wbr>cprecnepal.org.np</a></p>
-            <p class="text-[11px] text-[var(--fg-muted)] mt-2">By continuing you agree to our <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
+            <p class="text-[11px] text-[var(--fg-muted)] mt-2">By continuing you agree to our <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="text-[var(--accent)]">Terms of Service</a> and <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
           </div>
         </div>
       </div>
@@ -381,7 +381,7 @@
               Study Materials
             </button>
             <!-- v3.55: live multiplayer quiz (separate page; uses the same sign-in) -->
-            <a id="btn-nav-live" href="live-quiz.html" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+            <a id="btn-nav-live" href="/live-quiz" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
@@ -578,7 +578,7 @@
             <!-- Your data & privacy (v3.49) -->
             <div class="mt-10 p-6 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)]">
                <h4 class="font-semibold mb-1">Your data &amp; privacy</h4>
-               <p class="text-xs text-[var(--fg-muted)] mb-4">Download everything we store about you, remove the link to whoever referred you, or delete your account. See our <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
+               <p class="text-xs text-[var(--fg-muted)] mb-4">Download everything we store about you, remove the link to whoever referred you, or delete your account. See our <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a>.</p>
                <div class="flex flex-col sm:flex-row gap-3">
                   <button id="btn-export-data" class="btn btn-secondary">Export my data</button>
                   <button id="btn-remove-referral" class="btn btn-secondary">Remove my referral link</button>
@@ -674,7 +674,7 @@
                 <h4 class="font-semibold text-sm mb-1">Live Quiz</h4>
                 <p class="text-xs text-[var(--fg-muted)]">Run a real-time quiz: upload questions (Excel/CSV), share a 6-letter room code, and students answer together with a live leaderboard.</p>
               </div>
-              <a id="btn-admin-live" href="live-quiz.html#host" class="btn btn-primary">Host a live quiz</a>
+              <a id="btn-admin-live" href="/live-quiz#host" class="btn btn-primary">Host a live quiz</a>
             </div>
 
             <!-- Daily Facebook post (v3.66) + TikTok video (v3.72): made every morning by .github/workflows/daily-facebook-post.yml -->
@@ -886,10 +886,10 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.72</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.73</span></div>
      <div>
-        <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
-        <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
+        <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
+        <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/CHANGELOG.md" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Changelog</a> ·
         <a href="mailto:support@aushadhi.cprecnepal.org.np" class="hover:text-[var(--accent)]">support@<wbr>aushadhi.<wbr>cprecnepal.org.np</a>
      </div>
@@ -899,7 +899,7 @@
   <!-- Storage notice (v3.48, QA F-03): no cookies/trackers — only local storage -->
   <div id="storage-notice" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:45;max-width:640px;margin:0 auto">
      <div class="glass-card text-xs" style="padding:12px 16px;display:flex;gap:12px;align-items:center">
-        <span style="flex:1">We don't use cookies or trackers. Your sign-in session and question cache are kept in your browser's local storage on this device. <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a></span>
+        <span style="flex:1">We don't use cookies or trackers. Your sign-in session and question cache are kept in your browser's local storage on this device. <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="text-[var(--accent)]">Privacy Policy</a></span>
         <button id="btn-storage-ok" class="btn btn-primary py-1.5 px-3 text-xs">OK</button>
      </div>
   </div>
@@ -1102,7 +1102,7 @@ window.STUDY_RESOURCES = [];
        history: [],
        quiz: { index: 0, data: [], answers: {}, score: 0 }
     };
-    // Mirrors isSuperAdmin() in Code.gs (backend enforces; this only controls UI visibility)
+    // mirrors isSuperAdmin() in Code.gs (UI only)
     const SUPER_ADMINS = ["admin@cprecnepal.org.np", "manish.pharma0512@gmail.com", "manish.thapaliya@cprecnepal.org.np"];
     const isSuperAdmin = (email) => SUPER_ADMINS.includes((email || '').toLowerCase());
 
@@ -1135,7 +1135,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.72';
+    const APP_VERSION = '3.73';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1272,14 +1272,14 @@ window.STUDY_RESOURCES = [];
        try { return JSON.parse(localStorage.getItem('mcq_profile') || 'null'); } catch(e) { return null; }
     };
 
-    // v3.60: premium (locked) sets are removed from every source, incl. the bundled copy
+    // v3.60: premium sets removed from every source
     const setKeyOf = (q) => `${String(q.subject || '').trim()}|${String(q.college || q.level || '').trim()}`;
     const dropLocked = (list, locked) => {
        const ks = new Set((locked || []).map(setKeyOf));
        return ks.size ? (list || []).filter(q => !ks.has(setKeyOf(q))) : (list || []);
     };
 
-    // Merge backend questions over the bundled NPC set; dedupe by subject|college|qnumber
+    // backend over bundled NPC set; dedupe subject|college|qnumber
     const mergeMcqs = (backend, bundled) => {
        const seen = new Map();
        const keyOf = (q) => `${(q.subject||'').trim()}|${(q.college||q.level||'').trim()}|${q.qnumber ?? ''}|${String(q.q||'').slice(0,60)}`;
@@ -1291,7 +1291,7 @@ window.STUDY_RESOURCES = [];
     // still on the auth screen, so login shows the set instantly ---
     let prefetchMcqs = null, prefetchFilters = null;
     try {
-       // v3.48: getMCQs needs a signed-in session — only prefetch when one is stored.
+       // v3.48: prefetch only with a stored session
        const pfEmail = localStorage.getItem('mcq_email'), pfToken = localStorage.getItem('mcq_token');
        // v3.60: the reply belongs to the account stored at page load — tagged so a
        // different account signing in later in this tab never receives it.
@@ -1307,6 +1307,23 @@ window.STUDY_RESOURCES = [];
     // v3.71: the quiz and results live INSIDE the dashboard, so the sidebar
     // menu stays on while a quiz runs (sections moved into #dashboard-content once).
     try { $('dashboard-content').append($('step-quiz'), $('step-results')); } catch(e) {}
+    // v3.73: clean addresses (own domain only; route pages like dashboard.html open /?route=dashboard)
+    const ROUTES = { 'step-auth': '/login', 'panel-overview': '/dashboard', 'panel-settings': '/settings', 'panel-history': '/history', 'panel-study': '/study',
+       'panel-resources': '/materials', 'panel-admin': '/admin', 'step-quiz': '/quiz', 'step-results': '/results' };
+    const PANELS = Object.keys(ROUTES).filter(k => k[0] === 'p');
+    const ROUTED = /^(aushadhi\.cprecnepal\.org\.np|localhost|127\.0\.0\.1)$/.test(location.hostname) && window.top === window.self;
+    const routeOf = (p) => Object.keys(ROUTES).find(k => ROUTES[k] === p.replace(/\.html$/, '').toLowerCase());
+    let startRoute = '', routing = false, resultsShown = false;
+    try {
+       const u = new URL(location.href);
+       startRoute = routeOf('/' + (u.searchParams.get('route') || u.pathname).replace(/^\/+/, '')) || '';
+       u.searchParams.delete('route');
+       if (ROUTED) history.replaceState(null, '', (startRoute ? ROUTES[startRoute] : u.pathname.replace(/\/index\.html$/, '/')) + u.search + u.hash);
+    } catch(e) {}
+    const setRoute = (path, replace) => {
+       if (ROUTED && !routing && path && location.pathname !== path) try { history[replace ? 'replaceState' : 'pushState'](null, '', path); } catch(e) {}
+    };
+    const openPanel = () => PANELS.find(p => !$(p).classList.contains('hidden')) || 'panel-overview';
     const showStep = (id) => {
        const quizOn = id === 'step-quiz' || id === 'step-results';
        $('step-auth').classList.toggle('hidden', id !== 'step-auth');
@@ -1314,15 +1331,31 @@ window.STUDY_RESOURCES = [];
        $('step-dashboard').classList.toggle('quiz-mode', quizOn);
        ['step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
        if (quizOn && window.scrollY > 0) { try { window.scrollTo(0, 0); } catch(e) {} }
+       if (id === 'step-results') resultsShown = true;
+       setRoute(ROUTES[id === 'step-dashboard' ? openPanel() : id], id !== 'step-quiz'); // results replace /quiz
     };
-    const showPanel = (id) => {
-       // v3.71: a menu click during a quiz leaves it — progress is saved, "Resume quiz" brings it back
+    const canOpen = (id) => id && (id === 'step-quiz' ? !!loadQuizProgress() : id === 'step-results' ? resultsShown : id[0] === 'p' && (id !== 'panel-admin' || state.isAdmin));
+    const openRoute = (id) => id === 'step-quiz' ? $('btn-resume-quiz').click() : id === 'step-results' ? showStep(id) : showPanel(id, true);
+    // after sign-in or a reload: open the page the address asked for, once
+    const openStartRoute = () => { const id = startRoute; startRoute = ''; if (id !== 'step-results' && canOpen(id)) openRoute(id); else setRoute(ROUTES[openPanel()], true); };
+    window.addEventListener('popstate', () => {
+       if (!ROUTED) return;
+       const id = routeOf(location.pathname);
+       if (!state.token) return showStep('step-auth');
+       if (id === 'step-quiz' && !$('step-quiz').classList.contains('hidden')) return;
+       if (!canOpen(id)) return showPanel('panel-overview', true);
+       routing = true;
+       try { openRoute(id); } finally { routing = false; }
+    });
+    const showPanel = (id, replaceRoute) => {
+       // v3.71: menu click leaves the quiz (saved for "Resume quiz")
        if ($('step-dashboard').classList.contains('quiz-mode')) {
           if (!$('step-quiz').classList.contains('hidden')) { try { stopQuizTimer(); saveQuizProgress(); } catch(e) {} }
           showStep('step-dashboard');
           try { syncResumeBtn(); } catch(e) {}
        }
-       ['panel-overview', 'panel-settings', 'panel-history', 'panel-admin', 'panel-resources', 'panel-study'].forEach(p => $(p).classList.toggle('hidden', p !== id));
+       PANELS.forEach(p => $(p).classList.toggle('hidden', p !== id));
+       setRoute(ROUTES[id], replaceRoute === true);
        if (id === 'panel-history') loadHistory();
        if (id === 'panel-study') renderStudy(true);
        if (id === 'panel-admin') loadAdminData();
@@ -1428,7 +1461,7 @@ window.STUDY_RESOURCES = [];
           let loaded = false;
           for (const src of PDFJS_SOURCES) { try { await loadScript(src); loaded = true; break; } catch(e) {} }
           if (!loaded || !window.pdfjsLib) throw new Error('PDF engine unavailable — upload the /vendor folder to your host');
-          // Worker via blob URL (same-origin-safe: works on static hosts AND Apps Script HtmlService)
+          // Worker via blob URL (static hosts + Apps Script)
           let workerOk = false;
           for (const ws of PDFWORKER_SOURCES) {
              try {
@@ -1883,7 +1916,7 @@ window.STUDY_RESOURCES = [];
                 else if (shape.localName === 'sp') el = buildPptxShape(shape, sctx, theme);
                 else if (shape.localName === 'grpSp') el = await buildPptxGroup(shape, sctx, theme, rels, zip);
                 else {
-                   // Tables/charts/SmartArt: surface their text so content is never lost
+                   // tables/charts/SmartArt text too
                    const txt = descLocal(shape, 't').map(t => t.textContent).filter(x => x && x.trim()).join(' ');
                    if (txt) {
                       el = document.createElement('div');
@@ -2030,7 +2063,7 @@ window.STUDY_RESOURCES = [];
           showShield(true); setTimeout(() => showShield(false), 1200);
        }
     });
-    // Shield content whenever the window/app loses focus (snipping tools, tab switch)
+    // shield content on focus loss
     window.addEventListener('blur', () => { if (pdfModalOpen()) showShield(true); });
     window.addEventListener('focus', () => showShield(false));
     document.addEventListener('visibilitychange', () => showShield(document.hidden ? true : false));
@@ -2196,7 +2229,7 @@ window.STUDY_RESOURCES = [];
                 openOtpModal('email');
                 toast("Code sent to your email", "success");
              } else if (res.cooldown) {
-                // A code was sent moments ago and is still valid — let them enter it
+                // a recent code is still valid
                 openOtpModal('email', res.wait);
                 toast(res.message, "info");
              } else {
@@ -2224,7 +2257,7 @@ window.STUDY_RESOURCES = [];
              closeOtpModal();
              if (state.method !== 'password') $('btn-toggle-method').onclick();
           } else {
-             // Wrong/expired code: clear the box so the next attempt (or paste) is clean
+             // wrong/expired code: clear the box
              $('input-otp').value = '';
              $('input-otp').dataset.autoSent = '';
              try { $('input-otp').focus(); } catch(e) {}
@@ -2248,9 +2281,10 @@ window.STUDY_RESOURCES = [];
     // --- Dashboard ---
     const initDashboard = async () => {
        showStep('step-dashboard');
+       openStartRoute();
        $('user-badge').classList.remove('hidden');
        $('user-badge').classList.add('flex');
-       // Header logout is visible on every step once a session exists (demo has none)
+       // header logout once a session exists (not demo)
        $('btn-logout-top').classList.toggle('hidden', state.demo);
 
        // Demo mode: skip the backend entirely and use bundled sample data
@@ -2324,11 +2358,11 @@ window.STUDY_RESOURCES = [];
           if ((newRole === 'Admin' || newRole === 'User') && newRole !== state.role) {
              state.role = newRole; state.isAdmin = newRole === 'Admin';
              localStorage.setItem('mcq_role', newRole);
-             if (!state.isAdmin && !$('panel-admin').classList.contains('hidden')) showPanel('panel-overview');
+             if (!state.isAdmin && !$('panel-admin').classList.contains('hidden')) showPanel('panel-overview', true);
              toast(state.isAdmin ? 'You now have admin access.' : 'Your admin access was removed.', 'info');
           }
        } else if (!state.profile || state.profile.email !== state.email) {
-          // v3.59: a failed refresh keeps this account's known profile (incl. premium access)
+          // v3.59: failed refresh keeps the known profile
           state.profile = { email: state.email, fullName: (state.email || '').split('@')[0] || 'User' };
        }
        updateUI();
@@ -2417,12 +2451,12 @@ window.STUDY_RESOURCES = [];
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
        $('btn-nav-admin').classList.toggle('hidden', !state.isAdmin);
-       // v3.55: the live quiz is a page on the website; from the Apps Script /exec copy, link to the site.
-       const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/' : '';
-       $('btn-nav-live').href = liveBase + 'live-quiz.html';
-       $('btn-admin-live').href = liveBase + 'live-quiz.html#host';
+       // v3.55/v3.73: live quiz page (/live-quiz); the Apps Script copy links to the site
+       const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
+       $('btn-nav-live').href = liveBase;
+       $('btn-admin-live').href = liveBase + '#host';
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
-       // v3.59: paid access — codes section for super admins, Premium card + Live lock for everyone
+       // v3.59: codes (super admins), Premium card + Live lock
        $('admin-access-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        $('admin-stats-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        $('admin-access-note').classList.toggle('hidden', !state.isAdmin || isSuperAdmin(state.email));
@@ -2482,7 +2516,7 @@ window.STUDY_RESOURCES = [];
 
     // --- Profile Logic ---
     
-    // Avatar Upload (client-side square-crop resize to 256px JPEG ~15KB, then upload)
+    // Avatar upload (256px JPEG)
     $('avatar-upload').onchange = async (e) => {
        const file = e.target.files[0];
        if(!file) return;
@@ -2498,7 +2532,7 @@ window.STUDY_RESOURCES = [];
           });
           const img = new Image();
           await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("Unsupported image")); img.src = dataUrl; });
-          // Center-crop to square, downscale to 256×256, JPEG 85% — small payload, fast upload
+          // square crop, 256×256 JPEG 85%
           const size = 256;
           const canvas = document.createElement('canvas');
           canvas.width = size; canvas.height = size;
@@ -2586,7 +2620,7 @@ window.STUDY_RESOURCES = [];
        await Promise.all([loadPendingUsers(), loadUsers()]);
     };
 
-    // v3.66: today's Facebook post preview (loaded only when an admin opens the panel)
+    // v3.66: today's post preview (admin panel)
     const FB_POST_IMG = 'https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png';
     const loadFbPost = () => {
        const img = $('fb-post-img');
@@ -2895,7 +2929,7 @@ window.STUDY_RESOURCES = [];
        const p = state.profile || {}, acc = p.access || {}, pr = p.premium || {};
        const names = { quiz: 'Premium quiz sets', materials: 'Premium study materials', live: 'Live Quiz' };
        const active = Object.keys(names).filter(k => acc[k]);
-       // v3.64: hidden while codes are switched off, and for admins/super admins (full access anyway)
+       // v3.64: hidden when codes are off, and for admins
        const adminView = !!p.accessAdmin || state.isAdmin || isSuperAdmin(state.email);
        const show = !state.demo && p.codesEnabled !== false && !adminView && !!(active.length || pr.sets || pr.materials || pr.live);
        $('access-card').classList.toggle('hidden', !show);
@@ -2953,7 +2987,7 @@ window.STUDY_RESOURCES = [];
     }
     window.revokeAccessCode = async (id, hint) => {
        if (!confirm('Cancel code …' + hint + '? Nobody new will be able to redeem it.')) return;
-       // v3.60: optionally end the access this code already gave (refund / shared code)
+       // v3.60: optionally end access already given
        const removeAccess = confirm('Also remove access from students who already redeemed …' + hint + '?\n\nOK = remove their access now · Cancel = let them keep it until it expires');
        const res = await api({ type: 'revokeAccessCode', email: state.email, token: state.token, id, removeAccess: removeAccess ? '1' : '0' });
        toast(res.message || (res.success ? 'Cancelled' : 'Failed'), res.success ? 'success' : 'error');
@@ -3041,7 +3075,7 @@ window.STUDY_RESOURCES = [];
        const p = { type: 'generateAccessCodes', email: state.email, token: state.token, kind, count, days,
           scope: $('access-scope').value, label: $('access-label').value.trim(), redeemBy: $('access-redeem-by').value };
        if (kind === 'batch') p.seats = $('access-seats').value;
-       // v3.61: no confirm() pop-up (some browsers / in-app browsers block it silently);
+       // v3.61: no confirm() (in-app browsers block it);
        // the summary line above the button says exactly what will be created.
        const st = $('access-gen-status');
        const showStatus = (msg, bad) => { st.textContent = msg; st.style.color = bad ? '#dc2626' : '#079b73'; st.classList.remove('hidden'); };
@@ -3300,7 +3334,7 @@ window.STUDY_RESOURCES = [];
        }).join('');
     };
     $('btn-q-finish').onclick = () => finishQuiz(false);
-    // v3.70 (QA F-01): always a way out of the quiz — progress stays saved, so "Resume quiz" picks it up
+    // v3.70 (F-01): Exit keeps progress for "Resume quiz"
     $('btn-q-exit').onclick = () => { stopQuizTimer(); saveQuizProgress(); initDashboard(); };
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
 

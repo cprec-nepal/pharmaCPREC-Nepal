@@ -37,6 +37,13 @@ ok('hung upstream → 504 JSON timeout (v3.49)', r.status === 504 && tj.timeout 
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.html'), {});
 let csp = r.headers.get('content-security-policy') || '';
 ok('live-quiz page served from repo with its own CSP (v3.54)', r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && /script-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && !/unsafe-inline'[^;]*;?\s*$/.test(csp.split('script-src')[1].split(';')[0]) && calls.at(-1).u.endsWith('/live-quiz.html'));
+// v3.73: clean addresses map to the same repo files
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz'), {});
+ok('/live-quiz = live-quiz.html with the live CSP (v3.73)', r.status === 200 && calls.at(-1).u.endsWith('/live-quiz.html') && /connect-src 'self'/.test(r.headers.get('content-security-policy') || ''));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/privacy'), {});
+ok('/privacy = privacy.html, scripts only from self (v3.73)', r.status === 200 && calls.at(-1).u.endsWith('/privacy.html') && /script-src 'self'/.test(r.headers.get('content-security-policy') || ''));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/assets/clean-url.js'), {});
+ok('/assets/*.js served from the repo as JavaScript (v3.73)', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && calls.at(-1).u.endsWith('/assets/clean-url.js'));
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.js'), {});
 ok('live-quiz script served as JavaScript', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')));
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/jszip.min.js'), {});

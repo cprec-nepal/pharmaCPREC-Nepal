@@ -1,11 +1,11 @@
-/* Aushadhi License Hub — service worker (v3.49)
+/* Aushadhi License Hub — service worker (v3.49; clean addresses v3.73)
  * Network-first for same-origin GETs: users always get the latest release when
  * online; the last good copy is used only when the network fails, so the app
  * shell (and a quiz in progress) still opens offline.
  * Never touches the API (script.google.com), the Worker, uploads, or any
  * cross-origin request.
  */
-const CACHE = 'alh-v3.54';   // v3.54: new name → old shells cached under GitHub Pages are dropped
+const CACHE = 'alh-v3.73';   // v3.73: new name → old shells are dropped (clean addresses)
 const SHELL = ['./', './index.html', './privacy.html', './terms.html', './manifest.webmanifest', './assets/logo-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,11 +18,23 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim()));
 });
 
+// v3.73: app pages with clean addresses (/dashboard, /quiz …) are the app itself —
+// serve index.html at once instead of the little redirect page.
+const ROUTE = /^\/(login|dashboard|settings|history|study|materials|admin|quiz|results)(\.html)?$/;
+
 self.addEventListener('fetch', (e) => {
    const req = e.request;
    if (req.method !== 'GET') return;
    const url = new URL(req.url);
    if (url.origin !== self.location.origin) return;
+   const appNav = req.mode === 'navigate' && (ROUTE.test(url.pathname) || (url.pathname === '/' && url.searchParams.has('route')));
+   if (appNav) {
+      e.respondWith(fetch('./', { credentials: 'same-origin' }).then((res) => {
+         if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)).catch(() => {}); }
+         return res;
+      }).catch(() => caches.match('./').then((hit) => hit || caches.match('./index.html'))));
+      return;
+   }
    // Behind the Cloudflare Worker, API calls are same-origin "?type=…" GETs —
    // they carry tokens and personal data and must never enter Cache Storage.
    if (url.search || /\/(exec|dev)$/.test(url.pathname)) return;

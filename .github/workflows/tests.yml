@@ -38,6 +38,8 @@ jobs:
         run: node tests/frontend.e2e.cjs
       - name: Login flows
         run: node tests/login.e2e.cjs
+      - name: Clean addresses (/dashboard, /quiz …)
+        run: node tests/routes.e2e.cjs
       - name: Authenticator QR
         run: node tests/qr.test.cjs
       - name: Cloudflare Worker
