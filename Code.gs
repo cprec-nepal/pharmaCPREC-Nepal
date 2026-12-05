@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.84";
+const APP_VERSION_ = "3.85";
 // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
 // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
 // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
@@ -1184,8 +1184,9 @@ function handleRequest(e) {
     // verified email, and only once (jti). Then:
     //  • approved student → signed in (same 30-day session as a code login)
     //  • admin → still needs the second factor (emailed / authenticator code)
-    //  • new email → a normal "Request access" (admin approval), after the
-    //    Terms box is ticked; pending → told to wait for approval.
+    //  • new email → goes straight on to a normal "Request access" (pending,
+    //    admin approval; v3.85: no second press, consent = "By continuing you
+    //    agree…" on the sign-in card); pending → told to wait for approval.
     if (type === "googleSignIn") {
       const clientId = googleClientId_();
       if (!clientId) return sendJSON({ success: false, message: "Google sign-in is not set up yet — please use your email." });
@@ -1195,7 +1196,11 @@ function handleRequest(e) {
       try {
         const res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(cred), { muteHttpExceptions: true });
         if (res.getResponseCode() === 200) claims = JSON.parse(res.getContentText());
-      } catch (err) { return sendJSON({ success: false, message: "Could not reach Google — please try again." }); }
+      } catch (err) {
+        // v3.85: say why (e.g. the "Connect to an external service" permission is missing → run authorizeGoogleSignIn once)
+        const why = String(err && err.message || err).slice(0, 200);
+        return sendJSON({ success: false, message: /permission/i.test(why) ? "Google sign-in is waiting for the site owner to allow it (Apps Script → run authorizeGoogleSignIn). Please use your email for now." : "Could not reach Google — please try again.", detail: why });
+      }
       const now = Date.now();
       if (!claims || claims.aud !== clientId || !/^(https:\/\/)?accounts\.google\.com$/.test(String(claims.iss || "")) ||
           !(Number(claims.exp) * 1000 > now) || !claims.email || String(claims.email_verified) !== "true") {
@@ -1217,10 +1222,8 @@ function handleRequest(e) {
         for (let i = 1; i < pend.length; i++) {
           if (em_(pend[i][1]) === email && pend[i][4] !== "Approved") return sendJSON({ success: false, pending: true, email: email, message: "Your request for " + email + " is waiting for admin approval. You will get an email when it is approved." });
         }
-        if (e.parameter.register !== "1" || e.parameter.acceptTerms !== "yes") {
-          return sendJSON({ success: false, notRegistered: true, email: email, message: "There is no account for " + email + " yet. Tick the box to accept the Terms and Privacy Policy, then press \"Continue with Google\" again to request access." });
-        }
-        sheets.pending.appendRow([new Date(), email, safe_(String(ip).slice(0, 60)), "Google sign-in (email verified by Google)", "Pending", safe_(String(e.parameter.referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString()]);
+        const how = e.parameter.acceptTerms === "yes" ? "ticked box" : "continued with Google";
+        sheets.pending.appendRow([new Date(), email, safe_(String(ip).slice(0, 60)), "Google sign-in (email verified by Google)", "Pending", safe_(String(e.parameter.referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString() + " · " + how]);
         return sendJSON({ success: true, requested: true, email: email, message: "Request sent to Admin for " + email + ". You will get an email when it is approved — after that, just press \"Continue with Google\"." });
       }
 

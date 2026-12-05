@@ -234,7 +234,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.84');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.85');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -600,7 +600,7 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   const now = Math.floor(Date.now() / 1000);
   const claim = (email, extra = {}) => ({ aud: CID, iss: 'https://accounts.google.com', exp: String(now + 3000), iat: String(now), email, email_verified: 'true', sub: 'sub-' + email, jti: 'jti-' + Math.random(), name: 'Gita Sharma', ...extra });
   const tokens = {}; const fetched = [];
-  global.UrlFetchApp = { fetch: (u) => { fetched.push(u); if (global.__gDown) throw new Error('dns'); const id = decodeURIComponent(u.split('id_token=')[1]); const c = tokens[id];
+  global.UrlFetchApp = { fetch: (u) => { fetched.push(u); if (global.__gDown === 'perm') throw new Error('You do not have permission to call UrlFetchApp.fetch. Required permissions: https://www.googleapis.com/auth/script.external_request'); if (global.__gDown) throw new Error('dns'); const id = decodeURIComponent(u.split('id_token=')[1]); const c = tokens[id];
     return { getResponseCode: () => c ? 200 : 400, getContentText: () => JSON.stringify(c || { error: 'invalid_token' }) }; } };
   const G = (name, c, extra = {}) => { const t = tok(name); tokens[t] = c; return call({ type: 'googleSignIn', credential: t, ip: 'web', ...extra }); };
   ok('diagnose says Google sign-in is on', call({ type: 'diagnose' }).googleSignIn === true);
@@ -619,12 +619,13 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   ok('google: sign-in logged as "Login (Google)"', book.UserActivity.rows.some(x => x[1] === 'gita@gmail.com' && x[2] === 'Login (Google)'));
   ok('google: the same Google token cannot be used twice', !G('ok', gc).success);
   ok('google: a name the student set is kept', G('ok2', claim('gita@gmail.com', { name: 'Someone Else' })).fullName === 'Gita Sharma');
-  r = G('new1', claim('newbie@gmail.com'));
-  ok('google: unknown email → asked to accept the Terms (no request yet)', !r.success && r.notRegistered && r.email === 'newbie@gmail.com' && !book.PendingRequests.rows.some(x => x[1] === 'newbie@gmail.com'), r);
-  ok('google: register without the Terms box → still no request', G('new2', claim('newbie@gmail.com'), { register: '1' }).notRegistered === true);
-  r = G('new3', claim('newbie@gmail.com'), { register: '1', acceptTerms: 'yes', termsVersion: '3.83', referralCode: 'gita1234' });
+  r = G('new1', claim('newbie@gmail.com'), { register: '1', termsVersion: '3.85', referralCode: 'gita1234' });
   const gp = book.PendingRequests.rows.find(x => x[1] === 'newbie@gmail.com');
-  ok('google: request for access filed (admin approval, Terms recorded, referral kept)', r.success && r.requested && !r.token && gp && gp[4] === 'Pending' && /Google/.test(gp[3]) && /^Yes · v3\.83 · /.test(gp[6]) && gp[5] === 'GITA1234', r);
+  ok('google: unknown email goes straight on to a pending access request (no second step, no session)', r.success && r.requested && !r.token && r.email === 'newbie@gmail.com' && gp && gp[4] === 'Pending' && /Google/.test(gp[3]), r);
+  ok('google: consent recorded ("continued with Google", version, time) and referral kept', /^Yes · v3\.85 · \d{4}-.* · continued with Google$/.test(gp[6]) && gp[5] === 'GITA1234', gp);
+  ok('google: only one request per email', book.PendingRequests.rows.filter(x => x[1] === 'newbie@gmail.com').length === 1);
+  G('new2', claim('boxed@gmail.com'), { register: '1', acceptTerms: 'yes', termsVersion: '3.85' });
+  ok('google: from the Register form the ticked box is recorded', / · ticked box$/.test(book.PendingRequests.rows.find(x => x[1] === 'boxed@gmail.com')[6]));
   r = G('new4', claim('newbie@gmail.com'));
   ok('google: pending request → told to wait, no session', !r.success && r.pending && !r.token);
   book.EmailVerifications.appendRow(['bad@gmail.com', '', 'Verified', '', '', 0, 'Blocked', 'No', '', 'User', 'Bad', '', '', '', '', '', '', '', 'BADX1234', 0]);
@@ -637,7 +638,11 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
   ok('google: admin signed in after the emailed code', r.success && r.role === 'Admin', r);
   ok('google: wrong code after Google still refused', (() => { G('adm2', claim(SUPER)); return !call({ type: 'verifyCode', email: SUPER, code: '000000' }).success; })());
   global.__gDown = true;
-  ok('google: Google unreachable → friendly retry message', /Could not reach Google/.test(G('down', claim('gita@gmail.com')).message));
+  r = G('down', claim('gita@gmail.com'));
+  ok('google: Google unreachable → friendly retry message + reason', /Could not reach Google/.test(r.message) && r.detail === 'dns', r);
+  global.__gDown = 'perm';
+  r = G('perm', claim('gita@gmail.com'));
+  ok('google: permission not granted yet → says the owner must allow it', /waiting for the site owner/.test(r.message) && /authorizeGoogleSignIn/.test(r.message), r);
   global.__gDown = false;
   delete global.PropertiesService; delete global.UrlFetchApp;
 }
