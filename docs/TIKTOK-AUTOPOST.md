@@ -108,21 +108,51 @@ From now on this happens every morning at 07:00 by itself. Only steps 4–7 are 
 
 ## Part 7 — TikTok's app review (to leave the sandbox)
 
-The sandbox is for testing. To use the app for real, submit it for review once:
+The sandbox is for testing. To use the app for real, submit it for review once.
 
-1. On the app page, switch back to **Production**. Make sure Basic information, Login Kit, Content Posting API and the scopes are filled in, as in Part 3.
-2. **App review** section:
-   - **Explain how each product and scope is used:**
-     `CPREC Nepal (a pharmacy licence-exam preparation platform in Nepal) uses the app only for its own TikTok account. Login Kit + user.info.basic: our administrator connects our account once on https://aushadhi.cprecnepal.org.np/tiktok-connect.html and we show the connected account name. video.upload: every morning our server uploads our daily "Question of the Day" video to our account's TikTok inbox, where our administrator adds a sound, writes the caption and chooses who can watch before posting. video.publish: optional direct posting of the same video to our own account. No other users, no data about viewers.`
-   - **Demo video** (screen recording, up to 5 minutes): record Part 5 (connect page → TikTok consent → code → Connect TikTok run) and Part 6 (run → inbox draft on the phone → Post). Recording in the sandbox is fine.
-3. **Submit for review.** TikTok answers by email, usually within a few days to two weeks.
-4. When approved, **Production → Credentials**: replace the two GitHub secrets with the **production** Client key and secret, then repeat **Part 5** (a sandbox login does not work for production).
+**Before you submit — request only what the demo shows.** TikTok rejects scopes that the demo video does not show working. Direct Post (`video.publish`) also needs an in-app screen where a person picks privacy and interaction settings, which our morning job does not have. So for the first review:
+
+1. On the app page, switch to **Production**. Under **Content Posting API**, switch **Direct Post** off, and remove the `video.publish` scope. Keep `user.info.basic` and `video.upload`.
+2. Check that Basic information and the Login Kit redirect URI are filled in, as in Part 3.
+
+**Field 1: "Explain how each product and scope works…"** (918 of 1,000 characters; paste as it is):
+
+```
+Aushadhi License Hub (by CPREC Nepal) is a pharmacy licence-exam preparation website in Nepal: https://aushadhi.cprecnepal.org.np. Only our own administrator uses this app, to share our daily "Question of the Day" on CPREC Nepal's own TikTok account.
+
+Login Kit + user.info.basic: on https://aushadhi.cprecnepal.org.np/tiktok-connect.html our admin clicks "Continue to TikTok", logs in and authorizes. We then show the connected account's display name to confirm it is the right account.
+
+video.upload: every morning our server turns that day's question image into a 12-second vertical video and uploads it (FILE_UPLOAD) to our account's TikTok inbox. Our admin opens the notification, edits the draft in TikTok, adds a sound and caption, chooses who can watch, and posts it.
+
+No other users connect, and we collect no data about viewers. Tokens are stored encrypted and can be revoked at any time in TikTok settings.
+```
+
+**Field 2: demo video.** Record in the **sandbox**, as two clips (TikTok accepts up to 5 files, each up to 50 MB, mp4 or mov). Before you record, check that Part 4 is complete: sandbox Client key and secret in GitHub, and the CPREC account added as a target user.
+
+*Clip 1, computer screen (about 2–3 minutes).* Windows: **Win + Alt + R** (Xbox Game Bar), or the Snipping Tool's **Record**. Mac: **Cmd + Shift + 5**.
+
+1. Show the home page `https://aushadhi.cprecnepal.org.np` for a few seconds (what the app belongs to).
+2. Open `https://aushadhi.cprecnepal.org.np/tiktok-connect.html`, paste the Client key, **untick "Also ask for Direct Post"** → **Continue to TikTok**.
+3. TikTok's consent screen: let the app name and permissions be visible → **Authorize**.
+4. Back on the page: **Copy code**.
+5. GitHub → **Actions → Connect TikTok → Run workflow** → paste the code → Run. Open the run and show the line `Connected TikTok account: …`.
+6. **Actions → Daily Facebook post (+ TikTok) → Run workflow** → tick **Also post** → **Where to post: tiktok** → Run. Open the run and show `Sent to the TikTok inbox (…, SEND_TO_USER_INBOX)`.
+
+*Clip 2, phone screen (about 1 minute).* Android: Quick settings → **Screen recorder**. iPhone: Control Centre → **Screen Recording**.
+
+7. TikTok → the notification / **Inbox** → open the draft → add a sound → paste the caption → **Who can watch** → **Post** → show the video on the profile.
+
+Do not show the GitHub secrets page or the Client secret. The code may show on screen: it is single-use and already spent.
+
+**Submit for review.** TikTok answers by email, usually within a few days to two weeks. If it is rejected, send the developer the reason.
+
+**When approved:** **Production → Credentials** → replace the two GitHub secrets with the **production** Client key and secret, then repeat **Part 5**, unticking Direct Post (a sandbox login does not work for production).
 
 ## Part 8 — Fully automatic (optional, after the review)
 
 > TikTok's guidelines prefer that a person chooses the privacy and interaction settings for each post. If the review approves only `video.upload`, stay with inbox mode: it is one tap a day.
 
-When the review has approved **Direct Post** (`video.publish`):
+Direct Post needs a second review that adds `video.publish` (the first one, in Part 7, asks only for `video.upload`). When TikTok has approved **Direct Post**:
 
 1. GitHub → **Settings → Secrets and variables → Actions → Variables** tab → **New repository variable**:
    - Name `TIKTOK_MODE`, value `direct`
