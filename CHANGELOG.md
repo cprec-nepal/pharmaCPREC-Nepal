@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.74 — 2026-12-06 · Live Quiz inside the dashboard
+
+- **Live Quiz now looks like every other page.** It opens at `/live` inside the dashboard, with the same header, side menu and cards. Before, it was a separate page with its own header and a "← Dashboard" button.
+- You can switch to another menu page and come back without leaving a running room. The room stays connected in the background.
+- **Host a live quiz** (Admin) opens the host screen directly.
+- Old `/live-quiz` links open the new page. The stand-alone page is still available at `/live-quiz?standalone` and on the Worker address.
+
 ## v3.73 — 2026-12-05 · Clean addresses (no ".html")
 
 - **Every screen has a short address:** `/login`, `/dashboard`, `/settings`, `/history`, `/study`, `/materials`, `/admin`, `/quiz`, `/results`, plus `/live-quiz`, `/privacy` and `/terms`.

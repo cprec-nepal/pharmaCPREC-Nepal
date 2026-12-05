@@ -23,7 +23,7 @@
      }
      var m = document.createElement('meta');
      m.httpEquiv = 'Content-Security-Policy';
-     m.content = "default-src 'self'; script-src 'self' 'unsafe-inline' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://raw.githubusercontent.com; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+     m.content = "default-src 'self'; script-src 'self' 'unsafe-inline' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://raw.githubusercontent.com; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
      document.head.appendChild(m);
      // PWA (v3.49): installable app + offline shell on our own HTTPS domain
      var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = 'manifest.webmanifest';
@@ -381,7 +381,7 @@
               Study Materials
             </button>
             <!-- v3.55: live multiplayer quiz (separate page; uses the same sign-in) -->
-            <a id="btn-nav-live" href="/live-quiz" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+            <a id="btn-nav-live" href="/live" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
@@ -652,6 +652,9 @@
             <div id="resources-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
           </div>
 
+          <!-- Panel: Live Quiz (v3.74) — live-quiz.html in embed mode -->
+          <div id="panel-live" class="hidden"><iframe id="live-frame" title="Live Quiz" class="w-full block" style="border:0;min-height:360px;background:transparent" allow="clipboard-write"></iframe></div>
+
           <!-- Panel: Admin -->
           <div id="panel-admin" class="glass-card p-6 hidden">
             <div class="flex items-center justify-between mb-6">
@@ -674,7 +677,7 @@
                 <h4 class="font-semibold text-sm mb-1">Live Quiz</h4>
                 <p class="text-xs text-[var(--fg-muted)]">Run a real-time quiz: upload questions (Excel/CSV), share a 6-letter room code, and students answer together with a live leaderboard.</p>
               </div>
-              <a id="btn-admin-live" href="/live-quiz#host" class="btn btn-primary">Host a live quiz</a>
+              <a id="btn-admin-live" href="/live#host" class="btn btn-primary">Host a live quiz</a>
             </div>
 
             <!-- Daily Facebook post (v3.66) + TikTok video (v3.72): made every morning by .github/workflows/daily-facebook-post.yml -->
@@ -886,7 +889,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.73</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.74</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1135,7 +1138,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.73';
+    const APP_VERSION = '3.74';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1166,7 +1169,7 @@ window.STUDY_RESOURCES = [];
     const api = async (params) => {
        // v3.50: a "busy" reply means the server refused BEFORE writing
        // anything (lock not acquired) — retry quietly before showing it.
-       // v3.65: 3 retries with random spread so many phones don't retry in step.
+       // v3.65: 3 retries, random spread.
        let r = await apiOnce(params);
        for (let i = 0; i < 3 && r && r.busy; i++) {
           await new Promise(res => setTimeout(res, 800 * (i + 1) + Math.random() * 800));
@@ -1194,7 +1197,7 @@ window.STUDY_RESOURCES = [];
        try {
           // Large payloads (avatar base64, PDF chunks) MUST go as POST —
           // GET URLs are size-limited and silently fail with long data.
-          // Credentials (passwords) also go as POST so they never sit in URLs/logs.
+          // passwords go as POST (never in URLs).
           const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
           try {
@@ -1305,11 +1308,11 @@ window.STUDY_RESOURCES = [];
 
     // --- Nav ---
     // v3.71: the quiz and results live INSIDE the dashboard, so the sidebar
-    // menu stays on while a quiz runs (sections moved into #dashboard-content once).
+    // menu stays on during a quiz.
     try { $('dashboard-content').append($('step-quiz'), $('step-results')); } catch(e) {}
-    // v3.73: clean addresses (own domain only; route pages like dashboard.html open /?route=dashboard)
+    // v3.73: clean addresses (own domain; dashboard.html → /?route=dashboard)
     const ROUTES = { 'step-auth': '/login', 'panel-overview': '/dashboard', 'panel-settings': '/settings', 'panel-history': '/history', 'panel-study': '/study',
-       'panel-resources': '/materials', 'panel-admin': '/admin', 'step-quiz': '/quiz', 'step-results': '/results' };
+       'panel-resources': '/materials', 'panel-live': '/live', 'panel-admin': '/admin', 'step-quiz': '/quiz', 'step-results': '/results' };
     const PANELS = Object.keys(ROUTES).filter(k => k[0] === 'p');
     const ROUTED = /^(aushadhi\.cprecnepal\.org\.np|localhost|127\.0\.0\.1)$/.test(location.hostname) && window.top === window.self;
     const routeOf = (p) => Object.keys(ROUTES).find(k => ROUTES[k] === p.replace(/\.html$/, '').toLowerCase());
@@ -1334,7 +1337,15 @@ window.STUDY_RESOURCES = [];
        if (id === 'step-results') resultsShown = true;
        setRoute(ROUTES[id === 'step-dashboard' ? openPanel() : id], id !== 'step-quiz'); // results replace /quiz
     };
-    const canOpen = (id) => id && (id === 'step-quiz' ? !!loadQuizProgress() : id === 'step-results' ? resultsShown : id[0] === 'p' && (id !== 'panel-admin' || state.isAdmin));
+    const canOpen = (id) => id && (id === 'step-quiz' ? !!loadQuizProgress() : id === 'step-results' ? resultsShown : id === 'panel-live' ? ROUTED && !(state.profile || {}).liveLocked : id[0] === 'p' && (id !== 'panel-admin' || state.isAdmin));
+    // v3.74: Live Quiz inside the dashboard; the frame grows with its content
+    const loadLive = (hash) => {
+       const f = $('live-frame');
+       if (!f.getAttribute('src')) {
+          f.onload = () => { try { const b = f.contentDocument.body, fit = () => { f.style.height = Math.ceil(b.getBoundingClientRect().height) + 'px'; }; fit(); new ResizeObserver(fit).observe(b); } catch(e) {} };
+          f.src = '/live-quiz?embed=1' + (hash || '');
+       } else if (hash) try { f.contentWindow.location.hash = hash; } catch(e) {}
+    };
     const openRoute = (id) => id === 'step-quiz' ? $('btn-resume-quiz').click() : id === 'step-results' ? showStep(id) : showPanel(id, true);
     // after sign-in or a reload: open the page the address asked for, once
     const openStartRoute = () => { const id = startRoute; startRoute = ''; if (id !== 'step-results' && canOpen(id)) openRoute(id); else setRoute(ROUTES[openPanel()], true); };
@@ -1356,6 +1367,7 @@ window.STUDY_RESOURCES = [];
        }
        PANELS.forEach(p => $(p).classList.toggle('hidden', p !== id));
        setRoute(ROUTES[id], replaceRoute === true);
+       if (id === 'panel-live') loadLive();
        if (id === 'panel-history') loadHistory();
        if (id === 'panel-study') renderStudy(true);
        if (id === 'panel-admin') loadAdminData();
@@ -1543,7 +1555,7 @@ window.STUDY_RESOURCES = [];
           stampWatermark(canvas);
        } catch(e) { /* render cancelled */ }
     };
-    // --- Zoom controls: buttons, keyboard, Ctrl+wheel, pinch (mobile); fit-width reset ---
+    // --- Zoom controls ---
     const setZoom = (z) => {
        pdfState.zoom = Math.min(3, Math.max(0.5, z));
        // PPTX decks scale as a whole (CSS zoom) instead of re-rendering a canvas;
@@ -1832,7 +1844,7 @@ window.STUDY_RESOURCES = [];
        img.src = await pptxMediaUrl(zip, path);
        return img;
     };
-    // Grouped shapes (grpSp) are how real decks build cards/banners: a colored
+    // Grouped shapes (grpSp), e.g. cards/banners: a colored
     // rect + title + body wrapped as one unit. Children are laid out in the
     // group's child coordinate space (chOff/chExt), mapped onto the group box.
     const buildPptxGroup = async (grpSp, ctx, theme, rels, zip) => {
@@ -1973,7 +1985,7 @@ window.STUDY_RESOURCES = [];
              const got = await sha256Hex(data);
              if (got !== r.hash) throw new Error('Stored copy does not match the original upload — ask the admin to delete and re-upload this file');
           }
-          // Kind sniff from magic bytes: %PDF → PDF.js, PK (zip) → PPTX deck.
+          // magic bytes: %PDF → PDF.js, PK → PPTX
           // No type column needed in the sheet; old uploads keep working.
           const head = new Uint8Array(data.slice(0, 4));
           const isDeck = head[0] === 0x50 && head[1] === 0x4B;
@@ -2009,7 +2021,7 @@ window.STUDY_RESOURCES = [];
        if (pdfState.doc) { try { pdfState.doc.destroy(); } catch(e) {} }
        pdfState.doc = null; pdfState.renderTask = null;
        $('pdf-canvas').width = 0; $('pdf-canvas').height = 0;
-       // PPTX: drop the slide DOM and revoke media blob URLs (pdf mode unaffected)
+       // PPTX: drop slides, revoke blob URLs
        $('pptx-stage').innerHTML = '';
        $('pptx-stage').classList.add('hidden');
        $('pptx-stage').style.zoom = '';
@@ -2120,7 +2132,7 @@ window.STUDY_RESOURCES = [];
     $('btn-otp-cancel').onclick = () => { closeOtpModal(); setTimeout(() => { try { $('auth-email').focus(); } catch(e) {} }, 50); };
     $('btn-otp-resend').onclick = async () => {
        if (state.otpKind === 'admin') {
-          // Admin codes come from the password step — re-run it to get a new one
+          // admin codes come from the password step
           const r = await api({ type: 'verifyCode', email: state.email, code: $('auth-password').value, method: 'password' });
           if (r && r.otpRequired) { startResendCooldown(60); toast('A new code has been emailed', 'success'); }
           else toast((r && r.message) || 'Could not resend the code', 'error');
@@ -2169,7 +2181,7 @@ window.STUDY_RESOURCES = [];
        const isLogin = state.mode === 'login';
        state.mode = isLogin ? 'register' : 'login';
        
-       // Referral + terms block is for registration only (was inverted before v3.48)
+       // referral + terms: registration only
        $('referral-input-group').classList.toggle('hidden', !isLogin);
        $('auth-password-group').classList.add('hidden'); // Always hide password initially on toggle
        state.method = 'otp'; // Default to OTP
@@ -2215,7 +2227,7 @@ window.STUDY_RESOURCES = [];
              if(res.success) {
                 finishLogin(res, email);
              } else if (res.otpRequired) {
-                // Admin 2FA (v3.48): password OK → enter the emailed/app code
+                // admin 2FA (v3.48)
                 openOtpModal(res.totp ? 'totp' : 'admin');
                 toast(res.message || "Enter the code we emailed you", "success");
              } else {
@@ -2353,7 +2365,7 @@ window.STUDY_RESOURCES = [];
        if(pRes.success) {
           state.profile = pRes.profile;
           saveProfileCache(state.profile);
-          // v3.63: follow role changes made in the sheet without a new sign-in
+          // v3.63: follow role changes
           const newRole = pRes.profile && pRes.profile.role;
           if ((newRole === 'Admin' || newRole === 'User') && newRole !== state.role) {
              state.role = newRole; state.isAdmin = newRole === 'Admin';
@@ -2451,10 +2463,11 @@ window.STUDY_RESOURCES = [];
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
        $('btn-nav-admin').classList.toggle('hidden', !state.isAdmin);
-       // v3.55/v3.73: live quiz page (/live-quiz); the Apps Script copy links to the site
+       // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
-       $('btn-nav-live').href = liveBase;
-       $('btn-admin-live').href = liveBase + '#host';
+       $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
+       $('btn-admin-live').href = (ROUTED ? '/live' : liveBase) + '#host';
+       $('btn-admin-live').onclick = (ev) => { if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); loadLive('#host'); } };
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
        // v3.59: codes (super admins), Premium card + Live lock
        $('admin-access-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
@@ -2462,7 +2475,7 @@ window.STUDY_RESOURCES = [];
        $('admin-access-note').classList.toggle('hidden', !state.isAdmin || isSuperAdmin(state.email));
        $('btn-nav-access').classList.toggle('hidden', !state.isAdmin || !isSuperAdmin(state.email));
        renderAccessCard();
-       $('btn-nav-live').onclick = (ev) => { if ((state.profile || {}).liveLocked) { ev.preventDefault(); promptUnlock('Live Quiz is premium'); } };
+       $('btn-nav-live').onclick = (ev) => { if ((state.profile || {}).liveLocked) { ev.preventDefault(); promptUnlock('Live Quiz is premium'); } else if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); } };
        // Overview stats (history-driven)
        $('stat-referrals').innerText = p.referralsCount || 0;
        updateStats();
@@ -2489,7 +2502,7 @@ window.STUDY_RESOURCES = [];
        } else if (isAuthError(res)) {
           return hardResetSession();
        } else {
-          // v3.65: a busy/offline refresh no longer wipes the list to "No history"
+          // v3.65: offline refresh keeps the list
           state.history = state.history || [];
           if (res.message) toast(res.message, 'error');
        }
@@ -2843,7 +2856,7 @@ window.STUDY_RESOURCES = [];
        const password = $('newadmin-password').value.trim();
        if (!newEmail || !password) return toast("Email and password required", "error");
        if (password.length < 8) return toast("Password must be at least 8 characters", "error");
-       // v3.48 (QA F-04): confirm with a fresh code emailed to the super admin
+       // v3.48 (F-04): confirm with an emailed code
        const sc = await api({ type: 'sendAdminActionCode', email: state.email, token: state.token });
        if (!sc.success) return toast(sc.message || 'Could not send confirmation code', 'error');
        toast(sc.message, 'success');
@@ -2965,7 +2978,7 @@ window.STUDY_RESOURCES = [];
     };
     $('access-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-redeem-code').click(); });
 
-    // ---- Super admin: create / list / cancel codes, choose premium content ----
+    // ---- Super admin: access codes, premium content ----
     let lastCodes = null;
     const ACCESS_SCOPE_NAMES = { all: 'All premium', quiz: 'Quiz sets', materials: 'Study materials', live: 'Live Quiz' };
     async function loadAccessCodes() {
@@ -3126,7 +3139,7 @@ window.STUDY_RESOURCES = [];
        const f = $('filter-faculty').value;
        const l = $('filter-level').value;
        if(f) list = list.filter(q => q.subject === f);
-       // Apply the Set filter only when questions actually carry `level` (demo)
+       // Set filter only when questions carry `level`
        // or `college` (live backend), so we never break the real flow.
        if(l && state.mcqs.some(q => q.level)) list = list.filter(q => q.level === l);
        else if(l && state.mcqs.some(q => q.college)) list = list.filter(q => q.college === l);
@@ -3156,7 +3169,7 @@ window.STUDY_RESOURCES = [];
        
        beginQuiz(list, { subject: f, set: l });
     };
-    // v3.65: one way into a quiz (setup, mistakes, bookmarks). Exam mode hides
+    // v3.65: one way into a quiz. Exam mode hides
     // answers until the end and counts down 1 minute per question.
     const oneOf = (list, k) => { const v = [...new Set(list.map(q => String(q[k] || '').trim()))]; return v.length === 1 ? v[0] : ''; };
     const beginQuiz = (list, meta) => {
@@ -3196,7 +3209,7 @@ window.STUDY_RESOURCES = [];
        updateSetOptions();
        syncResetBtn();
     });
-    // v3.59: picking a locked (premium) set opens the Premium access card instead
+    // v3.59: a locked set opens the Premium card
     $('filter-level').addEventListener('change', () => {
        const v = $('filter-level').value;
        if (v.indexOf(LOCKED_SET) === 0) { $('filter-level').value = ''; promptUnlock('“' + v.slice(LOCKED_SET.length) + '” is a premium set'); }
@@ -3224,13 +3237,13 @@ window.STUDY_RESOURCES = [];
           if(exam) { if(sel) cls += " selected"; } // exam: no right/wrong until the end
           else if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
           else if(isAns) { cls += " disabled"; } // no valid key in the sheet → neutral, never mark wrong
-          // v3.70 (QA F-05): real buttons — Tab + Enter/Space work; state is spoken
+          // v3.70 (F-05): real buttons, state spoken
           const say = exam ? (sel ? ' (your choice)' : '') : (isAns && q.answer ? (cor ? ' (correct answer)' : (sel ? ' (your answer, wrong)' : '')) : '');
           const locked = !exam && isAns;
           html += `<button type="button" class="${cls}" data-val="${l}"${exam ? ` aria-pressed="${sel}"` : ''}${locked ? ' aria-disabled="true"' : ''}><span class="option-marker" aria-hidden="true">${l}</span><span><span class="sr-only">${l}. </span>${esc(opt)}<span class="sr-only">${say}</span></span></button>`;
        });
        // Teaching content (v3.33): the sheet's per-option feedback for the
-       // picked answer + its explanation, shown once the question is answered.
+       // answer + explanation after answering.
        if (isAns && !exam) {
           const fb = q.feedback && q.feedback[ans];
           if (fb) html += `<div class="p-3 mt-4 rounded-lg bg-[rgba(255,255,255,0.04)] text-sm break-words"><span class="font-semibold text-[var(--accent)]">Feedback:</span> ${esc(fb)}</div>`;
@@ -3260,7 +3273,7 @@ window.STUDY_RESOURCES = [];
        $('q-progress').style.width = `${((state.quiz.index+1)/tot)*100}%`;
        $('q-counter').innerText = `Question ${state.quiz.index + 1} of ${tot}`;
        $('q-answered').innerText = `${Object.keys(state.quiz.answers).length}/${tot} answered`;
-       // Disable Next on the last question (Finish is the terminal action) so we
+       // no Next on the last question, so we
        // never advance past the end and blank the quiz.
        $('btn-q-next').disabled = (!isAns && !exam) || state.quiz.index >= tot - 1;
        $('btn-q-prev').disabled = state.quiz.index === 0;
@@ -3298,7 +3311,7 @@ window.STUDY_RESOURCES = [];
        $('res-review').classList.add('hidden');
        showStep('step-results');
        if(!state.demo && answered) {
-          // LOADING STATE: results screen appears immediately in "submitting" mode
+          // results screen shows at once in "submitting" mode
           $('res-card').classList.add('hidden');
           $('res-loading').classList.remove('hidden');
           showStep('step-results');
@@ -3339,7 +3352,7 @@ window.STUDY_RESOURCES = [];
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
 
     // =====================================================================
-    // v3.65 — My Study: bookmarks, mistakes, progress by subject, leaderboard
+    // v3.65 — My Study
     // Bookmarks/mistakes live on this device (per account), like quiz resume.
     // =====================================================================
     const stKey = (k) => 'mcq_' + k + '_' + (state.demo ? 'demo' : (state.email || 'anon'));

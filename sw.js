@@ -5,7 +5,7 @@
  * Never touches the API (script.google.com), the Worker, uploads, or any
  * cross-origin request.
  */
-const CACHE = 'alh-v3.73';   // v3.73: new name → old shells are dropped (clean addresses)
+const CACHE = 'alh-v3.74';   // v3.74: new name → old shells are dropped (live quiz in the dashboard)
 const SHELL = ['./', './index.html', './privacy.html', './terms.html', './manifest.webmanifest', './assets/logo-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -20,7 +20,7 @@ self.addEventListener('activate', (e) => {
 
 // v3.73: app pages with clean addresses (/dashboard, /quiz …) are the app itself —
 // serve index.html at once instead of the little redirect page.
-const ROUTE = /^\/(login|dashboard|settings|history|study|materials|admin|quiz|results)(\.html)?$/;
+const ROUTE = /^\/(login|dashboard|settings|history|study|materials|live|admin|quiz|results)(\.html)?$/;
 
 self.addEventListener('fetch', (e) => {
    const req = e.request;
