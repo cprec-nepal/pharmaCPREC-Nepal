@@ -892,7 +892,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.75</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.76</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1141,7 +1141,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.75';
+    const APP_VERSION = '3.76';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -3460,14 +3460,18 @@ window.STUDY_RESOURCES = [];
        if (state.demo) return toast('Demo mode — nothing is stored', 'info');
        const r = await api({ type: 'exportMyData', email: state.email, token: state.token });
        if (isAuthError(r)) return hardResetSession();
-       if (!r.success) return toast(r.message || 'Export failed', 'error');
-       const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
+       // v3.76: server error (old backend, bad date cell) → save what this device has
+       const p = state.profile || {}, local = !r.success && /server error/i.test(r.message || '');
+       if (!r.success && !local) return toast(r.message || 'Export failed', 'error');
+       const data = local ? { exportedAt: new Date().toISOString(), note: 'Partial copy made on this device (server: ' + (r.error || r.message) + '). For a full copy email support@aushadhi.cprecnepal.org.np',
+          account: { email: p.email, fullName: p.fullName, phone: p.phone, college: p.college, referralCode: p.referralCode, peopleYouReferred: p.referralsCount, access: p.access }, quizHistory: state.history || [] } : r.data;
+       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
        const a = document.createElement('a');
        a.href = URL.createObjectURL(blob);
        a.download = 'aushadhi-my-data-' + new Date().toISOString().slice(0, 10) + '.json';
        document.body.appendChild(a); a.click(); a.remove();
        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-       toast('Your data was downloaded', 'success');
+       toast(local ? 'Server busy — saved the copy on this device' : 'Your data was downloaded', local ? 'info' : 'success');
     };
     $('btn-remove-referral').onclick = async () => {
        if (state.demo) return toast('Demo mode — nothing is stored', 'info');

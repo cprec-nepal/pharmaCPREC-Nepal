@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.75";
+const APP_VERSION_ = "3.76";
 function doGet(e) {
   if (e && e.parameter && e.parameter.type) return ridHandle_(e);
   return HtmlService.createHtmlOutputFromFile('index')
@@ -181,6 +181,14 @@ function handleRequest(e) {
     // v3.63: sheet values typed by hand — accept any capitalisation / stray spaces.
     function isAdminRole_(v) { return /^admin(istrator)?$/i.test(String(v || "").trim()); }
     function isBlocked_(v) { return String(v || "").trim().toLowerCase() === "blocked"; }
+    // v3.76: sheet cell → ISO date. A cell typed by hand or kept from an older
+    // format ("13/12/2026", "--") is not a date: return it as written instead of
+    // throwing (RangeError: Invalid time value turned "Export my data" into "Server error").
+    function isoOrText_(v) {
+      if (v === "" || v === null || v === undefined) return "";
+      const d = v instanceof Date ? v : new Date(v);
+      return isNaN(d.getTime()) ? String(v) : d.toISOString();
+    }
     // AdminSettings Status: Inactive / Disabled / Blocked / Removed switches that admin row off.
     function adminRowOn_(row) { return isAdminRole_(row[3]) && !/^(inactive|disabled|blocked|removed|revoked)$/i.test(String(row[2] || "").trim()); }
     // Formula-injection guard (v3.47): any user-supplied text starting with
@@ -1353,8 +1361,8 @@ function handleRequest(e) {
     if (type === "exportMyData") {
       const { email, token } = e.parameter;
       if (!isValidUser(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
-      const vr = sheets.verify.getDataRange().getValues()[getUserRow(email) - 1];
-      const iso_ = (v) => v ? new Date(v).toISOString() : "";
+      const vr = sheets.verify.getDataRange().getValues()[getUserRow(email) - 1] || [];
+      const iso_ = isoOrText_;
       const out = {
         exportedAt: new Date().toISOString(),
         service: "Aushadhi License Hub — CPREC Nepal",
@@ -1919,7 +1927,7 @@ function handleRequest(e) {
         if (!h) continue;
         list.push({ id: h.slice(0, 16), hint: String(c[1]), kind: String(c[2]), seats: Number(c[3]) || 1, used: Number(c[4]) || 0,
           days: Number(c[5]) || 0, scope: String(c[6]), label: String(c[7] || ""), createdBy: String(c[8] || ""),
-          createdAt: c[9] ? new Date(c[9]).toISOString() : "", redeemBy: c[10] ? new Date(c[10]).toISOString() : "",
+          createdAt: isoOrText_(c[9]), redeemBy: isoOrText_(c[10]),
           status: String(c[11] || ""), redeemedBy: (by[h] || []).slice(0, 200) });
       }
       return sendJSON({ success: true, codes: list });

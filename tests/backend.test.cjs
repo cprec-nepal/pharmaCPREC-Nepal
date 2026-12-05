@@ -190,6 +190,20 @@ r = call({type:'exportMyData', email:'del@gmail.com', token:delTok});
 ok('export: own data, history, referrer, consent', r.success && r.data.account.email==='del@gmail.com' && r.data.quizHistory.length===1 && r.data.referredBy===SUPER && /^Yes/.test(r.data.registration.termsAccepted), r);
 ok('export never contains secrets', !/password"\s*:\s*"|token|"code"/i.test(JSON.stringify(r.data).replace(/hasPassword/g, '')) );
 ok('export requires session', !call({type:'exportMyData', email:'del@gmail.com'}).success);
+// v3.76: cells typed by hand / older formats ("13/12/2026", "--", "Online") made the
+// whole export fail with "Server error" (RangeError: Invalid time value)
+{
+  const vr = rowOf('del@gmail.com'), keep = [vr[3], vr[11], vr[12]];
+  vr[3] = '13/12/2026 10:15'; vr[12] = '--'; clearCache();
+  book.QuizHistory.appendRow(['25/11/2026', 'del@gmail.com', 'Pharmacology', 'Set 1', 4, 5, 80]);
+  book.UserActivity.appendRow(['yesterday', 'del@gmail.com', 'Login', '', '', '']);
+  book.PendingRequests.appendRow(['n/a', 'del@gmail.com', '', '', 'Approved', '', '']);
+  r = call({type:'exportMyData', email:'del@gmail.com', token:delTok});
+  ok('v3.76: export works when a date cell holds text (kept as written)', r.success && r.data.account.lastVerified === '13/12/2026 10:15' && r.data.account.lastActive === '--' && r.data.quizHistory.some(h => h.date === '25/11/2026') && r.data.activity.some(a => a.date === 'yesterday'), r);
+  ok('v3.76: real dates still exported as ISO', r.success && /^\d{4}-\d\d-\d\dT/.test(r.data.quizHistory[0].date), r.data && r.data.quizHistory);
+  vr[3] = keep[0]; vr[11] = keep[1]; vr[12] = keep[2];
+  book.QuizHistory.rows.pop(); book.UserActivity.rows.pop(); book.PendingRequests.rows.pop(); clearCache();
+}
 r = call({type:'removeMyReferral', email:'del@gmail.com', token:delTok});
 ok('referral link removed + referrer un-credited', r.success && r.removed===1 && Number(rowOf(SUPER)[19])===refBefore - 1 && !book.Referrals.rows.some(x => x[2]==='del@gmail.com'), r);
 ok('admin cannot self-delete', !call({type:'requestAccountDeletion', email:SUPER, token:adminTok}).success);
@@ -220,7 +234,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.75');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.76');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
