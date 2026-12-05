@@ -5,7 +5,7 @@ name: Live quiz check
 on:
   workflow_dispatch:
   push:
-    paths: ['tools/live-probe.mjs', '.github/workflows/live-probe.yml', 'worker/**']
+    paths: ['tools/live-probe*', '.github/workflows/live-probe.yml', 'worker/**']
 permissions:
   contents: read
 jobs:
@@ -22,8 +22,19 @@ jobs:
         run: |
           set -o pipefail
           node tools/live-probe.mjs | tee probe.txt
+      - name: Response headers of the main site
+        if: always()
+        run: |
+          for u in https://aushadhi.cprecnepal.org.np/live-quiz https://aushadhi.cprecnepal.org.np/live-quiz.html https://aushadhi.cprecnepal.org.np/live; do
+            echo "== $u"; curl -sSI "$u" | grep -iE '^(HTTP|content-security|x-frame|location|server|cf-cache)' ; done | tee headers.txt
+      - name: Probe from a real browser (main site)
+        if: always()
+        run: |
+          npm i --no-save --no-package-lock puppeteer@23 >/dev/null 2>&1
+          node tools/live-probe-browser.cjs | tee browser.txt
       - name: Show the result as an annotation
         if: always()
         run: |
-          [ -f probe.txt ] || exit 0
-          echo "::notice title=Live quiz check::$(sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' probe.txt)"
+          for f in probe.txt headers.txt browser.txt; do
+            [ -f $f ] && echo "::notice title=$f::$(sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' $f)"
+          done; true
