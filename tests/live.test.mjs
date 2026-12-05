@@ -209,10 +209,64 @@ test('full game: scoring, answer kept secret until time-up, per-player results',
 
   await send(room, host, { type: 'end' });
   const r = last(ram, 'results');
-  assert.deepEqual(r.podium, [{ name: 'Sita Sharma', score: 733 }, { name: 'Ram Thapa', score: 0 }]);
+  // v3.78: a student sees numbers for everybody and a name only on their own row
+  assert.deepEqual(r.podium, [
+    { rank: 1, name: null, you: false, score: 733, correct: 1, incorrect: 0 },
+    { rank: 2, name: 'Ram Thapa', you: true, score: 0, correct: 0, incorrect: 1 },
+  ]);
   assert.equal(r.yourRank, 2);
   assert.equal(r.players, 2);
-  for (const row of r.leaderboard) assert.deepEqual(Object.keys(row).sort(), ['name', 'score'], 'no ids or emails on the board');
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.yourStats, { correct: 0, incorrect: 1, wrong: 1, unanswered: 0 });
+  for (const row of r.leaderboard) assert.deepEqual(Object.keys(row).sort(), ['correct', 'incorrect', 'name', 'rank', 'score', 'you'], 'no ids or emails on the board');
+  assert.ok(!JSON.stringify(r).includes('Sita'), "another student's name never reaches a student");
+  assert.deepEqual(last(sita, 'results').leaderboard.map(x => x.name), ['Sita Sharma', null]);
+  assert.deepEqual(last(host, 'results').leaderboard.map(x => x.name), ['Sita Sharma', 'Ram Thapa'], 'the host sees every name');
+  assert.equal(last(host, 'results').yourStats, null);
+});
+
+test('v3.78: names only for admins; correct / incorrect / unanswered counted; answer spread', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  const ram = await connect(room, 'ram@example.com');
+  const adm = await connect(room, 'admin2@cprecnepal.org.np');           // an admin playing as a participant
+  assert.equal(last(adm, 'joined').admin, true);
+  assert.equal(last(sita, 'joined').admin, false);
+  assert.equal(last(sita, 'participant-joined').name, undefined, 'students are not told who joined');
+  assert.equal(last(sita, 'participant-joined').count, 3);
+  assert.equal(last(adm, 'participant-joined'), undefined);
+  assert.equal(last(host, 'participant-joined').name, 'Admin Two');
+
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });       // right, 1000
+  await send(room, ram, { type: 'answer', index: 0, option: 2 });        // wrong
+  T += 30000; await room.alarm();                                        // admin2 never answers
+  let tu = last(sita, 'time-up');
+  assert.deepEqual(tu.dist, [0, 1, 1, 0]);
+  assert.equal(tu.answeredCount, 2);
+  assert.equal(tu.total, 3);
+  assert.equal(tu.yourPoints, 1000);
+  assert.equal(tu.yourStreak, 1);
+  assert.deepEqual(tu.yourStats, { correct: 1, incorrect: 0, wrong: 0, unanswered: 0 });
+  assert.deepEqual(last(adm, 'time-up').yourStats, { correct: 0, incorrect: 1, wrong: 0, unanswered: 1 });
+  assert.deepEqual(tu.leaderboard.map(x => x.name), ['Sita Sharma', null, null]);
+  assert.deepEqual(last(adm, 'time-up').leaderboard.map(x => x.name), ['Sita Sharma', 'Admin Two', 'Ram Thapa'], 'admins playing see names');
+
+  await send(room, host, { type: 'next' });
+  assert.equal(last(sita, 'question').yourStreak, 1);
+  await send(room, sita, { type: 'answer', index: 1, option: 0 });       // right again
+  await send(room, ram, { type: 'answer', index: 1, option: 0 });
+  await send(room, adm, { type: 'answer', index: 1, option: 3 });
+  tu = last(sita, 'time-up');
+  assert.equal(tu.yourStreak, 2);
+  assert.equal(last(ram, 'time-up').yourStreak, 1);
+
+  await send(room, host, { type: 'end' });
+  const rows = last(ram, 'results').leaderboard;
+  assert.deepEqual(rows.map(x => [x.rank, x.correct, x.incorrect, x.you]), [[1, 2, 0, false], [2, 1, 1, true], [3, 0, 2, false]]);
+  assert.deepEqual(last(adm, 'results').yourStats, { correct: 0, incorrect: 2, wrong: 1, unanswered: 1 });
+  assert.equal(last(sita, 'error'), undefined);
 });
 
 test('alarm closes a question when time runs out', async () => {
@@ -257,7 +311,10 @@ test('HIBERNATION: lobby, mid-question and between questions — nothing is lost
   room = await hibernate(room);
   await send(room, host, { type: 'end' });
   const r = last(sita, 'results');
-  assert.deepEqual(r.leaderboard, [{ name: 'Ram Thapa', score: 1000 }, { name: 'Sita Sharma', score: 600 }]);
+  assert.deepEqual(r.leaderboard, [
+    { rank: 1, name: null, you: false, score: 1000, correct: 1, incorrect: 1 },
+    { rank: 2, name: 'Sita Sharma', you: true, score: 600, correct: 1, incorrect: 1 },
+  ], 'counts survive hibernation');
   assert.equal(r.yourRank, 2);
 });
 
@@ -410,6 +467,15 @@ test('verifySession_: getProfile for identity, diagnose `sheets` for admin, erro
   assert.equal(seen.at(-1).host, 'example.org');
   v = await verifySession_({}, 'a@b.c', 't', true, fake({ getProfile: { success: true, profile: { fullName: 'A' } }, diagnose: { success: true, version: '3.52', message: 'Backend OK. Sign in as an admin…' } }));
   assert.equal(v.isAdmin, false, 'anonymous diagnose reply (no sheets) is not admin');
+  // v3.78: getProfile's accessAdmin marks admins (players too, so they see names) without a diagnose call
+  let n0 = seen.length;
+  v = await verifySession_({}, 'boss@b.c', 't', false, fake({ getProfile: { success: true, profile: { fullName: 'Boss', accessAdmin: true, role: 'Admin' } } }));
+  assert.equal(v.isAdmin, true);
+  v = await verifySession_({}, 'boss@b.c', 't', true, fake({ getProfile: { success: true, profile: { fullName: 'Boss', accessAdmin: true } } }));
+  assert.equal(v.isAdmin, true);
+  assert.equal(seen.length - n0, 2, 'one getProfile each, no diagnose');
+  v = await verifySession_({}, 'stu@b.c', 't', false, fake({ getProfile: { success: true, profile: { fullName: 'Stu', accessAdmin: false, role: 'User' } } }));
+  assert.equal(v.isAdmin, false);
   v = await verifySession_({}, 'a@b.c', 't', false, fake({ getProfile: { success: false, sessionExpired: true, message: 'expired' } }));
   assert.deepEqual(v, { ok: false, expired: true, message: 'expired' });
   v = await verifySession_({}, 'a@b.c', 't', false, async () => { throw new Error('net'); });

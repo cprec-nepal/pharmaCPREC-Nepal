@@ -15,7 +15,7 @@
 <meta name="robots" content="noindex" />
 <title>Aushadhi Live Quiz</title>
 <link rel="icon" href="favicon.ico" />
-<link rel="stylesheet" href="live-quiz.css?v=3.77" />
+<link rel="stylesheet" href="live-quiz.css?v=3.78" />
 <style>
   body { font-family: 'Segoe UI', system-ui, sans-serif; }
   .brand { background: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); }
@@ -33,27 +33,95 @@
   :focus-visible { outline: 3px solid #047857; outline-offset: 2px; } /* v3.70 (QA F-04) */
   #conn-badge { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
   #conn-badge::before { content: ''; width: .5rem; height: .5rem; border-radius: 9999px; background: currentColor; }
-  #host-roster li, #host-board li, #results-board li { padding: .35rem .6rem; border-radius: .5rem; }
-  #host-roster li:nth-child(odd), #host-board li:nth-child(odd), #results-board li:nth-child(odd) { background: #f1f5f9; }
-  #host-board li:first-child, #results-board li:first-child { background: #ecfdf5; font-weight: 600; }
   .code-box { background: repeating-linear-gradient(135deg, #ecfdf5 0 10px, #f0fdf4 10px 20px); border: 2px dashed #6ee7b7; }
+  /* v3.78: livelier live quiz */
+  .lq-muted{color:#64748b;font-weight:500}
+  .lq-chips{display:flex;flex-wrap:wrap;gap:.5rem}.lq-chip{background:#f1f5f9;border-radius:999px;padding:.25rem .75rem;font-size:.8rem;color:#475569}.lq-chip b{color:#0f172a}
+  .lq-roster{display:flex;flex-wrap:wrap;gap:.4rem;max-height:9rem;overflow:auto;font-size:.85rem}
+  .lq-roster li{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:999px;padding:.2rem .7rem;animation:lqIn .35s ease both}
+  .lq-top{display:flex;align-items:center;gap:1rem;margin-bottom:1rem}.lq-prog{flex:1;min-width:0}
+  .lq-prog-head{font-size:.9rem;color:#0f172a;margin-bottom:.35rem}.lq-prog-head b{font-size:1.1rem;color:#047857}
+  .lq-bar{height:.55rem;background:#e2e8f0;border-radius:999px;overflow:hidden}.lq-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#10b981,#1558a6);border-radius:999px;transition:width .5s ease}
+  .lq-bar-blue i{background:linear-gradient(90deg,#60a5fa,#1558a6)}
+  .lq-dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:.45rem}.lq-dots i{width:10px;height:10px;border-radius:50%;background:#e2e8f0;transition:transform .2s}
+  .lq-dots i.done{background:#94a3b8}.lq-dots i.ok{background:#10b981}.lq-dots i.bad{background:#f87171}.lq-dots i.miss{background:#fbbf24}.lq-dots i.cur{background:#1558a6;transform:scale(1.35);box-shadow:0 0 0 3px rgba(21,88,166,.2)}
+  .lq-ring{position:relative;width:64px;height:64px;flex:none}.lq-ring svg,.lq-big-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .lq-ring-bg{fill:none;stroke:#e2e8f0;stroke-width:4}.lq-ring-arc{fill:none;stroke:#10b981;stroke-width:4;stroke-linecap:round;stroke-dasharray:119.4;stroke-dashoffset:0;transition:stroke-dashoffset .25s linear,stroke .3s}
+  .lq-ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 1.25rem ui-monospace,monospace;color:#047857}
+  .lq-ring.warn .lq-ring-arc{stroke:#f59e0b}.lq-ring.warn span{color:#b45309}.lq-ring.hot .lq-ring-arc{stroke:#ef4444}.lq-ring.hot span{color:#dc2626}.lq-ring.hot{animation:lqPulse .5s ease-in-out infinite alternate}
+  .lq-q{font-size:1.2rem;font-weight:700;color:#0f172a;margin-bottom:1rem;line-height:1.4}
+  .lq-opts{display:grid;gap:.6rem}@media(min-width:640px){.lq-opts{grid-template-columns:1fr 1fr}}
+  .lq-opt{position:relative;display:flex;align-items:center;gap:.75rem;width:100%;text-align:left;background:#fff;border:2px solid #e2e8f0;border-radius:.9rem;padding:.75rem .9rem;font-weight:600;color:#1e293b;overflow:hidden;transition:transform .12s,border-color .15s,box-shadow .15s,opacity .2s;animation:lqIn .35s ease both}
+  .lq-opt:hover:not(:disabled){transform:translateY(-2px);border-color:var(--c);box-shadow:0 6px 16px -8px var(--c)}
+  .lq-opt:active:not(:disabled){transform:scale(.98)}
+  .lq-opt .k{flex:none;width:2rem;height:2rem;border-radius:.6rem;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--c);font-weight:800}
+  .lq-opt .t{flex:1;position:relative;z-index:1}.lq-opt .n{position:relative;z-index:1;font-size:.8rem;color:#475569}
+  .lq-opt .d{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--c);opacity:.12;transition:width .7s ease}
+  .lq-opt.picked{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
+  .lq-opt.right{border-color:#10b981;background:#ecfdf5}.lq-opt.right .k{background:#10b981}.lq-opt.right::after{content:'✓';position:relative;z-index:1;color:#047857;font-weight:800}
+  .lq-opt.wrong{border-color:#f87171;background:#fef2f2;animation:lqShake .4s}.lq-opt.wrong .k{background:#ef4444}
+  .lq-opt.dim{opacity:.55}.lq-opt.right .d{background:#10b981;opacity:.2}
+  .lq-hint{font-size:.72rem;color:#94a3b8;text-align:center;margin-top:.6rem}
+  .lq-fb{border-radius:.9rem;padding:.9rem 1rem;margin-top:1rem;animation:lqIn .3s ease both}
+  .lq-fb.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}.lq-fb.bad{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412}.lq-fb.wait{background:#f1f5f9;color:#334155}
+  .lq-fb .h{font-size:1.1rem;font-weight:800;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+  .lq-pts{display:inline-block;background:#10b981;color:#fff;border-radius:999px;padding:.05rem .6rem;font-size:.9rem;animation:lqPop .5s cubic-bezier(.2,1.6,.4,1) both}
+  .lq-streak{display:inline-block;background:#fff1f2;color:#be123c;border-radius:999px;padding:.05rem .6rem;font-size:.85rem}
+  .lq-fb .x{font-size:.85rem;margin-top:.4rem;color:#475569}
+  .lq-answered{display:flex;align-items:center;gap:.75rem;margin-top:1rem;font-size:.85rem;color:#475569}.lq-answered .lq-bar{flex:1}
+  .lq-hud{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:1rem}
+  .lq-hud div{background:linear-gradient(135deg,#ecfdf5,#eff6ff);border-radius:.8rem;padding:.4rem .6rem;text-align:center}
+  .lq-hud span,.lq-stat-grid span{display:block;font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
+  .lq-hud b{font-size:1.15rem;color:#0f172a}.lq-hud b.bump{animation:lqPop .45s ease}
+  .lq-wait{display:flex;justify-content:center;gap:.4rem}.lq-wait i{width:.7rem;height:.7rem;border-radius:50%;background:#10b981;animation:lqBounce 1s infinite ease-in-out}.lq-wait i:nth-child(2){animation-delay:.15s;background:#34d399}.lq-wait i:nth-child(3){animation-delay:.3s;background:#1558a6}
+  #join-results{text-align:center;padding:.5rem 0}
+  .lq-trophy{font-size:3rem;animation:lqPop .6s cubic-bezier(.2,1.6,.4,1) both}
+  .lq-result-main{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1.25rem;margin:1rem 0}
+  .lq-big-ring{position:relative;width:132px;height:132px}.lq-big-ring .lq-ring-arc{stroke-width:4.5;transition:stroke-dashoffset 1.2s ease}
+  .lq-big-ring>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.lq-big-ring b{font-size:2rem;color:#047857;line-height:1}.lq-big-ring span{font-size:.75rem;color:#64748b}
+  .lq-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;min-width:220px}
+  .lq-stat-grid div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:.8rem;padding:.5rem .75rem}.lq-stat-grid b{font-size:1.3rem;color:#0f172a}
+  .lq-stat-grid .ok b{color:#047857}.lq-stat-grid .bad b{color:#dc2626}
+  .lq-podium{display:flex;align-items:flex-end;justify-content:center;gap:.5rem;margin-top:1rem}
+  .lq-podium>div{flex:1;max-width:9rem;border-radius:.8rem .8rem 0 0;padding:.5rem .4rem;color:#fff;text-align:center;animation:lqRise .6s ease both;overflow-wrap:anywhere}
+  .lq-podium .p1{background:linear-gradient(#f59e0b,#d97706);min-height:8.5rem;order:2}.lq-podium .p2{background:linear-gradient(#94a3b8,#64748b);min-height:6.8rem;order:1;animation-delay:.15s}.lq-podium .p3{background:linear-gradient(#d6a77a,#b45309);min-height:5.6rem;order:3;animation-delay:.3s}
+  .lq-podium .m{font-size:1.6rem}.lq-podium .nm{font-weight:700;font-size:.85rem}.lq-podium .sc{font-size:.75rem;opacity:.95}
+  .lq-podium .you{box-shadow:0 0 0 3px #1558a6}
+  .lq-table{width:100%;border-collapse:separate;border-spacing:0 4px;font-size:.88rem}
+  .lq-table th{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:#64748b;font-weight:600;text-align:right;padding:0 .6rem}
+  .lq-table th:first-child,.lq-table td:first-child,.lq-table .nm{text-align:left}
+  .lq-table td{background:#f8fafc;padding:.45rem .6rem;text-align:right;animation:lqIn .3s ease both}
+  .lq-table td:first-child{border-radius:.6rem 0 0 .6rem;white-space:nowrap}.lq-table td:last-child{border-radius:0 .6rem .6rem 0;font-weight:700}
+  .lq-table tr.me td{background:#dbeafe}.lq-table .ok{color:#047857;font-weight:600}.lq-table .bad{color:#dc2626;font-weight:600}
+  .lq-you{display:inline-block;background:#1558a6;color:#fff;border-radius:999px;font-size:.68rem;padding:0 .45rem;margin-left:.3rem;vertical-align:middle}
+  .lq-pop{animation:lqIn .35s ease both}
+  .lq-confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60}
+  .lq-confetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:lqFall 2.4s linear forwards}
+  @keyframes lqIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes lqPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+  @keyframes lqPulse{to{transform:scale(1.08)}}
+  @keyframes lqShake{0%,100%{transform:none}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  @keyframes lqBounce{0%,80%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1);opacity:1}}
+  @keyframes lqRise{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes lqFall{to{transform:translateY(105vh) rotate(720deg)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <!-- v3.58: ?v=<APP_VERSION> on every file below so a release never mixes new HTML with a
      cached old stylesheet (GitHub Pages lets browsers keep files for 10 min).
      JSZip (already vendored for the PPTX viewer) unzips .xlsx; xlsx-rows.js reads the sheet;
      quiz-parser.js turns rows into questions. The host's file never leaves the device. -->
-<script src="assets/clean-url.js?v=3.77"></script>
-<script src="assets/live-embed.js?v=3.77"></script>
+<script src="assets/clean-url.js?v=3.78"></script>
+<script src="assets/live-embed.js?v=3.78"></script>
 <style>/* v3.74 embed mode: inside the dashboard */
 .embed body{background:transparent!important;min-height:0!important}
 .embed body>div{max-width:none;margin:0;padding:0 0 4px;min-height:0!important}
 .embed header img,.embed header .shrink-0>a,.embed footer{display:none!important}
 .embed header>a{pointer-events:none}
 </style>
-<script src="vendor/jszip.min.js?v=3.77" defer></script>
-<script src="xlsx-rows.js?v=3.77" defer></script>
-<script src="quiz-parser.js?v=3.77" defer></script>
-<script src="live-quiz.js?v=3.77" defer></script>
+<script src="vendor/jszip.min.js?v=3.78" defer></script>
+<script src="xlsx-rows.js?v=3.78" defer></script>
+<script src="quiz-parser.js?v=3.78" defer></script>
+<script src="live-quiz.js?v=3.78" defer></script>
 </head>
 <body class="page-bg text-slate-800 min-h-screen">
 <div class="max-w-3xl mx-auto p-4 sm:p-6 min-h-screen flex flex-col">
@@ -78,7 +146,7 @@
   <!-- Not signed in -->
   <section id="signin-view" class="hidden card p-6">
     <h2 class="text-lg font-semibold mb-2">Sign in first</h2>
-    <p class="text-sm text-slate-600 mb-4">The live quiz uses your Aushadhi License Hub account, so your name appears on the leaderboard and only admins can host. Sign in on the main site in this browser, then come back to this page.</p>
+    <p class="text-sm text-slate-600 mb-4">The live quiz uses your Aushadhi License Hub account, so your score is saved and only admins can host. Sign in on the main site in this browser, then come back to this page.</p>
     <a href="./" class="brand inline-block text-white rounded-xl px-5 py-3 font-semibold shadow-sm">Open Aushadhi License Hub</a>
   </section>
 
@@ -140,14 +208,31 @@
           </div>
           <button type="button" id="btn-start" class="brand text-white rounded-xl px-5 py-3 font-semibold shadow-sm">Start quiz</button>
         </div>
-        <div class="text-sm text-slate-600 mb-2">Participants online: <span id="host-count" class="font-semibold">0</span></div>
-        <ul id="host-roster" class="text-sm space-y-1 mb-4 max-h-40 overflow-auto"></ul>
-        <div id="host-controls" class="hidden flex gap-3">
+        <div class="lq-chips mb-3">
+          <span class="lq-chip"><b id="host-count">0</b> online</span>
+          <span class="lq-chip"><b id="host-qcount">0</b> <span id="host-qword">questions</span></span>
+        </div>
+        <ul id="host-roster" class="lq-roster mb-4"></ul>
+        <div id="host-live" class="hidden lq-pop">
+          <div class="lq-top">
+            <div class="lq-prog">
+              <div class="lq-prog-head">Question <b id="host-qnum">1</b> of <b id="host-qtotal">1</b><span id="host-qleft" class="lq-muted"></span></div>
+              <div class="lq-bar"><i id="host-bar"></i></div>
+              <div id="host-dots" class="lq-dots"></div>
+            </div>
+            <div id="host-ring" class="lq-ring" role="timer" aria-label="Seconds left"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="lq-ring-bg" cx="22" cy="22" r="19"/><circle id="host-ring-arc" class="lq-ring-arc" cx="22" cy="22" r="19"/></svg><span id="host-timer">30</span></div>
+          </div>
+          <div id="host-qtext" class="lq-q"></div>
+          <div id="host-options" class="lq-opts"></div>
+          <div class="lq-answered"><div class="lq-bar lq-bar-blue"><i id="host-ans-bar"></i></div><span id="host-ans-text">0 answered</span></div>
+        </div>
+        <div id="host-status" class="text-sm text-slate-500 mt-3" aria-live="polite"></div>
+        <div id="host-controls" class="hidden flex gap-3 mt-3">
           <button type="button" id="btn-next" class="bg-slate-800 text-white rounded-xl px-4 py-3 font-semibold flex-1 hover:bg-slate-700 transition">Next question →</button>
           <button type="button" id="btn-end" class="border-2 border-slate-300 rounded-xl px-4 py-3 font-semibold hover:border-red-300 hover:text-red-600 transition">End quiz</button>
         </div>
-        <div id="host-status" class="text-sm text-slate-500 mt-3"></div>
-        <ol id="host-board" class="text-sm space-y-1 list-decimal list-inside mt-2"></ol>
+        <div id="host-podium" class="lq-podium hidden"></div>
+        <div id="host-board" class="mt-3"></div>
       </div>
     </div>
   </section>
@@ -159,30 +244,50 @@
       <div id="join-form">
         <label for="join-code" class="block text-sm font-medium mb-1">Room code</label>
         <input id="join-code" maxlength="6" autocomplete="off" class="w-full font-mono text-2xl text-center uppercase border-2 border-slate-300 rounded-xl px-3 py-3 mb-3 tracking-[0.4em]" placeholder="ABC234" />
-        <p class="text-xs text-slate-500 mb-3">You'll appear on the leaderboard as <b id="join-as">your profile name</b>.</p>
+        <p class="text-xs text-slate-500 mb-3">Playing as <b id="join-as">your profile name</b>. Other players see only your points and correct / incorrect count — never your name.</p>
         <button type="button" id="btn-join" class="brand text-white rounded-xl px-5 py-3 font-semibold w-full shadow-sm">Join</button>
       </div>
       <div id="join-game" class="hidden">
+        <div id="join-hud" class="lq-hud" aria-label="Your progress">
+          <div><span>Score</span><b id="join-score">0</b></div>
+          <div><span>Correct</span><b id="hud-correct">0</b></div>
+          <div><span>Streak</span><b id="hud-streak">0</b></div>
+        </div>
         <div id="join-lobby" class="text-center py-8">
-          <div id="join-lobby-text" class="text-sm text-slate-500">Waiting for the host to start…</div>
-          <div class="mt-2 text-sm">Your score: <span id="join-score" class="font-semibold">0</span></div>
+          <div class="lq-wait" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div id="join-lobby-text" class="text-sm text-slate-600 mt-3">Waiting for the host to start…</div>
+          <div class="mt-2 text-xs text-slate-500"><b id="lobby-count">1</b> in the room</div>
         </div>
         <div id="join-question" class="hidden">
-          <div class="flex items-center justify-between mb-3">
-            <div class="text-xs text-slate-500">Question <span id="q-index"></span> / <span id="q-total"></span></div>
-            <div id="q-timer" class="text-sm font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-0.5">30</div>
+          <div class="lq-top">
+            <div class="lq-prog">
+              <div class="lq-prog-head">Question <b id="q-index">1</b> of <b id="q-total">1</b><span id="q-left" class="lq-muted"></span></div>
+              <div class="lq-bar"><i id="q-bar"></i></div>
+              <div id="q-dots" class="lq-dots"></div>
+            </div>
+            <div id="q-ring" class="lq-ring" role="timer" aria-label="Seconds left"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="lq-ring-bg" cx="22" cy="22" r="19"/><circle id="q-ring-arc" class="lq-ring-arc" cx="22" cy="22" r="19"/></svg><span id="q-timer">30</span></div>
           </div>
-          <div id="q-text" class="text-lg font-semibold text-slate-900 mb-4"></div>
-          <div id="q-options" class="space-y-2"></div>
-          <div id="q-feedback" class="hidden text-sm rounded-lg p-3 mt-4"></div>
+          <div id="q-text" class="lq-q"></div>
+          <div id="q-options" class="lq-opts"></div>
+          <div class="lq-hint">Tip: tap an answer, or press A–D / 1–4</div>
+          <div id="q-feedback" class="hidden"></div>
         </div>
-        <div id="join-results" class="hidden text-center py-6">
-          <div class="text-sm text-slate-500">Final score</div>
-          <div id="results-score" class="text-4xl font-bold text-emerald-700 my-2"></div>
-          <div id="results-rank" class="text-sm text-slate-600 mb-4"></div>
-          <div class="text-left bg-slate-50 rounded-lg p-3 max-h-60 overflow-auto">
+        <div id="join-results" class="hidden lq-pop">
+          <div class="lq-trophy" aria-hidden="true">🏆</div>
+          <div id="results-title" class="text-xl font-bold text-slate-900">Quiz complete</div>
+          <div class="lq-result-main">
+            <div id="results-ring" class="lq-big-ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="lq-ring-bg" cx="22" cy="22" r="19"/><circle id="results-ring-arc" class="lq-ring-arc" cx="22" cy="22" r="19"/></svg><div><b id="results-correct">0</b><span>of <span id="results-total">0</span> correct</span></div></div>
+            <div class="lq-stat-grid">
+              <div><span>Points</span><b id="results-score">0</b></div>
+              <div><span>Rank</span><b id="results-rank">–</b></div>
+              <div class="ok"><span>✓ Correct</span><b id="results-ok">0</b></div>
+              <div class="bad"><span>✗ Incorrect</span><b id="results-bad">0</b></div>
+            </div>
+          </div>
+          <div id="results-podium" class="lq-podium"></div>
+          <div class="text-left mt-4">
             <div class="text-xs font-semibold text-slate-500 mb-1">Leaderboard</div>
-            <ol id="results-board" class="text-sm space-y-1 list-decimal list-inside"></ol>
+            <div id="results-board"></div>
           </div>
         </div>
       </div>
@@ -190,7 +295,7 @@
   </section>
 
   <footer class="mt-auto pt-10 pb-2 text-center text-xs text-slate-400">
-    © CPREC Nepal · Aushadhi License Hub · v3.77 ·
+    © CPREC Nepal · Aushadhi License Hub · v3.78 ·
     <a href="privacy" class="hover:text-emerald-600">Privacy</a> ·
     <a href="terms" class="hover:text-emerald-600">Terms</a>
   </footer>

@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.78 — 2026-12-06 · Livelier Live Quiz, private leaderboard, social links
+
+- **Live Quiz looks and feels better.** Every question shows **"Question X of N"**, how many are left, a progress bar and a dot per question (green = right, red = wrong, amber = missed). A countdown ring turns amber, then red in the last seconds. Answers have coloured A–D tiles and can also be picked with the keyboard (A–D or 1–4).
+- **After each question:** the right answer is ticked, a wrong pick shakes, and every option shows how many players chose it. You see the points you earned (e.g. +867), your answer streak, your rank and the explanation. Your score, correct answers and streak stay at the top.
+- **Final results show how many you got right** ("8 of 10 correct", with a ring), plus points, rank, correct and incorrect counts and a top-3 podium.
+- **The leaderboard is private.** Students see only rank, correct, incorrect and points for other players; their own row is marked **You**. Admins and super admins (hosting or playing) also see names. Students are no longer told who joined or left.
+- The host now sees the question, the options, the timer and a live "answered" bar, and the answer spread after each question.
+- **Social links:** Facebook and TikTok links in the site footer (and on the Privacy and Terms pages).
+
 ## v3.77 — 2026-12-06 · Live Quiz connects on more networks
 
 - **Fixed: "Live quiz is not available right now".** The live server worked, but the live connection used a `*.workers.dev` address, which many college/office networks, ISPs and web filters block. The connection now goes through our own domain (`aushadhi.cprecnepal.org.np/live/ws`) first and falls back to the old address only if needed.
