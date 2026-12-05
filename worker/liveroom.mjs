@@ -69,6 +69,14 @@
  * results — nobody needs to keep a browser open. Listed rooms appear in an
  * index (a LiveRoom named "__index__", reached only from inside the Worker)
  * that GET /live/ws/upcoming reads.
+ *
+ * v3.80 — guests. When the host allows it (settings {allowGuests} or the
+ * schedule's allowGuests), people with the link can join without an account:
+ * auth {guest:true, name, email, key}. `key` is a random secret kept on the
+ * guest's device, so nobody else can take over their seat by typing the same
+ * email. Guests can never host. Their email is kept in the room (deleted with
+ * it) and shown only to the host and admins, so the host can download the
+ * results; account holders' emails are still never stored.
  */
 
 const PHASE_LOBBY = 'lobby';
@@ -81,6 +89,7 @@ const SPEED_BONUS_MAX = 800;
 
 const MAX_QUESTIONS = 200;
 const BOARD_MAX = 100;                 // leaderboard rows sent to clients
+const HOST_BOARD_MAX = 2000;           // v3.80: final results to the host (download) carry every row
 const ROOM_IDLE_MS = 3 * 3600000;      // wipe 3 h after the last activity
 const EMPTY_GRACE_MS = 10 * 60000;     // wipe 10 min after everyone has left
 const RESULTS_KEEP_MS = 30 * 60000;    // results stay viewable for 30 min
@@ -114,6 +123,7 @@ export class LiveRoom {
       durationMs: DEFAULT_QUESTION_MS, startTs: 0, deadline: 0,
       hostPid: null, expiresAt: 0,
       code: '', title: '', scheduledAt: 0, auto: false, revealMs: DEFAULT_REVEAL_MS, nextAt: 0, listed: false,
+      allowGuests: false,
     };
     this.questions = [];
     /** @type {Map<string, {name:string, score:number, answered:boolean, lastOption:number|null, lastCorrect:boolean|null}>} */
@@ -219,6 +229,7 @@ export class LiveRoom {
       case 'next':    return this.handleNext_(ws, att);
       case 'end':     return this.handleEnd_(ws, att);
       case 'schedule':   return this.handleSchedule_(ws, att, data);
+      case 'settings':   return this.handleSettings_(ws, att, data);
       case 'unschedule': return this.handleUnschedule_(ws, att);
       case 'leave':   try { ws.close(1000, 'leave'); } catch {} return;
       default:        return this.send_(ws, { type: 'error', message: 'unknown message: ' + String(data.type).slice(0, 20) });
@@ -255,6 +266,7 @@ export class LiveRoom {
   // ── Sign-in ──
   async handleAuth_(ws, att, data) {
     if (att.pid || att.authing || att.refused) return;
+    if (data.guest) return this.handleGuestAuth_(ws, att, data);
     const email = String(data.email || '').trim().toLowerCase().slice(0, 254);
     const token = String(data.token || '').slice(0, 256);
     if (!email || !token) return this.refuse_(ws, 'Sign in to Aushadhi License Hub first.');
@@ -273,6 +285,31 @@ export class LiveRoom {
 
     const pid = await pidOf_(email);
     const name = sanitizeName_(v.name || email.split('@')[0]);
+    return this.admit_(ws, att, { pid, name, isAdmin: !!v.isAdmin });
+  }
+
+  // v3.80: guest sign-in — full name + email, no account (host must allow guests)
+  async handleGuestAuth_(ws, att, data) {
+    if (att.want === 'host') return this.refuse_(ws, 'Sign in with an admin account to host.');
+    if (!this.meta.allowGuests) return this.refuse_(ws, 'This quiz needs an Aushadhi License Hub account. Sign in to join.', false, { guestsClosed: true });
+    const name = String(data.name || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+    const email = String(data.email || '').trim().toLowerCase();
+    const key = String(data.key || '');
+    if (name.length < 2 || name.length > 60 || !/\p{L}/u.test(name)) return this.refuse_(ws, 'Enter your full name (2–60 letters).', false, { guestInput: true });
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return this.refuse_(ws, 'Enter a valid email address.', false, { guestInput: true });
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) return this.refuse_(ws, 'Reload the page and try again.');
+    const pid = await pidOf_('guest:' + email);
+    const keyHash = await pidOf_('guest-key:' + key);
+    const p = this.people.get(pid);
+    if (p && p.keyHash && p.keyHash !== keyHash) {
+      return this.refuse_(ws, 'This email is already playing in this quiz on another device. Use your own email.', false, { guestInput: true });
+    }
+    return this.admit_(ws, att, { pid, name: sanitizeName_(name), isAdmin: false, guest: { email, keyHash } });
+  }
+
+  // Seat a signed-in person (account holder or guest) in the room.
+  async admit_(ws, att, { pid, name, isAdmin, guest }) {
+    const v = { isAdmin };
     if (att.code && !this.meta.code) this.meta.code = att.code;
     let role = 'participant', notice = null;
     if (this.meta.hostPid === pid) {
@@ -290,13 +327,14 @@ export class LiveRoom {
         try { other.close(4001, 'Opened in another window'); } catch {}
       }
     }
-    ws.serializeAttachment({ pid, role, name, admin: !!v.isAdmin });
+    ws.serializeAttachment({ pid, role, name, admin: !!v.isAdmin, guest: !!guest });
 
     let p = null;
     if (role === 'participant') {
       p = this.people.get(pid);
       if (!p) { p = { name, score: 0, answered: false, lastOption: null, lastCorrect: null, correct: 0, wrong: 0, missed: 0, streak: 0, lastPoints: 0 }; this.people.set(pid, p); }
       else p.name = name;
+      if (guest) Object.assign(p, { guest: true, email: guest.email, keyHash: guest.keyHash });
       await this.savePerson_(pid);
     }
     this.meta.expiresAt = this.meta.phase === PHASE_RESULTS
@@ -309,7 +347,8 @@ export class LiveRoom {
       currentIndex: this.meta.currentIndex, total: this.meta.total,
       participantCount: this.participantCount_(), yourScore: p ? p.score : 0, notice,
       yourStats: p ? statsOf_(p) : null, yourStreak: p ? p.streak || 0 : null,
-      schedule: this.scheduleInfo_(), auto: !!this.meta.auto,
+      schedule: this.scheduleInfo_(), auto: !!this.meta.auto, guest: !!guest,
+      allowGuests: role === 'host' || v.isAdmin ? !!this.meta.allowGuests : undefined,
     });
     if (role === 'host') {
       this.sendRoster_(ws);
@@ -329,8 +368,8 @@ export class LiveRoom {
     await this.armAlarm_();
   }
 
-  refuse_(ws, message, expired) {
-    this.send_(ws, { type: 'auth-failed', message, sessionExpired: !!expired });
+  refuse_(ws, message, expired, extra) {
+    this.send_(ws, Object.assign({ type: 'auth-failed', message, sessionExpired: !!expired }, extra || {}));
     try { ws.serializeAttachment({ refused: true }); } catch {}
     try { ws.close(4003, 'Sign-in refused'); } catch {}
   }
@@ -397,11 +436,18 @@ export class LiveRoom {
       revealMs: clamp_(Number(data.revealMs) || DEFAULT_REVEAL_MS, 3000, 30000),
       listed: data.listed !== false,
     });
+    if ('allowGuests' in data) this.meta.allowGuests = !!data.allowGuests;
     this.meta.expiresAt = this.keepUntil_(now + ROOM_IDLE_MS);
     await this.saveMeta_();
     if (this.meta.listed) await this.list_(); else await this.unlist_();
     this.broadcast_({ type: 'scheduled', schedule: this.scheduleInfo_() });
     await this.armAlarm_();
+  }
+  async handleSettings_(ws, att, data) {
+    if (att.role !== 'host') return this.send_(ws, { type: 'error', message: 'only the host can change settings' });
+    if ('allowGuests' in data) this.meta.allowGuests = !!data.allowGuests;
+    await this.saveMeta_();
+    this.sendToHost_({ type: 'settings', allowGuests: !!this.meta.allowGuests });
   }
   async handleUnschedule_(ws, att) {
     if (att.role !== 'host' || this.meta.phase !== PHASE_LOBBY || !this.meta.scheduledAt) return;
@@ -419,6 +465,7 @@ export class LiveRoom {
       code: this.meta.code, title: this.meta.title, startAt: this.meta.scheduledAt,
       startsInMs: Math.max(0, this.meta.scheduledAt - this.now()), total: this.meta.total,
       durationMs: this.meta.durationMs, revealMs: this.meta.revealMs, listed: !!this.meta.listed,
+      allowGuests: !!this.meta.allowGuests,
     };
   }
   // a scheduled room must not be cleaned up before it has run
@@ -582,19 +629,24 @@ export class LiveRoom {
   resultsMsg_(a) {
     const ranked = this.ranked_();
     const p = a.role === 'participant' ? this.people.get(a.pid) : null;
-    const board = this.boardFor_(ranked, a);
+    const board = this.boardFor_(ranked, a, true);
     return {
       type: 'results', podium: board.slice(0, 3), leaderboard: board, players: ranked.length, total: this.meta.total,
       yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null, yourStats: p ? statsOf_(p) : null,
     };
   }
   // v3.78: names only for hosts/admins; a student sees their own name and the numbers of everybody else
-  boardFor_(ranked, a) {
+  // v3.80: hosts/admins also see who is a guest and the guest's email; the host gets every row (results download)
+  boardFor_(ranked, a, full) {
     const admin = a.role === 'host' || !!a.admin;
-    return ranked.slice(0, BOARD_MAX).map((r, i) => ({
-      rank: i + 1, name: admin || r.pid === a.pid ? r.name : null, you: r.pid === a.pid,
-      score: r.score, correct: r.correct, incorrect: r.incorrect,
-    }));
+    return ranked.slice(0, full && admin ? HOST_BOARD_MAX : BOARD_MAX).map((r, i) => {
+      const row = {
+        rank: i + 1, name: admin || r.pid === a.pid ? r.name : null, you: r.pid === a.pid,
+        score: r.score, correct: r.correct, incorrect: r.incorrect,
+      };
+      if (admin) { row.guest = !!r.guest; row.email = r.guest ? r.email : null; }
+      return row;
+    });
   }
 
   // ── Alarm: question deadline, sign-in timeout and room clean-up ──
@@ -653,7 +705,7 @@ export class LiveRoom {
   // ── Helpers ──
   ranked_() {
     return [...this.people.entries()]
-      .map(([pid, p]) => ({ pid, name: p.name, score: p.score, correct: p.correct || 0, incorrect: (p.wrong || 0) + (p.missed || 0) }))
+      .map(([pid, p]) => ({ pid, name: p.name, score: p.score, correct: p.correct || 0, incorrect: (p.wrong || 0) + (p.missed || 0), guest: !!p.guest, email: p.guest ? p.email : null }))
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   }
   // names of joiners/leavers go to admins only (v3.78)
@@ -667,7 +719,7 @@ export class LiveRoom {
     const online = new Set(this.onlineParticipants_());
     this.send_(ws, {
       type: 'roster',
-      participants: this.ranked_().filter(r => online.has(r.pid)).map(boardRow_),
+      participants: this.ranked_().filter(r => online.has(r.pid)).map(r => Object.assign(boardRow_(r), { guest: r.guest, email: r.email })),
     });
   }
   sendRosterToHost_(exclude) {

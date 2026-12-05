@@ -6,7 +6,10 @@
   <link rel="canonical" href="https://aushadhi.cprecnepal.org.np/" />
   <title>Aushadhi License Hub — CPREC Nepal</title>
   <!-- v3.73 route page: the address /live opens the app (index.html) at its live page. -->
-  <script>location.replace('/?route=live' + (location.search ? '&' + location.search.slice(1) : '') + location.hash);</script>
+  <!-- v3.80: a join link opened without an account goes straight to the quiz page (guests join with name + email) -->
+  <script>(function (q) { var j = /[?&]join=([A-Za-z0-9]{6})(?:&|$)/.exec(q), t = ''; try { t = localStorage.getItem('mcq_token') || ''; } catch (e) {}
+    if (j && !t && !/[?&]signin\b/.test(q)) location.replace('/live-quiz?standalone&join=' + j[1].toUpperCase());
+    else location.replace('/?route=live' + (q ? '&' + q.slice(1) : '') + location.hash); })(location.search);</script>
 </head>
 <body><noscript><a href="/">Open Aushadhi License Hub</a></noscript></body>
 </html>

@@ -161,6 +161,8 @@ hibernation) and deleted automatically when the room ends — see "v3.54 changes
 | type | fields | who | purpose |
 |---|---|---|---|
 | `auth` | `email`, `token` | any | **first message** — sign in with the Aushadhi session |
+| `auth` (guest) | `guest: true`, `name`, `email`, `key` | participant | v3.80: join without an account (only if the room allows guests) |
+| `settings` | `allowGuests` | host | v3.80: turn guest join on/off (also `schedule {allowGuests}`) |
 | `start` | `questions[]`, `durationMs` | host | begin the quiz (lobby → playing) |
 | `answer` | `index`, `option` | participant | submit an answer for the current question |
 | `next` | — | host | advance to the next question |
@@ -173,7 +175,7 @@ hibernation) and deleted automatically when the room ends — see "v3.54 changes
 | type | fields | who receives | purpose |
 |---|---|---|---|
 | `hello` | `needAuth` | the joiner | socket open — send `auth` |
-| `auth-failed` | `message`, `sessionExpired` | the joiner | sign-in refused (socket closed, code 4003) |
+| `auth-failed` | `message`, `sessionExpired`, `guestsClosed?`, `guestInput?` | the joiner | sign-in refused (socket closed, code 4003); v3.80 flags: room is members-only / fix the name or email |
 | `joined` | `role`, `name`, `admin`, `phase`, `currentIndex`, `total`, `participantCount`, `yourScore`, `yourStats`, `yourStreak`, `notice` | the joiner | signed in; name from the profile |
 | `roster` | `participants[]` | host | current participant list |
 | `participant-joined` / `participant-left` | `name` (hosts/admins only), `count` | everyone else | roster change |
@@ -186,7 +188,10 @@ hibernation) and deleted automatically when the room ends — see "v3.54 changes
 
 **v3.78 — leaderboard privacy.** Board rows are `{rank, name, you, score, correct, incorrect}`, built per viewer: hosts and admins (the `accessAdmin` flag from `getProfile`) get every name; a student gets `name` only on their own row (`you: true`) and `null` for everybody else. `incorrect` = wrong answers + unanswered questions. `yourStats` = `{correct, incorrect, wrong, unanswered}`. `dist[]` = how many players picked each option (no names).
 | `room-closed` | `message` | everyone | room expired and was deleted |
-| `scheduled` / `unscheduled` | `schedule` {code, title, startAt, startsInMs, total, durationMs, revealMs, listed} | everyone | v3.79: schedule set / changed / cancelled |
+| `scheduled` / `unscheduled` | `schedule` {code, title, startAt, startsInMs, total, durationMs, revealMs, listed, allowGuests} | everyone | v3.79: schedule set / changed / cancelled |
+| `settings` | `allowGuests` | host | v3.80: room setting changed |
+
+**v3.80 — guests with the link.** When `meta.allowGuests` is on (host's `settings`/`schedule`; the client ticks it by default), a participant socket may send `{type:'auth', guest:true, name, email, key}` instead of a token. The server checks the name (2–60 chars, must contain a letter), the email format and `key` (16–64 chars of `[A-Za-z0-9_-]`, random, kept in the guest's `localStorage.live_guest`). The seat id is `sha256('guest:'+email)` (never equal to an account seat) and the seat stores `sha256('guest-key:'+key)`, so another device with the same email is refused ("already playing") while the same device can rejoin after a reload. Guests never host, never hit Apps Script and bypass the premium Live gate. Guest name and email are stored on the seat (deleted with the room). `joined` carries `guest`; hosts/admins also get `allowGuests`. Board and roster rows for hosts/admins add `guest` and `email` (guests only; accounts stay `null`); students' rows are unchanged. The host's `results` board holds up to 2000 rows (players still get 100) for the CSV download. Links: `live.html` sends a signed-out `?join=` visitor to `/live-quiz?standalone&join=CODE`, and so does `index.html` (service-worker path) unless `&signin` is present ("Sign in instead").
 
 **v3.79 — scheduled, self-running rooms.** Host messages: `schedule {questions, startAt, title, durationMs, revealMs, listed}` (lobby only; 30 s – 60 days ahead; resend without questions to move the time/title), `unschedule`, and `start {auto, revealMs}` (questions may be omitted once scheduled). The room keeps the questions in storage, is not cleaned up before `startAt + 3 h`, starts on its alarm, and in auto mode schedules `nextAt = time-up + revealMs` (time-up carries `nextInMs`). Listed rooms are written to an index (a LiveRoom named `__index__`, reachable only from inside the Worker); `GET /live/ws/upcoming` returns `{quizzes:[{code,title,startAt,startsInMs,total,durationMs}]}` (no-store; CORS only for our site). Share link: `/live?join=CODE` → `live.html` → `/?route=live&join=CODE` → the app stores `live_join` and opens Live → the quiz page joins.
 | `error` | `message` | the sender | protocol/guard error |
