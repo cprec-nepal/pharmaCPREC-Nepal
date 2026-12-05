@@ -9,11 +9,12 @@ const ok = (name, c, extra) => { if (c) { n++; console.log('ok', name); } else {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // answers: url-prefix → 'room' (hello + joined) | 'dead' (closes 1006, never answers)
-function page(url, answers) {
-  const tried = [];
+function page(url, answers, opts = {}) {
+  const tried = [], sent = [];
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
-  w.localStorage.setItem('mcq_email', 'stu@x.com'); w.localStorage.setItem('mcq_token', 'tok'); w.localStorage.setItem('mcq_role', 'User');
+  if (!opts.noSession) { w.localStorage.setItem('mcq_email', 'stu@x.com'); w.localStorage.setItem('mcq_token', 'tok'); w.localStorage.setItem('mcq_role', opts.admin ? 'Admin' : 'User'); }
+  if (opts.store) Object.entries(opts.store).forEach(([k, v]) => w.localStorage.setItem(k, v));
   w.localStorage.setItem('mcq_profile', JSON.stringify({ fullName: 'Stu' }));
   class FakeWS {
     constructor(u) {
@@ -28,13 +29,13 @@ function page(url, answers) {
     }
     emit(m) { const ev = { data: JSON.stringify(m) }; this.ls.forEach(l => l(ev)); this.onmessage && this.onmessage(ev); }
     addEventListener(t, l) { if (t === 'message') this.ls.push(l); }
-    send(s) { const m = JSON.parse(s); if (m.type === 'auth') setTimeout(() => this.emit({ type: 'joined', role: 'participant', name: 'Stu', phase: 'lobby', participantCount: 1 }), 2); }
+    send(s) { const m = JSON.parse(s); sent.push(m); if (m.type === 'auth') setTimeout(() => this.emit({ type: 'joined', role: /role=host/.test(this.url) ? 'host' : 'participant', admin: !!opts.admin, name: 'Stu', phase: 'lobby', participantCount: 1 }), 2); }
     close() { this.readyState = 3; }
   }
   w.WebSocket = FakeWS;
   w.eval(js);
   w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
-  return { w, tried };
+  return { w, tried, sent };
 }
 const join = async (w) => { w.document.getElementById('btn-show-join').click(); w.document.getElementById('join-code').value = 'ABC234'; w.document.getElementById('btn-join').click(); await sleep(60); };
 const banner = (w) => w.document.getElementById('banner').textContent;
@@ -101,6 +102,81 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
     podium: [], leaderboard: [{ rank: 1, name: 'Sita Sharma', you: false, score: 900, correct: 1, incorrect: 1 }, { rank: 2, name: 'Boss', you: true, score: 0, correct: 0, incorrect: 2 }] });
   const th2 = [...p.w.document.querySelectorAll('#results-board th')].map(x => x.textContent);
   ok('admin board: Player column with names', th2[1] === 'Player' && /Sita Sharma/.test(p.w.document.getElementById('results-board').textContent), th2);
+
+  // ── v3.79: share links, scheduling, countdowns, calendar, upcoming list ──
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=abc234', { [OWN]: 'room' });
+  await sleep(60);
+  ok('share link joins that room straight away (no typing)', p.tried.length === 1 && /room=ABC234&role=participant/.test(p.tried[0]) && !p.w.document.getElementById('join-game').classList.contains('hidden'), p.tried);
+  ok('…and the remembered code is used up', p.w.localStorage.getItem('live_join') === null);
+
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=XYZ789', { [OWN]: 'room' }, { noSession: true });
+  await sleep(30);
+  ok('share link while signed out: sign-in screen, code remembered for after sign-in', !p.w.document.getElementById('signin-view').classList.contains('hidden') && /XYZ789/.test(banner(p.w)) && p.w.localStorage.getItem('live_join') === 'XYZ789' && p.tried.length === 0);
+
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?embed=1', { [OWN]: 'room' }, { store: { live_join: 'QWE234' } });
+  await sleep(60);
+  ok('inside the dashboard: the code the app stored from /live?join= is joined', p.tried.length === 1 && /room=QWE234/.test(p.tried[0]), p.tried);
+
+  // participant in a scheduled lobby
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' });
+  await join(p.w);
+  const sc = { code: 'ABC234', title: 'Pharmacology mock', startAt: Date.now() + 3723000, startsInMs: 3723000, total: 20, durationMs: 30000, revealMs: 8000, listed: true };
+  p.w.__liveQuiz.handle({ type: 'scheduled', schedule: sc });
+  let D = p.w.document;
+  ok('scheduled lobby: title, time, live countdown', !D.getElementById('join-sched').classList.contains('hidden') && D.getElementById('js-title').textContent === 'Pharmacology mock' && /^01:02:0[23]$/.test(D.getElementById('js-clock').textContent) && /20 questions · 30 s each/.test(D.getElementById('js-when').textContent), D.getElementById('js-clock').textContent);
+  const shareTxt = D.getElementById('join-share').textContent;
+  ok('lobby share row: copy, WhatsApp, Viber, Facebook, calendar', D.querySelector('#join-share input').value === 'https://aushadhi.cprecnepal.org.np/live?join=ABC234' && ['Copy link', 'WhatsApp', 'Viber', 'Facebook', 'Google Calendar', '.ics'].every(t => shareTxt.includes(t)), shareTxt);
+  ok('WhatsApp message carries the title and the link', /wa\.me\/\?text=.*Pharmacology%20mock.*live%3Fjoin%3DABC234/.test([...D.querySelectorAll('#join-share a')].find(a => a.textContent === 'WhatsApp').href));
+  const cal = p.w.__liveQuiz.calendarLinks(sc);
+  const st = new Date(sc.startAt).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  ok('calendar: Google link + .ics with start, link and a 10-min reminder', cal.google.includes('dates=' + st + '/') && /DTSTART:\d{8}T\d{6}Z/.test(cal.ics) && cal.ics.includes('URL:https://aushadhi.cprecnepal.org.np/live?join=ABC234') && cal.ics.includes('TRIGGER:-PT10M'));
+  p.w.__liveQuiz.handle({ type: 'question', index: 0, total: 20, question: 'Q1', options: ['a', 'b'], durationMs: 30000, remainingMs: 30000 });
+  ok('first question (automatic start) replaces the countdown', D.getElementById('join-sched').classList.contains('hidden') && !D.getElementById('join-question').classList.contains('hidden'));
+  p.w.__liveQuiz.handle({ type: 'time-up', index: 0, total: 20, answer: 0, dist: [0, 0], answeredCount: 0, players: 1, leaderboard: [], yourAnswer: null, yourCorrect: false, yourScore: 0, yourRank: 1, nextInMs: 5000, yourStats: { correct: 0, incorrect: 1 } });
+  ok('self-running quiz: "Next question in 5 s"', /Next question in 5 s/.test(D.getElementById('q-feedback').textContent));
+  p.w.__liveQuiz.handle({ type: 'unscheduled' });
+
+  // host schedules a quiz
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' }, { admin: true });
+  D = p.w.document;
+  D.getElementById('btn-show-host').click();
+  D.getElementById('btn-sample').click();
+  const sch = D.querySelector('input[name="run-mode"][value="schedule"]'); sch.checked = true; sch.dispatchEvent(new p.w.Event('change'));
+  ok('schedule mode: fields shown, default time filled, button says Schedule quiz', !D.getElementById('sched-fields').classList.contains('hidden') && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(D.getElementById('sched-at').value) && D.getElementById('btn-create').textContent === 'Schedule quiz');
+  D.getElementById('sched-at').value = '2001-01-01T10:00';
+  D.getElementById('btn-create').click();
+  ok('a time in the past is refused before connecting', /at least 1 minute/.test(banner(p.w)) && p.tried.length === 0);
+  const at = new Date(Date.now() + 2 * 86400000); at.setSeconds(0, 0);
+  const z = (x) => String(x).padStart(2, '0');
+  D.getElementById('sched-at').value = at.getFullYear() + '-' + z(at.getMonth() + 1) + '-' + z(at.getDate()) + 'T' + z(at.getHours()) + ':' + z(at.getMinutes());
+  D.getElementById('sched-title').value = 'Sunday mock';
+  D.getElementById('sched-listed').checked = false;
+  D.getElementById('btn-create').click();
+  await sleep(60);
+  const sm = p.sent.find(m => m.type === 'schedule');
+  ok('host sends schedule {questions, startAt, title, listed} once signed in', sm && sm.startAt === at.getTime() && sm.title === 'Sunday mock' && sm.listed === false && sm.questions.length === 5 && sm.durationMs === 30000 && sm.revealMs === 8000, sm && { startAt: sm.startAt, want: at.getTime() });
+  p.w.__liveQuiz.handle({ type: 'scheduled', schedule: { code: 'ABC234', title: 'Sunday mock', startAt: at.getTime(), startsInMs: at.getTime() - Date.now(), total: 5, durationMs: 30000, revealMs: 8000, listed: false } });
+  ok('host sees the schedule card with countdown + share link', !D.getElementById('host-sched').classList.contains('hidden') && /^[12]d \d\d:\d\d:\d\d$/.test(D.getElementById('hs-clock').textContent) && /live\?join=/.test(D.querySelector('#host-share input').value) && D.getElementById('btn-start').textContent === 'Start quiz now', D.getElementById('hs-clock').textContent);
+  ok('link-only quiz remembered on this browser for the admin', JSON.parse(p.w.localStorage.getItem('live_hosted'))[0].title === 'Sunday mock');
+  D.getElementById('btn-start').click();
+  ok('Start quiz now sends start without re-sending questions', p.sent.at(-1).type === 'start' && !p.sent.at(-1).questions);
+
+  // upcoming list on the role screen
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', {}, { admin: true, store: { live_hosted: JSON.stringify([{ code: 'PRV111', title: 'Private one', startAt: Date.now() + 86400000, total: 3, durationMs: 20000, revealMs: 5000 }]) } });
+  const fetched = [];
+  p.w.fetch = async (u) => { fetched.push(u); return { ok: true, json: async () => ({ quizzes: [{ code: 'PUB222', title: 'Open mock', startsInMs: 1800000, total: 10, durationMs: 30000 }] }) }; };
+  await p.w.__liveQuiz.loadUpcoming();
+  D = p.w.document;
+  const items = [...D.querySelectorAll('#upcoming li')].map(li => li.textContent);
+  ok('upcoming list: from our own domain first, soonest first, link-only ones for their admin', fetched[0] === 'https://aushadhi.cprecnepal.org.np/live/ws/upcoming' && items.length === 2 && /Open mock/.test(items[0]) && /in 30 min/.test(items[0]) && /Private one.*link only/.test(items[1]) && !D.getElementById('upcoming-wrap').classList.contains('hidden'), items);
+  ok('admins get Manage; everyone gets Join / Link / Calendar', /Join/.test(items[0]) && /Link/.test(items[0]) && /Calendar/.test(items[0]) && /Manage/.test(items[0]));
+  [...D.querySelectorAll('#upcoming li')][0].querySelector('button').click();
+  await sleep(30);
+  ok('Join on the list connects to that room', p.tried.some(u => /room=PUB222&role=participant/.test(u)), p.tried);
+
+  const embed = fs.readFileSync(__dirname + '/../assets/live-embed.js', 'utf8'), idx = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  ok('/live-quiz?join= → /live?join= keeps the code; the app stores it and opens Live', /'\/live' \+ \(j \? '\?join=' \+ j\[1\]\.toUpperCase\(\) : ''\)/.test(embed) && /localStorage\.setItem\('live_join', lj\.toUpperCase\(\)\); startRoute = 'panel-live'/.test(idx));
+  ok('page CSP allows reading the upcoming list from the fallback address', /connect-src[^;]*https:\/\/pharmacprec-nepal\.mthapaliya0512\.workers\.dev/.test(page_));
 
   console.log(`\n${n} passed, ${f} failed`);
   process.exit(f ? 1 : 0);

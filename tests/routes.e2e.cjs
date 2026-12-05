@@ -57,6 +57,18 @@ const shown = (w, id) => !w.document.getElementById(id).classList.contains('hidd
   w = open('https://aushadhi.cprecnepal.org.np/?route=live', { demo: true }); await sleep(80);
   ok('v3.74: /live deep link opens the Live panel', w.location.pathname === '/live' && shown(w, 'panel-live'));
   w.close();
+  // v3.79: share link /live?join=CODE (live.html hands it on as /?route=live&join=CODE)
+  w = open('https://aushadhi.cprecnepal.org.np/?route=live&join=abc234', { demo: true }); await sleep(80);
+  ok('v3.79: share link opens the Live panel at /live and stores the room code for the quiz', w.location.pathname === '/live' && !/join=/.test(w.location.href) && shown(w, 'panel-live') && w.localStorage.getItem('live_join') === 'ABC234');
+  w.close();
+  w = open('https://aushadhi.cprecnepal.org.np/?route=live&join=abc234'); await sleep(80);
+  ok('v3.79: signed out → sign-in first, code kept', w.location.pathname === '/login' && w.localStorage.getItem('live_join') === 'ABC234');
+  w.document.getElementById('btn-demo').click(); await sleep(50);
+  ok('…and after sign-in the Live panel opens', w.location.pathname === '/live' && shown(w, 'panel-live'));
+  w.close();
+  w = open('https://aushadhi.cprecnepal.org.np/?route=live&join=bad!!', { demo: true }); await sleep(80);
+  ok('v3.79: a malformed code is ignored', w.localStorage.getItem('live_join') === null);
+  w.close();
   const lq = fs.readFileSync(__dirname + '/../live-quiz.html', 'utf8'), le = fs.readFileSync(__dirname + '/../assets/live-embed.js', 'utf8');
   ok('v3.74: live-quiz page has an embed mode and sends stand-alone visits to /live', lq.includes('assets/live-embed.js') && /\.embed header img/.test(lq) && /location\.replace\('\/live'/.test(le) && /target = '_top'/.test(le));
   ok('v3.74: the app may frame its own pages', /frame-src 'self'/.test(html));

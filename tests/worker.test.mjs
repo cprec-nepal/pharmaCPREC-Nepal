@@ -64,6 +64,15 @@ r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws?room=a
 ok('/live/ws routes to the room Durable Object (code upper-cased)', fwd && fwd.id === 'id-ABC234' && (await r.text()) === 'upgraded');
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws?room=bad', { headers: { Upgrade: 'websocket' } }), env);
 ok('/live/ws rejects a bad room code', r.status === 400);
+// v3.79: upcoming scheduled quizzes come from the index object, readable cross-origin only from our site
+let ixSeen = null;
+const ixEnv = { LIVE_ROOM: { idFromName: (n) => 'id-' + n, get: (id) => ({ fetch: async (u) => { ixSeen = { id, u: String(u.url || u) }; return new Response('{"quizzes":[{"code":"AAA111"}]}'); } }) } };
+r = await w.fetch(new Request('https://pharmacprec-nepal.mthapaliya0512.workers.dev/live/ws/upcoming', { headers: { Origin: 'https://aushadhi.cprecnepal.org.np' } }), ixEnv);
+ok('/live/ws/upcoming reads the index object (no-store, CORS for our site)', ixSeen && ixSeen.id === 'id-__index__' && /\/index\/list$/.test(ixSeen.u) && (await r.json()).quizzes[0].code === 'AAA111' && r.headers.get('cache-control') === 'no-store' && r.headers.get('access-control-allow-origin') === 'https://aushadhi.cprecnepal.org.np');
+r = await w.fetch(new Request('https://pharmacprec-nepal.mthapaliya0512.workers.dev/live/ws/upcoming', { headers: { Origin: 'https://evil.example' } }), ixEnv);
+ok('/live/ws/upcoming: no CORS for other sites', !r.headers.get('access-control-allow-origin'));
+r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws/upcoming', { method: 'POST' }), ixEnv);
+ok('/live/ws/upcoming: index cannot be written from outside', r.status !== 200 || !/quizzes/.test(await r.text()));
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/create', { method: 'POST' }), env);
 const rc = await r.json();
 ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.headers.get('cache-control') === 'no-store');

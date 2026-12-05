@@ -58,6 +58,17 @@
  * only on their own row (null for everybody else); hosts and admins get every
  * name. participant-joined/left carry the name only for admins.
  *                   | room-closed {message} | error {message} | pong
+ *
+ * v3.79 — scheduled, self-running quizzes.
+ *   Client → Server: schedule {questions, durationMs, startAt, title, revealMs, listed}
+ *                   | unschedule | start {…, auto, revealMs} (questions optional once scheduled)
+ *   Server → Client: scheduled {schedule} | unscheduled; `joined` carries `schedule`;
+ *                   time-up carries `nextInMs` when the room runs itself.
+ * A scheduled room keeps its questions in storage, starts itself at startAt
+ * (alarm), shows each answer for revealMs and moves on, then ends with the
+ * results — nobody needs to keep a browser open. Listed rooms appear in an
+ * index (a LiveRoom named "__index__", reached only from inside the Worker)
+ * that GET /live/ws/upcoming reads.
  */
 
 const PHASE_LOBBY = 'lobby';
@@ -75,6 +86,10 @@ const EMPTY_GRACE_MS = 10 * 60000;     // wipe 10 min after everyone has left
 const RESULTS_KEEP_MS = 30 * 60000;    // results stay viewable for 30 min
 const AUTH_WINDOW_MS = 20000;          // a socket must sign in within 20 s
 const LATE_GRACE_MS = 500;             // answers this late still count (alarm jitter)
+const SCHEDULE_MIN_LEAD_MS = 30000;    // v3.79: schedule at least 30 s ahead…
+const SCHEDULE_MAX_AHEAD_MS = 60 * 86400000; // …and at most 60 days ahead
+const DEFAULT_REVEAL_MS = 8000;        // self-running rooms show each answer for 8 s
+export const INDEX_NAME = '__index__'; // the upcoming-quizzes index (never a valid room code)
 
 // Keep in sync with FALLBACK_UPSTREAM in worker.js (env.UPSTREAM_URL wins).
 const API_FALLBACK_ =
@@ -98,6 +113,7 @@ export class LiveRoom {
       phase: PHASE_LOBBY, currentIndex: -1, total: 0,
       durationMs: DEFAULT_QUESTION_MS, startTs: 0, deadline: 0,
       hostPid: null, expiresAt: 0,
+      code: '', title: '', scheduledAt: 0, auto: false, revealMs: DEFAULT_REVEAL_MS, nextAt: 0, listed: false,
     };
     this.questions = [];
     /** @type {Map<string, {name:string, score:number, answered:boolean, lastOption:number|null, lastCorrect:boolean|null}>} */
@@ -156,6 +172,7 @@ export class LiveRoom {
     if (request.headers.get('Upgrade') === 'websocket') {
       return this.connect_(request, url);
     }
+    if (url.pathname.startsWith('/index/')) return this.indexFetch_(request, url);
     if (url.pathname.endsWith('/info')) {
       return json_({
         phase: this.meta.phase,
@@ -173,14 +190,15 @@ export class LiveRoom {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
-    await this.accept_(server, url.searchParams.get('role'));
+    await this.accept_(server, url.searchParams.get('role'), url.searchParams.get('room'));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   // Everything after the upgrade (split out so tests can drive it with a mock socket).
-  async accept_(ws, wantRole) {
+  async accept_(ws, wantRole, code) {
     await this.ready;
-    ws.serializeAttachment({ want: wantRole === 'host' ? 'host' : 'participant', at: this.now() });
+    code = String(code || '').toUpperCase();
+    ws.serializeAttachment({ want: wantRole === 'host' ? 'host' : 'participant', at: this.now(), code: /^[A-Z0-9]{6}$/.test(code) ? code : '' });
     this.send_(ws, { type: 'hello', needAuth: true });
     await this.armAlarm_();
   }
@@ -200,6 +218,8 @@ export class LiveRoom {
       case 'answer':  return this.handleAnswer_(ws, att, data);
       case 'next':    return this.handleNext_(ws, att);
       case 'end':     return this.handleEnd_(ws, att);
+      case 'schedule':   return this.handleSchedule_(ws, att, data);
+      case 'unschedule': return this.handleUnschedule_(ws, att);
       case 'leave':   try { ws.close(1000, 'leave'); } catch {} return;
       default:        return this.send_(ws, { type: 'error', message: 'unknown message: ' + String(data.type).slice(0, 20) });
     }
@@ -224,7 +244,8 @@ export class LiveRoom {
         }
       }
     }
-    if (this.meta.expiresAt && !this.authed_(ws).length) {
+    const runsItself = (this.meta.phase === PHASE_LOBBY && this.meta.scheduledAt) || (this.meta.phase === PHASE_PLAYING && this.meta.auto);
+    if (this.meta.expiresAt && !this.authed_(ws).length && !runsItself) {
       this.meta.expiresAt = Math.min(this.meta.expiresAt, this.now() + EMPTY_GRACE_MS);
       await this.saveMeta_();
     }
@@ -252,6 +273,7 @@ export class LiveRoom {
 
     const pid = await pidOf_(email);
     const name = sanitizeName_(v.name || email.split('@')[0]);
+    if (att.code && !this.meta.code) this.meta.code = att.code;
     let role = 'participant', notice = null;
     if (this.meta.hostPid === pid) {
       role = 'host';                                       // the host never plays in their own room
@@ -279,7 +301,7 @@ export class LiveRoom {
     }
     this.meta.expiresAt = this.meta.phase === PHASE_RESULTS
       ? Math.max(this.meta.expiresAt, this.now() + 5 * 60000)
-      : this.now() + ROOM_IDLE_MS;
+      : this.keepUntil_(this.now() + ROOM_IDLE_MS);
     await this.saveMeta_();
 
     this.send_(ws, {
@@ -287,6 +309,7 @@ export class LiveRoom {
       currentIndex: this.meta.currentIndex, total: this.meta.total,
       participantCount: this.participantCount_(), yourScore: p ? p.score : 0, notice,
       yourStats: p ? statsOf_(p) : null, yourStreak: p ? p.streak || 0 : null,
+      schedule: this.scheduleInfo_(), auto: !!this.meta.auto,
     });
     if (role === 'host') {
       this.sendRoster_(ws);
@@ -316,10 +339,19 @@ export class LiveRoom {
   async handleStart_(ws, att, data) {
     if (att.role !== 'host') return this.send_(ws, { type: 'error', message: 'only the host can start' });
     if (this.meta.phase !== PHASE_LOBBY) return this.send_(ws, { type: 'error', message: 'quiz already started' });
-    const qs = (Array.isArray(data.questions) ? data.questions : [])
-      .slice(0, MAX_QUESTIONS).map(normalizeQuestion_)
-      .filter(q => q.question && q.options.length >= 2 && q.answer >= 0 && q.answer < q.options.length);
+    let qs = cleanQuestions_(data.questions);
+    // v3.79: a scheduled room already holds its questions — "Start now" needs none
+    if (!qs.length && this.meta.scheduledAt && this.questions.length) qs = this.questions;
     if (!qs.length) return this.send_(ws, { type: 'error', message: 'no questions provided' });
+    if (data.durationMs) this.meta.durationMs = clamp_(Number(data.durationMs) || DEFAULT_QUESTION_MS, 5000, 120000);
+    if ('auto' in data) this.meta.auto = !!data.auto;
+    if (data.revealMs) this.meta.revealMs = clamp_(Number(data.revealMs) || DEFAULT_REVEAL_MS, 3000, 30000);
+    await this.begin_(qs);
+  }
+
+  // v3.79: start the quiz (host's Start, or the schedule alarm)
+  async begin_(qs) {
+    if (this.meta.scheduledAt) { this.meta.scheduledAt = 0; await this.unlist_(); }
     this.questions = qs;
     const entries = {};
     qs.forEach((q, i) => { entries[qkey_(i)] = q; });
@@ -329,7 +361,6 @@ export class LiveRoom {
     }
     await this.putMany_(entries);
     this.meta.total = qs.length;
-    this.meta.durationMs = clamp_(Number(data.durationMs) || DEFAULT_QUESTION_MS, 5000, 120000);
     this.meta.phase = PHASE_PLAYING;
     this.meta.currentIndex = 0;
     await this.sendQuestion_();
@@ -343,6 +374,96 @@ export class LiveRoom {
     await this.sendQuestion_();
   }
 
+  // ── v3.79: scheduling ──
+  async handleSchedule_(ws, att, data) {
+    if (att.role !== 'host') return this.send_(ws, { type: 'error', message: 'only the host can schedule' });
+    if (this.meta.phase !== PHASE_LOBBY) return this.send_(ws, { type: 'error', message: 'quiz already started' });
+    let qs = cleanQuestions_(data.questions);
+    if (!qs.length && this.meta.scheduledAt) qs = this.questions;        // only moving the time / title
+    if (!qs.length) return this.send_(ws, { type: 'error', message: 'no questions provided' });
+    const now = this.now(), startAt = Math.round(Number(data.startAt) || 0);
+    if (startAt < now + SCHEDULE_MIN_LEAD_MS) return this.send_(ws, { type: 'error', message: 'Pick a start time at least 1 minute from now.' });
+    if (startAt > now + SCHEDULE_MAX_AHEAD_MS) return this.send_(ws, { type: 'error', message: 'Pick a start time within the next 60 days.' });
+    this.questions = qs;
+    const entries = {};
+    qs.forEach((q, i) => { entries[qkey_(i)] = q; });
+    const old = await this.state.storage.list({ prefix: 'q:' });
+    for (const k of old.keys()) if (!(k in entries)) await this.state.storage.delete(k);
+    await this.putMany_(entries);
+    Object.assign(this.meta, {
+      total: qs.length, scheduledAt: startAt, auto: true,
+      title: String(data.title || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || 'Live quiz',
+      durationMs: clamp_(Number(data.durationMs) || DEFAULT_QUESTION_MS, 5000, 120000),
+      revealMs: clamp_(Number(data.revealMs) || DEFAULT_REVEAL_MS, 3000, 30000),
+      listed: data.listed !== false,
+    });
+    this.meta.expiresAt = this.keepUntil_(now + ROOM_IDLE_MS);
+    await this.saveMeta_();
+    if (this.meta.listed) await this.list_(); else await this.unlist_();
+    this.broadcast_({ type: 'scheduled', schedule: this.scheduleInfo_() });
+    await this.armAlarm_();
+  }
+  async handleUnschedule_(ws, att) {
+    if (att.role !== 'host' || this.meta.phase !== PHASE_LOBBY || !this.meta.scheduledAt) return;
+    this.meta.scheduledAt = 0;
+    this.meta.auto = false;
+    this.meta.expiresAt = this.now() + ROOM_IDLE_MS;
+    await this.saveMeta_();
+    await this.unlist_();
+    this.broadcast_({ type: 'unscheduled' });
+    await this.armAlarm_();
+  }
+  scheduleInfo_() {
+    if (!this.meta.scheduledAt) return null;
+    return {
+      code: this.meta.code, title: this.meta.title, startAt: this.meta.scheduledAt,
+      startsInMs: Math.max(0, this.meta.scheduledAt - this.now()), total: this.meta.total,
+      durationMs: this.meta.durationMs, revealMs: this.meta.revealMs, listed: !!this.meta.listed,
+    };
+  }
+  // a scheduled room must not be cleaned up before it has run
+  keepUntil_(t) {
+    return this.meta.phase === PHASE_LOBBY && this.meta.scheduledAt ? Math.max(t, this.meta.scheduledAt + ROOM_IDLE_MS) : t;
+  }
+  index_() {
+    const ns = this.env.LIVE_ROOM;
+    return ns && this.meta.code ? ns.get(ns.idFromName(INDEX_NAME)) : null;
+  }
+  async list_() {
+    const ix = this.index_(); if (!ix) return;
+    const e = this.scheduleInfo_();
+    try { await ix.fetch('https://index/index/put', { method: 'POST', body: JSON.stringify({ code: e.code, title: e.title, startAt: e.startAt, total: e.total, durationMs: e.durationMs }) }); } catch (err) { console.error('index put', err); }
+  }
+  async unlist_() {
+    const ix = this.index_(); if (!ix) return;
+    try { await ix.fetch('https://index/index/remove', { method: 'POST', body: JSON.stringify({ code: this.meta.code }) }); } catch (err) { console.error('index remove', err); }
+  }
+  // The index instance: upcoming listed quizzes, keyed by room code.
+  async indexFetch_(request, url) {
+    const st = this.state.storage, now = this.now();
+    if (url.pathname === '/index/put' && request.method === 'POST') {
+      const e = await request.json();
+      if (!/^[A-Z0-9]{6}$/.test(e.code || '')) return json_({ error: 'bad code' }, 400);
+      await st.put('i:' + e.code, { code: e.code, title: String(e.title || '').slice(0, 80), startAt: Number(e.startAt) || 0, total: Number(e.total) || 0, durationMs: Number(e.durationMs) || 0 });
+      return json_({ ok: true });
+    }
+    if (url.pathname === '/index/remove' && request.method === 'POST') {
+      const e = await request.json();
+      await st.delete('i:' + String(e.code || ''));
+      return json_({ ok: true });
+    }
+    if (url.pathname === '/index/list') {
+      const all = await st.list({ prefix: 'i:' }), out = [];
+      for (const [k, e] of all) {
+        if (e.startAt < now - 60000) { await st.delete(k); continue; }    // started (or missed) → gone
+        out.push(Object.assign({}, e, { startsInMs: e.startAt - now }));
+      }
+      out.sort((a, b) => a.startAt - b.startAt);
+      return json_({ quizzes: out.slice(0, 50) });
+    }
+    return json_({ error: 'not found' }, 404);
+  }
+
   async handleEnd_(ws, att) {
     if (att.role !== 'host') return;
     await this.endQuiz_();
@@ -352,6 +473,7 @@ export class LiveRoom {
     if (this.meta.phase === PHASE_RESULTS) return;
     this.meta.phase = PHASE_RESULTS;
     this.meta.deadline = 0;
+    this.meta.nextAt = 0;
     this.meta.expiresAt = this.now() + RESULTS_KEEP_MS;
     await this.saveMeta_();
     for (const [ws, a] of this.authed_()) this.send_(ws, this.resultsMsg_(a));
@@ -407,6 +529,7 @@ export class LiveRoom {
     await this.putMany_(changed);
     const now = this.now();
     this.meta.startTs = now;
+    this.meta.nextAt = 0;
     this.meta.deadline = now + this.meta.durationMs;
     this.meta.expiresAt = now + ROOM_IDLE_MS;
     await this.saveMeta_();
@@ -418,6 +541,7 @@ export class LiveRoom {
     if (this.meta.phase !== PHASE_PLAYING || !this.meta.deadline) return;
     this.meta.deadline = 0;
     this.meta.expiresAt = this.now() + ROOM_IDLE_MS;
+    if (this.meta.auto) this.meta.nextAt = this.now() + this.meta.revealMs;   // v3.79: runs itself
     await this.saveMeta_();
     // v3.78: everyone in the room who did not answer gets an "incorrect" (unanswered)
     const changed = {};
@@ -452,6 +576,7 @@ export class LiveRoom {
       yourAnswer: p ? p.lastOption : null, yourCorrect: p ? !!p.lastCorrect : null,
       yourScore: p ? p.score : null, yourRank: p ? ranked.findIndex(r => r.pid === a.pid) + 1 : null,
       yourPoints: p ? p.lastPoints || 0 : null, yourStreak: p ? p.streak || 0 : null, yourStats: p ? statsOf_(p) : null,
+      nextInMs: this.meta.auto && this.meta.nextAt ? Math.max(0, this.meta.nextAt - this.now()) : null,
     };
   }
   resultsMsg_(a) {
@@ -478,6 +603,8 @@ export class LiveRoom {
     if (!st || !st.setAlarm) return;
     const times = [];
     if (this.meta.phase === PHASE_PLAYING && this.meta.deadline) times.push(this.meta.deadline);
+    if (this.meta.phase === PHASE_PLAYING && this.meta.auto && this.meta.nextAt) times.push(this.meta.nextAt);
+    if (this.meta.phase === PHASE_LOBBY && this.meta.scheduledAt) times.push(this.meta.scheduledAt);
     if (this.meta.expiresAt) times.push(this.meta.expiresAt);
     for (const ws of this.sockets_()) {
       if (ws === exclude) continue;
@@ -500,11 +627,20 @@ export class LiveRoom {
       }
     }
     if (this.meta.expiresAt && now >= this.meta.expiresAt) return this.wipe_();
-    if (this.meta.phase === PHASE_PLAYING && this.meta.deadline && now >= this.meta.deadline) await this.timeUp_();
+    if (this.meta.phase === PHASE_LOBBY && this.meta.scheduledAt && now >= this.meta.scheduledAt && this.questions.length) {
+      await this.begin_(this.questions);                                  // v3.79: scheduled start
+    } else if (this.meta.phase === PHASE_PLAYING && this.meta.deadline && now >= this.meta.deadline) {
+      await this.timeUp_();
+    } else if (this.meta.phase === PHASE_PLAYING && this.meta.auto && !this.meta.deadline && this.meta.nextAt && now >= this.meta.nextAt) {
+      this.meta.nextAt = 0;
+      this.meta.currentIndex += 1;
+      if (this.meta.currentIndex >= this.meta.total) await this.endQuiz_(); else await this.sendQuestion_();
+    }
     await this.armAlarm_();
   }
 
   async wipe_() {
+    if (this.meta.scheduledAt) await this.unlist_();
     for (const ws of this.sockets_()) {
       this.send_(ws, { type: 'room-closed', message: 'This live quiz room has closed.' });
       try { ws.serializeAttachment({ refused: true }); ws.close(4000, 'Room closed'); } catch {}
@@ -605,6 +741,10 @@ export function randId_(n) {
 export function sanitizeName_(raw) {
   const s = String(raw).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
   return s || 'Anonymous';
+}
+export function cleanQuestions_(list) {
+  return (Array.isArray(list) ? list : []).slice(0, MAX_QUESTIONS).map(normalizeQuestion_)
+    .filter(q => q.question && q.options.length >= 2 && q.answer >= 0 && q.answer < q.options.length);
 }
 export function normalizeQuestion_(q) {
   q = q || {};
