@@ -59,7 +59,7 @@ The test `tests/google-login.e2e.cjs` fails if the two files hold different IDs.
 The backend now asks Google whether each sign-in token is genuine. This uses `UrlFetchApp`, so Apps Script asks for one new permission: **"Connect to an external service"**.
 
 1. Open the Apps Script editor, select all of **Code.gs**, and paste the new `Code.gs`.
-2. In the toolbar function list, choose **`diagnose`**, or any function, and click **Run ▶**.
+2. In the toolbar function list, choose **`authorizeGoogleSignIn`** and click **Run ▶**. The log should say "OK — Google can be reached".
 3. When asked, choose **Review permissions** → your account → **Advanced** → **Go to … (unsafe)** → **Allow**.
 4. Click **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy**.
 5. Check it: open `…/exec?type=diagnose`. It should show `"version":"3.83"` and `"googleSignIn":true`.

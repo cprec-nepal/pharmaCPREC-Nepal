@@ -2305,3 +2305,18 @@ function deleteAllUploadedPdfs() {
   Logger.log("deleteAllUploadedPdfs done — removed " + report.library + " library entries and " + report.chunks + " chunk rows. Headers kept.");
   return report;
 }
+
+/* =========================================
+   GOOGLE SIGN-IN PERMISSION (v3.85, editor-run only)
+   Google sign-in checks each sign-in with Google (UrlFetchApp), which needs
+   the "Connect to an external service" permission. Select this function in
+   the toolbar dropdown → Run ▶ → Review permissions → Allow. The log then
+   says whether Google can be reached. Not reachable through the web API.
+   ========================================= */
+function authorizeGoogleSignIn() {
+  const res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo?id_token=test", { muteHttpExceptions: true });
+  const ok = res.getResponseCode() === 400; // 400 = Google answered ("invalid token") → connection works
+  Logger.log(ok ? "OK — Google can be reached. Client ID: " + (googleClientId_() || "(missing!)") + ". Google sign-in is ready."
+                : "Unexpected answer from Google: HTTP " + res.getResponseCode());
+  return ok;
+}
