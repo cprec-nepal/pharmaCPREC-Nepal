@@ -455,6 +455,11 @@
     else if (location.hash === '#join') showJoin();
     else showRoles();
   }
+  // v3.74: the dashboard's "Host a live quiz" button sets #host on the embedded page
+  window.addEventListener('hashchange', function () {
+    if ((ws && ws.readyState <= 1) || !session().token) return;   // never interrupt a running room
+    if (location.hash === '#host') showHost(); else if (location.hash === '#join') showJoin();
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   // Exposed for tests only.

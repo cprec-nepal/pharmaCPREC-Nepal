@@ -60,7 +60,9 @@ live-quiz/
 │   ├── liveroom.mjs     LiveRoom Durable Object (storage-backed, sign-in, alarms)
 │   └── worker.js        your existing proxy + /live/create + /live/ws + live-quiz assets
 ├── wrangler.toml        LIVE_ROOM binding + migration
-├── live-quiz.html       client page (host + participant) — markup only, strict CSP
+├── live-quiz.html       client page (host + participant) — markup only, strict CSP;
+│                        since v3.74 shown inside the dashboard at /live (embed mode,
+│                        assets/live-embed.js); /live-quiz?standalone = full page
 ├── live-quiz.js         client logic (sign-in, reconnect, countdown, Excel upload)
 ├── live-quiz.css        compiled Tailwind (only the classes the page uses)
 ├── xlsx-rows.js         .xlsx / .csv → rows (uses vendor/jszip.min.js; replaces SheetJS)
