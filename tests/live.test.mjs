@@ -564,7 +564,7 @@ test('v3.79 schedule: validated, listed, kept alive with nobody online, starts i
   const q1 = last(sita, 'question');
   assert.equal(q1.question, 'Q1');
   assert.equal(q1.durationMs, 20000);
-  assert.deepEqual((await world.list()).quizzes, [], 'started quizzes leave the upcoming list');
+  assert.deepEqual((await world.list()).quizzes.map(q => [q.code, q.state]), [['SCH123', 'live']], 'v3.82: a listed quiz stays on the public list while it runs, marked live');
 
   await send(room, sita, { type: 'answer', index: 0, option: 1 });
   await send(room, ram, { type: 'answer', index: 0, option: 0 });       // all answered → time-up
@@ -606,7 +606,9 @@ test('v3.79 schedule: unlisted rooms stay off the list; move the time; cancel; s
   await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 600000 });
   await send(room, host, { type: 'start' });                            // "Start now" with the stored questions
   assert.equal(last(host, 'question').question, 'Q1');
-  assert.deepEqual((await world.list()).quizzes, []);
+  assert.deepEqual((await world.list()).quizzes.map(q => q.state), ['live'], 'v3.82: listed → shown as live');
+  await send(room, host, { type: 'end' });
+  assert.deepEqual((await world.list()).quizzes, [], 'finished quizzes leave the public list');
 
   const room2 = await world.obj('GON345');
   const h2 = await connect(room2, 'admin@cprecnepal.org.np', { role: 'host', code: 'GON345' });
@@ -766,7 +768,7 @@ test('v3.81 index: scheduled → live → done → gone; public list unchanged; 
   const h3 = await connect(now, 'admin@cprecnepal.org.np', { role: 'host', code: 'NOW333' });
 
   assert.deepEqual((await world.list()).quizzes.map(q => q.code), ['PUB111'], 'public list: listed + upcoming only');
-  assert.deepEqual(Object.keys((await world.list()).quizzes[0]).sort(), ['code', 'durationMs', 'startAt', 'startsInMs', 'title', 'total'], 'public rows carry nothing new');
+  assert.deepEqual(Object.keys((await world.list()).quizzes[0]).sort(), ['code', 'durationMs', 'startAt', 'startsInMs', 'state', 'title', 'total'], 'public rows: + state only (no guests flag, no expiry)');
   let a = (await all()).quizzes;
   assert.deepEqual(a.map(q => [q.code, q.state, q.listed, q.allowGuests]), [['PUB111', 'scheduled', true, false], ['LNK222', 'scheduled', false, true]], 'admins: link-only too; a lobby nobody scheduled is not listed');
 
@@ -779,12 +781,13 @@ test('v3.81 index: scheduled → live → done → gone; public list unchanged; 
   T += 3600000; await pub.alarm();                                         // scheduled start, nobody online
   a = (await all()).quizzes;
   assert.equal(a.find(q => q.code === 'PUB111').state, 'live', 'self-started quiz → live');
-  assert.ok(!(await world.list()).quizzes.some(q => q.code === 'PUB111'), '…and off the public list');
+  assert.equal((await world.list()).quizzes.find(q => q.code === 'PUB111').state, 'live', 'v3.82: …and shown to everyone as live');
   const sita = await connect(pub, 'sita@example.com', { code: 'PUB111' });
   // run it to the end by itself
   for (let i = 0; i < 12 && pub.meta.phase !== 'results'; i++) { T = Math.max(T, (await pub.state.storage.getAlarm()) || T); await pub.alarm(); }
   assert.equal(pub.meta.phase, 'results');
   a = (await all()).quizzes;
+  assert.ok(!(await world.list()).quizzes.some(q => q.code === 'PUB111'), 'finished → off the public list');
   const done = a.find(q => q.code === 'PUB111');
   assert.equal(done.state, 'done');
   assert.equal(done.until, pub.meta.expiresAt, 'kept while the results are');
@@ -814,4 +817,55 @@ test('v3.81 index: entries whose room vanished are dropped after their time', as
   await put({ code: 'BAD333', startAt: T + 60000, state: 'weird', until: T + 999999, listed: true });
   const a = (await (await world.obj(INDEX_NAME)).fetch(new Request('https://index/index/list?all=1'))).json();
   assert.deepEqual((await a).quizzes.map(q => [q.code, q.state]), [['LIV111', 'live'], ['BAD333', 'scheduled']]);
+});
+
+// ── v3.82: everyone sees what is on — open ("Start now") and live rooms on the public list ──
+test('v3.82 "Start now" rooms: listed + title via settings → open → live → gone; unlisted stay private', async () => {
+  const world = await makeWorld();
+  const room = await world.obj('OPN111');
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host', code: 'OPN111' });
+  assert.equal(last(host, 'joined').listed, false);
+  await send(room, host, { type: 'settings', listed: true, title: '  Class   test \u0007', allowGuests: true });
+  assert.deepEqual([last(host, 'settings').listed, last(host, 'settings').title], [true, 'Class test']);
+  let pub = (await world.list()).quizzes;
+  assert.deepEqual(pub.map(q => [q.code, q.state, q.title]), [['OPN111', 'open', 'Class test']], 'open room is on the public list');
+  const sita = await connect(room, 'sita@example.com', { code: 'OPN111' });
+  assert.equal(last(sita, 'joined').listed, undefined, 'players are not sent the room settings');
+  assert.equal(last(sita, 'joined').title, 'Class test');
+  const priv = await world.obj('PRV222');
+  const h2 = await connect(priv, 'admin@cprecnepal.org.np', { role: 'host', code: 'PRV222' });
+  await send(priv, h2, { type: 'settings', listed: false, allowGuests: true });
+  await send(priv, h2, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  pub = (await world.list()).quizzes;
+  assert.deepEqual(pub.map(q => [q.code, q.state]), [['OPN111', 'live']], 'running listed room → live; unlisted one stays private');
+  await send(room, host, { type: 'settings', title: 'Too late' });
+  assert.equal(last(host, 'settings').title, 'Class test', 'title fixed once started');
+  await send(room, host, { type: 'settings', listed: false });
+  assert.deepEqual((await world.list()).quizzes, [], 'host can hide a running quiz');
+  await send(room, host, { type: 'settings', listed: true });
+  await send(room, host, { type: 'end' });
+  assert.deepEqual((await world.list()).quizzes, [], 'finished → gone from the public list');
+  await send(room, sita, { type: 'settings', listed: true });
+  assert.match(last(sita, 'error').message, /only the host/);
+});
+
+test('v3.82 public list order: live, open, then scheduled (soonest first); cancelled schedule leaves it', async () => {
+  const world = await makeWorld();
+  const ix = await world.obj(INDEX_NAME);
+  const put = (e) => ix.fetch(new Request('https://index/index/put', { method: 'POST', body: JSON.stringify(e) }));
+  await put({ code: 'SCH222', startAt: T + 7200000, state: 'scheduled', until: T + 9e6, listed: true });
+  await put({ code: 'SCH111', startAt: T + 3600000, state: 'scheduled', until: T + 9e6, listed: true });
+  await put({ code: 'OPN333', startAt: T - 60000, state: 'open', until: T + 9e6, listed: true });
+  await put({ code: 'LIV444', startAt: T - 600000, state: 'live', until: T + 9e6, listed: true });
+  await put({ code: 'DON555', startAt: T - 600000, state: 'done', until: T + 9e6, listed: true });
+  await put({ code: 'HID666', startAt: T - 600000, state: 'live', until: T + 9e6, listed: false });
+  assert.deepEqual((await world.list()).quizzes.map(q => q.code), ['LIV444', 'OPN333', 'SCH111', 'SCH222']);
+
+  const room = await world.obj('CAN777');
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host', code: 'CAN777' });
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 600000 });
+  assert.ok((await world.list()).quizzes.some(q => q.code === 'CAN777'));
+  await send(room, host, { type: 'unschedule' });
+  assert.ok(!(await world.list()).quizzes.some(q => q.code === 'CAN777'), 'cancelled → not shown as open');
 });

@@ -5,6 +5,14 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.82 — 2026-12-06 · Everyone sees scheduled and live quizzes
+
+- **Dashboard card "📡 Live & upcoming quizzes".** Every signed-in student sees what is on: **● Live now** quizzes (**Join now**), rooms that are **open and starting soon** (**Join**), and **scheduled** ones with date, time and "in 3 h" (**Open** for the waiting room). It refreshes every 30 seconds, shows up to 4, and has a **See all →** link to the Live page.
+- **Menu badge.** While a quiz is running, the **Live Quiz** item in the menu shows a red **● LIVE** instead of "NEW", so phone users see it straight away.
+- **Live page list for students** now shows live and open quizzes too, not only upcoming ones: live first, then open, then scheduled.
+- **"Start now" quizzes can be listed too.** Title and **Show on the "Live & upcoming quizzes" list** now apply to both Start now and Schedule (ticked by default). Inside the room there is a switch to hide or show it at any time. Untick it for a class-only quiz shared by code or link.
+- A listed quiz stays on the list while it runs and leaves it when it ends. Cancelling a schedule takes it off the list.
+
 ## v3.81 — 2026-12-06 · Manage live quizzes from anywhere
 
 - **The Manage button stays.** Admins now see every live quiz on the Live page — **● Live now**, upcoming and **✓ Finished** — not just the ones that have not started yet. Running quizzes have **Manage (live)** (watch, next question, end early, guests on/off). Finished ones have **📊 Results** (leaderboard and the CSV download) until the room is deleted, 30 minutes after the results.

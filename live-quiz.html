@@ -15,7 +15,7 @@
 <meta name="robots" content="noindex" />
 <title>Aushadhi Live Quiz</title>
 <link rel="icon" href="favicon.ico" />
-<link rel="stylesheet" href="live-quiz.css?v=3.81" />
+<link rel="stylesheet" href="live-quiz.css?v=3.82" />
 <style>
   body { font-family: 'Segoe UI', system-ui, sans-serif; }
   .brand { background: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); }
@@ -122,6 +122,7 @@
   .lq-upcoming .info{flex:1 1 14rem;min-width:0}.lq-upcoming .t{font-weight:700;color:#0f172a}.lq-upcoming .w{font-size:.8rem;color:#475569}
   .lq-state{display:inline-block;margin-left:.4rem;border-radius:999px;font-size:.68rem;font-weight:700;padding:.05rem .45rem;vertical-align:middle}
   .lq-state.live{background:#fee2e2;color:#b91c1c;animation:lqBlink 1.6s ease-in-out infinite}.lq-state.done{background:#e0f2fe;color:#075985}
+  .lq-state.open{background:#dcfce7;color:#166534}.lq-upcoming li[data-state="open"]{border-color:#86efac}
   .lq-state.lock{background:#f1f5f9;color:#475569}.lq-state.guests{background:#fef3c7;color:#92400e}
   .lq-upcoming li[data-state="live"]{border-color:#fca5a5;background:#fff7f7}.lq-upcoming li[data-state="done"]{background:#f8fafc}
   @keyframes lqBlink{50%{opacity:.55}}
@@ -142,18 +143,18 @@
      cached old stylesheet (GitHub Pages lets browsers keep files for 10 min).
      JSZip (already vendored for the PPTX viewer) unzips .xlsx; xlsx-rows.js reads the sheet;
      quiz-parser.js turns rows into questions. The host's file never leaves the device. -->
-<script src="assets/clean-url.js?v=3.81"></script>
-<script src="assets/live-embed.js?v=3.81"></script>
+<script src="assets/clean-url.js?v=3.82"></script>
+<script src="assets/live-embed.js?v=3.82"></script>
 <style>/* v3.74 embed mode: inside the dashboard */
 .embed body{background:transparent!important;min-height:0!important}
 .embed body>div{max-width:none;margin:0;padding:0 0 4px;min-height:0!important}
 .embed header img,.embed header .shrink-0>a,.embed footer{display:none!important}
 .embed header>a{pointer-events:none}
 </style>
-<script src="vendor/jszip.min.js?v=3.81" defer></script>
-<script src="xlsx-rows.js?v=3.81" defer></script>
-<script src="quiz-parser.js?v=3.81" defer></script>
-<script src="live-quiz.js?v=3.81" defer></script>
+<script src="vendor/jszip.min.js?v=3.82" defer></script>
+<script src="xlsx-rows.js?v=3.82" defer></script>
+<script src="quiz-parser.js?v=3.82" defer></script>
+<script src="live-quiz.js?v=3.82" defer></script>
 </head>
 <body class="page-bg text-slate-800 min-h-screen">
 <div class="max-w-3xl mx-auto p-4 sm:p-6 min-h-screen flex flex-col">
@@ -213,7 +214,7 @@
       </button>
     </div>
     <div id="upcoming-wrap" class="hidden" style="margin-top:1.5rem">
-      <h3 id="upcoming-title" class="text-base font-semibold mb-2">📅 Upcoming live quizzes</h3>
+      <h3 id="upcoming-title" class="text-base font-semibold mb-2">📡 Live &amp; upcoming quizzes</h3>
       <ul id="upcoming" class="lq-upcoming"></ul>
     </div>
   </section>
@@ -253,13 +254,15 @@
           <label class="lq-mode"><input type="radio" name="run-mode" value="now" checked /><span><b>Start now</b><small>Open a room and start it when people have joined</small></span></label>
           <label class="lq-mode"><input type="radio" name="run-mode" value="schedule" /><span><b>Schedule for later</b><small>Starts and runs by itself at the chosen time</small></span></label>
         </div>
-        <div id="sched-fields" class="hidden lq-sched-form">
+        <div class="lq-sched-form">
           <label for="sched-title">Title</label>
           <input id="sched-title" maxlength="80" placeholder="e.g. Pharmacology mock test" />
+        </div>
+        <div id="sched-fields" class="hidden lq-sched-form">
           <label for="sched-at">Date &amp; time <span id="sched-tz" class="lq-muted"></span></label>
           <input id="sched-at" type="datetime-local" />
-          <label class="lq-check"><input type="checkbox" id="sched-listed" checked /> Show on the “Upcoming live quizzes” list (untick: only people with the link can find it)</label>
         </div>
+        <label class="lq-check mb-2"><input type="checkbox" id="sched-listed" checked /> Show on the “Live &amp; upcoming quizzes” list — students see it on their dashboard and can join (untick: only people with the code or link)</label>
         <label class="lq-check mb-3"><input type="checkbox" id="host-guests" checked /> Allow guests with the link — they join with full name + email, no account (guests skip premium access)</label>
         <div class="flex flex-wrap items-center gap-3 mb-3">
           <label id="auto-wrap" class="lq-check"><input type="checkbox" id="host-auto" /> Go to the next question automatically</label>
@@ -290,6 +293,7 @@
           </div>
         </div>
         <div id="host-share" class="lq-share mb-3"></div>
+        <label class="lq-check mb-1"><input type="checkbox" id="room-listed" /> Show on the “Live &amp; upcoming quizzes” list (students can find and join it)</label>
         <label class="lq-check mb-2"><input type="checkbox" id="room-guests" /> Guests with the link can join (name + email, no account)</label>
         <div class="lq-chips mb-3">
           <span class="lq-chip"><b id="host-count">0</b> online</span>
@@ -386,7 +390,7 @@
   </section>
 
   <footer class="mt-auto pt-10 pb-2 text-center text-xs text-slate-400">
-    © CPREC Nepal · Aushadhi License Hub · v3.81 ·
+    © CPREC Nepal · Aushadhi License Hub · v3.82 ·
     <a href="privacy" class="hover:text-emerald-600">Privacy</a> ·
     <a href="terms" class="hover:text-emerald-600">Terms</a>
   </footer>
