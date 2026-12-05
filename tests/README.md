@@ -8,6 +8,7 @@ node tests/worker.test.mjs       # Cloudflare Worker routing (assets, POST→302
 npm i --no-save jsdom && node tests/frontend.e2e.cjs   # index.html: XSS escaping, POST logins, quiz flow, CSP/footer/terms/2FA/quiz cap
 node tests/live-client.e2e.cjs   # live quiz connection (own domain first, workers.dev fallback) + game screens, private board (v3.78), share links, scheduling, upcoming list (v3.79), guest join form + host CSV (v3.80), admins' manage list (v3.81), live/open on the list + dashboard card and menu badge (v3.82)
 node tests/routes.e2e.cjs   # clean addresses: /login, /dashboard, /history …, admin sub-pages, route pages, service worker, live quiz
+node tests/google-login.e2e.cjs  # "Continue with Google" (v3.83): button, POST credential, register + Terms, admin second factor, off without a client ID
 node --test tests/daily-post.test.mjs   # daily Facebook post: question rotation, caption, escaping, Graph API upload (mocked)
 node --test tests/tiktok-post.test.mjs   # TikTok: encrypted login, connect/renew, inbox + direct upload (mocked), never twice a day, 1080×1920 video (needs ffmpeg)
 ```

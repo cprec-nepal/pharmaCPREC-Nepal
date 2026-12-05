@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.83 — 2026-12-06 · Continue with Google
+
+- **"Continue with Google" on the sign-in card**, under "Continue with Email". Students with an approved account tap it, pick their Google account and are in. No code or password needed. Their session lasts the same 30 days as a code sign-in.
+- **New students:** if the Google email has no account yet, the card switches to **Register**. The student ticks the Terms box and taps the Google button again. This files the usual **access request**, and an admin still approves it. The request is marked "Google sign-in (email verified by Google)" in the admin list. Referral codes still work.
+- **Admins stay protected:** for an admin account, Google only replaces the password step. The emailed (or authenticator) 6-digit code is still required.
+- **Safe by design:** the website never sees a Google password. The backend checks every Google token with Google: it must be made for our app, by Google, for a verified email, still valid, and used only once.
+- **Off until set up:** the button appears only after the Google Client ID is added (see `docs/GOOGLE-SIGNIN.md`). Email codes and passwords work as before.
+- Privacy Policy v1.6 explains what Google shares (email and name only) and that the button is loaded from Google.
+
 ## v3.82 — 2026-12-06 · Everyone sees scheduled and live quizzes
 
 - **Dashboard card "📡 Live & upcoming quizzes".** Every signed-in student sees what is on: **● Live now** quizzes (**Join now**), rooms that are **open and starting soon** (**Join**), and **scheduled** ones with date, time and "in 3 h" (**Open** for the waiting room). It refreshes every 30 seconds, shows up to 4, and has a **See all →** link to the Live page.
