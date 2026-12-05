@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- v3.54: everything on this page comes from this site (no CDN scripts). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://aushadhi.cprecnepal.org.np wss://pharmacprec-nepal.mthapaliya0512.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://aushadhi.cprecnepal.org.np wss://pharmacprec-nepal.mthapaliya0512.workers.dev https://pharmacprec-nepal.mthapaliya0512.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'" />
 <!-- Live quiz server. Leave empty when this page is served by the Cloudflare
      Worker (same address). If the page is served by GitHub Pages instead, put
      the Worker address here (v3.56: set to the production Worker; keep it in
@@ -15,7 +15,7 @@
 <meta name="robots" content="noindex" />
 <title>Aushadhi Live Quiz</title>
 <link rel="icon" href="favicon.ico" />
-<link rel="stylesheet" href="live-quiz.css?v=3.78" />
+<link rel="stylesheet" href="live-quiz.css?v=3.79" />
 <style>
   body { font-family: 'Segoe UI', system-ui, sans-serif; }
   .brand { background: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); }
@@ -97,6 +97,31 @@
   .lq-pop{animation:lqIn .35s ease both}
   .lq-confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60}
   .lq-confetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:lqFall 2.4s linear forwards}
+  /* v3.79: scheduling + sharing */
+  [class*="lq-"].hidden{display:none!important}
+  .lq-modes{display:grid;gap:.5rem;margin-bottom:.75rem}@media(min-width:640px){.lq-modes{grid-template-columns:1fr 1fr}}
+  .lq-mode{display:flex;gap:.6rem;align-items:flex-start;border:2px solid #e2e8f0;border-radius:.9rem;padding:.7rem .8rem;cursor:pointer;transition:border-color .15s,background .15s}
+  .lq-mode:has(input:checked){border-color:#10b981;background:#ecfdf5}.lq-mode input{margin-top:.2rem;accent-color:#059669}
+  .lq-mode b{display:block;font-size:.92rem;color:#0f172a}.lq-mode small{display:block;font-size:.75rem;color:#64748b}
+  .lq-sched-form{display:grid;gap:.35rem;margin-bottom:.75rem;font-size:.85rem;font-weight:500}
+  .lq-sched-form input:not([type=checkbox]){border:1px solid #cbd5e1;border-radius:.6rem;padding:.5rem .7rem;font-weight:400;background:#fff}
+  .lq-check{display:flex;gap:.45rem;align-items:flex-start;font-size:.82rem;font-weight:400;color:#475569}.lq-check input{margin-top:.15rem;accent-color:#059669}
+  .lq-sched{border:1px solid #bfdbfe;background:linear-gradient(135deg,#eff6ff,#ecfdf5);border-radius:1rem;padding:.9rem 1rem;animation:lqIn .35s ease both}
+  .lq-sched-c{text-align:center}.lq-sched-c .lq-sched-top{justify-content:center}
+  .lq-sched-top{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:1.05rem;color:#0f172a}
+  .lq-tag{background:#1558a6;color:#fff;border-radius:999px;font-size:.68rem;font-weight:700;padding:.1rem .55rem;text-transform:uppercase;letter-spacing:.05em}
+  .lq-clock{margin:.5rem 0}.lq-clock span{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:#64748b}
+  .lq-clock b{font:800 1.9rem ui-monospace,monospace;color:#047857;letter-spacing:.03em}
+  .lq-share{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.lq-sched-c .lq-share{justify-content:center}
+  .lq-share input{flex:1 1 14rem;min-width:0;border:1px solid #cbd5e1;border-radius:.6rem;padding:.4rem .6rem;font-size:.8rem;background:#fff;color:#334155}
+  .lq-btn{display:inline-flex;align-items:center;gap:.3rem;border:1px solid #cbd5e1;background:#fff;border-radius:.6rem;padding:.35rem .7rem;font-size:.8rem;font-weight:600;color:#334155;cursor:pointer;text-decoration:none;transition:border-color .15s,color .15s}
+  .lq-btn:hover{border-color:#10b981;color:#047857}.lq-btn-danger:hover{border-color:#f87171;color:#dc2626}
+  .lq-btn-main{background:#059669;border-color:#059669;color:#fff}.lq-btn-main:hover{color:#fff;filter:brightness(1.08)}
+  .lq-upcoming{display:grid;gap:.6rem}
+  .lq-upcoming li{border:1px solid #e2e8f0;border-radius:.9rem;padding:.75rem .9rem;background:#fff;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;animation:lqIn .35s ease both}
+  .lq-upcoming .info{flex:1 1 14rem;min-width:0}.lq-upcoming .t{font-weight:700;color:#0f172a}.lq-upcoming .w{font-size:.8rem;color:#475569}
+  .lq-upcoming .soon{color:#047857;font-weight:700}.lq-upcoming .acts{display:flex;flex-wrap:wrap;gap:.35rem}
+  .lq-next{display:inline-block;margin-top:.5rem;background:#1558a6;color:#fff;border-radius:999px;padding:.15rem .7rem;font-size:.8rem;font-weight:600}
   @keyframes lqIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @keyframes lqPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
   @keyframes lqPulse{to{transform:scale(1.08)}}
@@ -110,18 +135,18 @@
      cached old stylesheet (GitHub Pages lets browsers keep files for 10 min).
      JSZip (already vendored for the PPTX viewer) unzips .xlsx; xlsx-rows.js reads the sheet;
      quiz-parser.js turns rows into questions. The host's file never leaves the device. -->
-<script src="assets/clean-url.js?v=3.78"></script>
-<script src="assets/live-embed.js?v=3.78"></script>
+<script src="assets/clean-url.js?v=3.79"></script>
+<script src="assets/live-embed.js?v=3.79"></script>
 <style>/* v3.74 embed mode: inside the dashboard */
 .embed body{background:transparent!important;min-height:0!important}
 .embed body>div{max-width:none;margin:0;padding:0 0 4px;min-height:0!important}
 .embed header img,.embed header .shrink-0>a,.embed footer{display:none!important}
 .embed header>a{pointer-events:none}
 </style>
-<script src="vendor/jszip.min.js?v=3.78" defer></script>
-<script src="xlsx-rows.js?v=3.78" defer></script>
-<script src="quiz-parser.js?v=3.78" defer></script>
-<script src="live-quiz.js?v=3.78" defer></script>
+<script src="vendor/jszip.min.js?v=3.79" defer></script>
+<script src="xlsx-rows.js?v=3.79" defer></script>
+<script src="quiz-parser.js?v=3.79" defer></script>
+<script src="live-quiz.js?v=3.79" defer></script>
 </head>
 <body class="page-bg text-slate-800 min-h-screen">
 <div class="max-w-3xl mx-auto p-4 sm:p-6 min-h-screen flex flex-col">
@@ -165,6 +190,10 @@
         <div class="text-sm text-slate-500">Enter the room code shared by your host</div>
       </button>
     </div>
+    <div id="upcoming-wrap" class="hidden" style="margin-top:1.5rem">
+      <h3 class="text-base font-semibold mb-2">📅 Upcoming live quizzes</h3>
+      <ul id="upcoming" class="lq-upcoming"></ul>
+    </div>
   </section>
 
   <!-- HOST VIEW -->
@@ -198,6 +227,24 @@
           </select>
           <button type="button" id="btn-sample" class="ml-auto text-xs text-emerald-600 hover:underline">Load pharmacy sample</button>
         </div>
+        <div class="lq-modes" role="radiogroup" aria-label="When should the quiz run?">
+          <label class="lq-mode"><input type="radio" name="run-mode" value="now" checked /><span><b>Start now</b><small>Open a room and start it when people have joined</small></span></label>
+          <label class="lq-mode"><input type="radio" name="run-mode" value="schedule" /><span><b>Schedule for later</b><small>Starts and runs by itself at the chosen time</small></span></label>
+        </div>
+        <div id="sched-fields" class="hidden lq-sched-form">
+          <label for="sched-title">Title</label>
+          <input id="sched-title" maxlength="80" placeholder="e.g. Pharmacology mock test" />
+          <label for="sched-at">Date &amp; time <span id="sched-tz" class="lq-muted"></span></label>
+          <input id="sched-at" type="datetime-local" />
+          <label class="lq-check"><input type="checkbox" id="sched-listed" checked /> Show on the “Upcoming live quizzes” list (untick: only people with the link can find it)</label>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 mb-3">
+          <label id="auto-wrap" class="lq-check"><input type="checkbox" id="host-auto" /> Go to the next question automatically</label>
+          <label class="text-sm ml-auto" for="host-reveal">Show answer for</label>
+          <select id="host-reveal" class="border border-slate-300 rounded-lg bg-white px-2 py-1 text-sm">
+            <option value="5000">5s</option><option value="8000" selected>8s</option><option value="12000">12s</option><option value="20000">20s</option>
+          </select>
+        </div>
         <button type="button" id="btn-create" class="brand text-white rounded-xl px-5 py-3 font-semibold w-full shadow-sm">Create room</button>
       </div>
       <div id="host-room" class="hidden">
@@ -208,6 +255,17 @@
           </div>
           <button type="button" id="btn-start" class="brand text-white rounded-xl px-5 py-3 font-semibold shadow-sm">Start quiz</button>
         </div>
+        <div id="host-sched" class="hidden lq-sched mb-3">
+          <div class="lq-sched-top"><span class="lq-tag">Scheduled</span><b id="hs-title"></b></div>
+          <div id="hs-when" class="text-sm text-slate-600"></div>
+          <div class="lq-clock" aria-live="off"><span>Starts in</span><b id="hs-clock">–</b></div>
+          <div class="text-xs text-slate-500">Runs by itself — you can close this page. Press <b>Start quiz</b> to start early.</div>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" id="btn-unschedule" class="lq-btn lq-btn-danger">Cancel schedule</button>
+            <button type="button" id="btn-leave-host" class="lq-btn">Close (keeps the schedule)</button>
+          </div>
+        </div>
+        <div id="host-share" class="lq-share mb-3"></div>
         <div class="lq-chips mb-3">
           <span class="lq-chip"><b id="host-count">0</b> online</span>
           <span class="lq-chip"><b id="host-qcount">0</b> <span id="host-qword">questions</span></span>
@@ -256,6 +314,13 @@
         <div id="join-lobby" class="text-center py-8">
           <div class="lq-wait" aria-hidden="true"><i></i><i></i><i></i></div>
           <div id="join-lobby-text" class="text-sm text-slate-600 mt-3">Waiting for the host to start…</div>
+          <div id="join-sched" class="hidden lq-sched lq-sched-c mt-3">
+            <div class="lq-sched-top"><span class="lq-tag">Scheduled</span><b id="js-title"></b></div>
+            <div id="js-when" class="text-sm text-slate-600"></div>
+            <div class="lq-clock"><span>Starts in</span><b id="js-clock">–</b></div>
+            <div class="text-xs text-slate-500">Keep this page open — the first question appears automatically.</div>
+            <div id="join-share" class="lq-share mt-2"></div>
+          </div>
           <div class="mt-2 text-xs text-slate-500"><b id="lobby-count">1</b> in the room</div>
         </div>
         <div id="join-question" class="hidden">
@@ -295,7 +360,7 @@
   </section>
 
   <footer class="mt-auto pt-10 pb-2 text-center text-xs text-slate-400">
-    © CPREC Nepal · Aushadhi License Hub · v3.78 ·
+    © CPREC Nepal · Aushadhi License Hub · v3.79 ·
     <a href="privacy" class="hover:text-emerald-600">Privacy</a> ·
     <a href="terms" class="hover:text-emerald-600">Terms</a>
   </footer>

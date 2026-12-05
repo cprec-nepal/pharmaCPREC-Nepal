@@ -5,6 +5,14 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.79 — 2026-12-06 · Scheduled live quizzes, share links, automatic run
+
+- **Schedule a live quiz.** Host a quiz → load questions → choose **Schedule for later** → give it a title and a date & time (up to 60 days ahead). At that time the quiz **starts by itself, shows each answer for a few seconds, moves to the next question and ends with the results** — nobody has to keep a browser open. The host can still press **Start quiz now**, change it, or **Cancel schedule**.
+- **Share links.** Every room has a link like `aushadhi.cprecnepal.org.np/live?join=ABC234`, with buttons for Copy, Share (phones), WhatsApp, Viber and Facebook. Opening the link joins the room directly; if the student is signed out, the link is remembered through sign-in.
+- **Waiting room with a countdown.** Students who open the link early see the title, time and a live "Starts in 01:23:44" countdown, and can add the quiz to Google Calendar or download an .ics reminder (10 minutes before).
+- **Upcoming live quizzes** on the Live page lists scheduled quizzes with Join, Link and Calendar buttons (admins also get Manage). Untick "Show on the list" for a link-only quiz; it is still listed for the admin who scheduled it, on that browser.
+- **Automatic next question** is also available for quizzes started now ("Go to the next question automatically"). Players see "Next question in 5 s".
+
 ## v3.78 — 2026-12-06 · Livelier Live Quiz, private leaderboard, social links
 
 - **Live Quiz looks and feels better.** Every question shows **"Question X of N"**, how many are left, a progress bar and a dot per question (green = right, red = wrong, amber = missed). A countdown ring turns amber, then red in the last seconds. Answers have coloured A–D tiles and can also be picked with the keyboard (A–D or 1–4).

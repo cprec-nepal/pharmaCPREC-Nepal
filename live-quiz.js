@@ -39,6 +39,10 @@
   let countdownTimer = null;
   let currentQ = null;
   let myPick = null;
+  let currentSchedule = null;              // v3.79: {code, title, startAt, startsInMs, total, durationMs, revealMs, listed}
+  let pendingSchedule = null;              // host: sent once the room has signed us in
+  let schedTimer = null, nextTimer = null;
+  const JOIN_KEY = 'live_join';            // localStorage: room code from a share link (survives sign-in)
 
   function session() {
     try {
@@ -76,6 +80,7 @@
   function showSignin() { onlyView('signin-view'); }
   function showRoles() {
     onlyView('role-select');
+    loadUpcoming();
     const s = session();
     if (s.role && s.role !== 'Admin') {
       $('btn-show-host').disabled = true;
@@ -101,18 +106,41 @@
       banner('Upload an Excel file (or paste JSON, or load the sample) with at least one question first.', 'warn');
       return;
     }
+    pendingSchedule = null;
+    if (runMode() === 'schedule') {
+      const at = $('sched-at').value ? new Date($('sched-at').value).getTime() : NaN;
+      if (!(at > Date.now() + 60000)) { banner('Pick a date and time at least 1 minute from now.', 'warn'); $('sched-at').focus(); return; }
+      if (at > Date.now() + 60 * 86400000) { banner('Pick a date within the next 60 days.', 'warn'); return; }
+      pendingSchedule = {
+        type: 'schedule', questions, startAt: at, title: $('sched-title').value.trim(),
+        durationMs: Number($('host-duration').value), revealMs: Number($('host-reveal').value), listed: $('sched-listed').checked,
+      };
+    }
     banner('');
     roomCode = newRoomCode();
     wantRole = 'host';
     connect();
   }
+  function runMode() { const r = document.querySelector('input[name="run-mode"]:checked'); return r ? r.value : 'now'; }
+  function syncMode() {
+    const sch = runMode() === 'schedule';
+    $('sched-fields').classList.toggle('hidden', !sch);
+    $('auto-wrap').classList.toggle('hidden', sch);       // scheduled quizzes always run themselves
+    $('btn-create').textContent = sch ? 'Schedule quiz' : 'Create room';
+    if (sch && !$('sched-at').value) {                     // default: the next full hour
+      const d = new Date(Date.now() + 3600000); d.setMinutes(0, 0, 0);
+      $('sched-at').value = localInput(d);
+    }
+  }
+  function localInput(d) { const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function hostStart() {
+    if (currentSchedule) { send({ type: 'start' }); return; }        // v3.79: the room holds the questions
     const questions = window.__parsedQuestions;
     if (!Array.isArray(questions) || !questions.length) {
       banner('This browser no longer has the questions (the page was reloaded). Create a new room to start a quiz.', 'warn');
       return;
     }
-    send({ type: 'start', questions, durationMs: Number($('host-duration').value) });
+    send({ type: 'start', questions, durationMs: Number($('host-duration').value), auto: $('host-auto').checked, revealMs: Number($('host-reveal').value) });
   }
 
   // ── Participant ──
@@ -127,7 +155,7 @@
 
   // ── WebSocket plumbing ──
   function connect() {
-    const s = session();
+    const s = session();                   // the Aushadhi session signs the socket in
     if (!s.email || !s.token) { showSignin(); return; }
     if (ws) { closedOnPurpose = true; try { ws.close(); } catch (e) {} }
     closedOnPurpose = false;
@@ -196,8 +224,11 @@
           $('host-count').textContent = m.participantCount;
           const qs = window.__parsedQuestions;
           setQCount(m.total || (Array.isArray(qs) ? qs.length : 0));
-          if (m.phase === 'lobby') { show('btn-start'); $('host-status').textContent = 'Share the code. Press Start when everyone has joined.'; }
+          if (m.phase === 'lobby') { show('btn-start'); $('host-status').textContent = 'Share the code or link. Press Start when everyone has joined.'; }
           else { hide('btn-start'); show('host-controls'); }
+          renderShare($('host-share'), roomCode, m.schedule);
+          setSchedule(m.phase === 'lobby' ? m.schedule : null);
+          if (pendingSchedule && m.phase === 'lobby') { send(pendingSchedule); pendingSchedule = null; }
         } else {
           onlyView('join-view'); hide('join-form'); show('join-game');
           setScore(m.yourScore || 0, false);
@@ -205,7 +236,22 @@
           if (typeof m.yourStreak === 'number') $('hud-streak').textContent = m.yourStreak;
           $('lobby-count').textContent = m.participantCount || 1;
           if (m.phase === 'lobby') showLobby('Waiting for the host to start…');
+          setSchedule(m.phase === 'lobby' ? m.schedule : null);
         }
+        break;
+      case 'scheduled':
+        setSchedule(m.schedule);
+        if (role === 'host') {
+          renderShare($('host-share'), roomCode, m.schedule);
+          $('host-status').textContent = 'Scheduled ✔ Share the link — people can join the waiting room any time before the start.';
+          rememberHosted(m.schedule);
+        }
+        break;
+      case 'unscheduled':
+        if (role === 'host') { forgetHosted(roomCode); $('host-status').textContent = 'Schedule cancelled. Press Start quiz to run it now, or close the page.'; }
+        else banner('The host cancelled the scheduled start.', 'warn');
+        setSchedule(null);
+        if (role === 'host') renderShare($('host-share'), roomCode, null);
         break;
       case 'roster':
         renderRoster(m.participants);
@@ -223,6 +269,8 @@
         break;
       case 'question':
         currentQ = m; myPick = null;
+        if (currentSchedule) { if (role === 'host') forgetHosted(roomCode); setSchedule(null); }
+        stopNext();
         if (m.index === 0) history = [];
         if (role === 'host') {
           hide('btn-start'); hide('host-controls'); hide('host-podium');
@@ -258,12 +306,14 @@
           $('host-status').textContent = 'Correct answer: ' + letter(m.answer) + (m.explanation ? ' — ' + m.explanation : '');
           renderBoard($('host-board'), m.leaderboard.slice(0, 10), 'Leaderboard after question ' + (m.index + 1));
           show('host-controls');
+          if (m.nextInMs != null) startNext($('host-status'), m.nextInMs, last);
         } else {
           revealAnswer(m);
+          if (m.nextInMs != null) startNext($('q-feedback'), m.nextInMs, m.index + 1 >= (m.total || 0));
         }
         break;
       case 'results':
-        stopCountdown();
+        stopCountdown(); stopNext();
         forgetRoom();
         if (role === 'host') {
           hide('host-controls'); hide('btn-start'); hide('host-live');
@@ -500,6 +550,146 @@
     setTimeout(() => box.remove(), 4000);
   }
 
+  // ── v3.79: schedule, share link, upcoming list ──
+  const SITE = /(^|\.)cprecnepal\.org\.np$/.test(location.hostname) || LOCAL ? location.origin : 'https://aushadhi.cprecnepal.org.np';
+  const shareUrl = (code) => SITE + '/live?join=' + code;
+  const whenText = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  function clockText(ms) {
+    const t = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+    const z = (n) => String(n).padStart(2, '0');
+    return (d ? d + 'd ' : '') + z(h) + ':' + z(m) + ':' + z(sec);
+  }
+  function inText(ms) {
+    const m = Math.round(ms / 60000);
+    if (m < 1) return 'starting now';
+    if (m < 60) return 'in ' + m + ' min';
+    const h = Math.round(m / 60);
+    return h < 48 ? 'in ' + h + ' h' : 'in ' + Math.round(h / 24) + ' days';
+  }
+  function setSchedule(sc) {
+    currentSchedule = sc || null;
+    if (schedTimer) { clearTimeout(schedTimer); schedTimer = null; }
+    const host = role === 'host';
+    $('host-sched').classList.toggle('hidden', !(sc && host));
+    $('join-sched').classList.toggle('hidden', !(sc && !host));
+    $('btn-start').textContent = sc && host ? 'Start quiz now' : 'Start quiz';
+    if (!sc) { if (!host && role) $('join-lobby-text').textContent = 'Waiting for the host to start…'; return; }
+    const p = host ? 'hs' : 'js';
+    $(p + '-title').textContent = sc.title || 'Live quiz';
+    $(p + '-when').textContent = whenText(sc.startAt) + ' · ' + sc.total + ' question' + (sc.total === 1 ? '' : 's') + ' · ' + Math.round(sc.durationMs / 1000) + ' s each';
+    if (!host) { $('join-lobby-text').textContent = 'You are in! The quiz starts automatically.'; renderShare($('join-share'), sc.code || roomCode, sc); }
+    const end = performance.now() + sc.startsInMs;
+    const tick = () => {
+      const left = end - performance.now();
+      $(p + '-clock').textContent = left > 0 ? clockText(left) : 'starting…';
+      if (left > 0) schedTimer = setTimeout(tick, 250);
+    };
+    tick();
+  }
+  function startNext(box, ms, last) {
+    stopNext();
+    const tag = el('div', 'lq-next');
+    box.appendChild(tag);
+    const end = performance.now() + ms;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      tag.textContent = (last ? 'Final results in ' : 'Next question in ') + s + ' s';
+      if (s > 0) nextTimer = setTimeout(tick, 250);
+    };
+    tick();
+  }
+  function stopNext() { if (nextTimer) { clearTimeout(nextTimer); nextTimer = null; } }
+  function calendarLinks(sc) {
+    const start = new Date(sc.startAt), end = new Date(sc.startAt + Math.max(10 * 60000, (sc.total || 10) * ((sc.durationMs || 30000) + (sc.revealMs || 8000))));
+    const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const url = shareUrl(sc.code || roomCode), title = (sc.title || 'Live quiz') + ' — Aushadhi License Hub';
+    const g = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + f(start) + '/' + f(end) + '&details=' + encodeURIComponent('Join the live quiz: ' + url) + '&location=' + encodeURIComponent(url);
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CPREC Nepal//Aushadhi Live Quiz//EN', 'BEGIN:VEVENT', 'UID:' + (sc.code || roomCode) + '-' + sc.startAt + '@aushadhi.cprecnepal.org.np',
+      'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(start), 'DTEND:' + f(end), 'SUMMARY:' + title.replace(/[,;\\]/g, ' '), 'DESCRIPTION:Join the live quiz: ' + url, 'URL:' + url,
+      'BEGIN:VALARM', 'TRIGGER:-PT10M', 'ACTION:DISPLAY', 'DESCRIPTION:Live quiz in 10 minutes', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    return { google: g, ics };
+  }
+  function linkBtn(text, href, cls) { const a = el('a', 'lq-btn' + (cls ? ' ' + cls : ''), text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+  function actBtn(text, fn, cls) { const b = el('button', 'lq-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  async function copyText(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      try { const t = el('textarea'); t.value = text; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) {}
+    }
+    if (btn) { const old = btn.textContent; btn.textContent = ok ? '✔ Copied' : 'Copy failed'; setTimeout(() => { btn.textContent = old; }, 1600); }
+  }
+  // Share row: link + copy + native share + WhatsApp / Viber / Facebook + calendar (scheduled)
+  function renderShare(box, code, sc) {
+    box.innerHTML = '';
+    if (!code) return;
+    const url = shareUrl(code);
+    const msg = (sc ? (sc.title || 'Live quiz') + ' — ' + whenText(sc.startAt) + '. ' : 'Live quiz now! ') + 'Join on Aushadhi License Hub: ' + url;
+    const inp = el('input'); inp.readOnly = true; inp.value = url; inp.setAttribute('aria-label', 'Share link'); inp.addEventListener('focus', () => inp.select());
+    box.appendChild(inp);
+    const copy = actBtn('🔗 Copy link', () => copyText(url, copy), 'lq-btn-main');
+    box.appendChild(copy);
+    if (navigator.share) box.appendChild(actBtn('📤 Share', () => { navigator.share({ title: 'Aushadhi Live Quiz', text: msg, url }).catch(() => {}); }));
+    box.appendChild(linkBtn('WhatsApp', 'https://wa.me/?text=' + encodeURIComponent(msg)));
+    box.appendChild(linkBtn('Viber', 'viber://forward?text=' + encodeURIComponent(msg)));
+    box.appendChild(linkBtn('Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url)));
+    if (sc) {
+      const c = calendarLinks(sc);
+      box.appendChild(linkBtn('📅 Google Calendar', c.google));
+      box.appendChild(actBtn('📅 .ics', () => {
+        const a = el('a'); a.href = URL.createObjectURL(new Blob([c.ics], { type: 'text/calendar' }));
+        a.download = 'live-quiz-' + (sc.code || code) + '.ics'; document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      }));
+    }
+  }
+  // Quizzes this admin scheduled from this browser (incl. link-only ones) — to reopen them.
+  const HOSTED_KEY = 'live_hosted';
+  function hostedList() { try { return (JSON.parse(localStorage.getItem(HOSTED_KEY) || '[]') || []).filter(q => q.startAt > Date.now() - 60000); } catch (e) { return []; } }
+  function rememberHosted(sc) {
+    const list = hostedList().filter(q => q.code !== (sc.code || roomCode));
+    list.push({ code: sc.code || roomCode, title: sc.title, startAt: sc.startAt, total: sc.total, durationMs: sc.durationMs, revealMs: sc.revealMs });
+    try { localStorage.setItem(HOSTED_KEY, JSON.stringify(list.slice(-20))); } catch (e) {}
+  }
+  function forgetHosted(code) { try { localStorage.setItem(HOSTED_KEY, JSON.stringify(hostedList().filter(q => q.code !== code))); } catch (e) {} }
+  const HTTP_BASES = WS_BASES.map(b => b.replace(/^ws/i, 'http'));
+  async function fetchUpcoming() {
+    for (const b of HTTP_BASES) {
+      try {
+        const r = await fetch(b + '/live/ws/upcoming', { cache: 'no-store' });
+        if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.quizzes)) return j.quizzes; }
+      } catch (e) {}
+    }
+    return null;
+  }
+  async function loadUpcoming() {
+    const s = session(), admin = s.role === 'Admin';
+    const listed = (await fetchUpcoming()) || [];
+    const now = Date.now();
+    const all = listed.map(q => Object.assign({}, q, { startAt: now + q.startsInMs }));
+    if (admin) hostedList().forEach(h => { if (!all.some(q => q.code === h.code)) all.push(Object.assign({ unlisted: true }, h)); });
+    all.sort((a, b) => a.startAt - b.startAt);
+    const ul = $('upcoming');
+    ul.innerHTML = '';
+    $('upcoming-wrap').classList.toggle('hidden', !all.length);
+    all.forEach((q, i) => {
+      const li = el('li'); li.style.animationDelay = Math.min(i, 8) * 50 + 'ms';
+      const info = el('div', 'info');
+      info.appendChild(el('div', 't', (q.title || 'Live quiz') + (q.unlisted ? ' 🔒 link only' : '')));
+      const w = el('div', 'w', whenText(q.startAt) + ' · ' + (q.total || '?') + ' questions · ');
+      w.appendChild(el('span', q.startAt - Date.now() < 3600000 ? 'soon' : '', inText(q.startAt - Date.now())));
+      info.appendChild(w);
+      li.appendChild(info);
+      const acts = el('div', 'acts');
+      acts.appendChild(actBtn('Join', () => { showJoin(); $('join-code').value = q.code; joinRoom(); }, 'lq-btn-main'));
+      const cp = actBtn('🔗 Link', () => copyText(shareUrl(q.code), cp));
+      acts.appendChild(cp);
+      acts.appendChild(linkBtn('📅 Calendar', calendarLinks(q).google));
+      if (admin) acts.appendChild(actBtn('Manage', () => { showHost(); roomCode = q.code; wantRole = 'host'; connect(); }));
+      li.appendChild(acts);
+      ul.appendChild(li);
+    });
+  }
+
   // Countdown runs on this device's clock from the server's "time left" (no clock-skew issues).
   const RING_LEN = 119.4;                  // 2πr, r = 19
   function setRing(left, frac) {
@@ -617,6 +807,15 @@
     $('btn-next').addEventListener('click', () => send({ type: 'next' }));
     $('btn-end').addEventListener('click', () => send({ type: 'end' }));
     $('btn-join').addEventListener('click', joinRoom);
+    document.querySelectorAll('input[name="run-mode"]').forEach(r => r.addEventListener('change', syncMode));
+    $('btn-unschedule').addEventListener('click', () => { if (confirm('Cancel the scheduled start? The room stays open until you close it.')) send({ type: 'unschedule' }); });
+    $('btn-leave-host').addEventListener('click', () => {
+      closedOnPurpose = true; forgetRoom(); try { ws.close(1000); } catch (e) {}
+      ws = null; role = null; setSchedule(null); setBadge('disconnected', 'bg-slate-200 text-slate-600');
+      banner('Closed. The quiz still starts and runs by itself at the scheduled time.', 'ok');
+      showRoles();
+    });
+    try { $('sched-tz').textContent = '(' + Intl.DateTimeFormat().resolvedOptions().timeZone + ')'; } catch (e) {}
     $('join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
     $('btn-use-json').addEventListener('click', useJsonInput);
     $('btn-sample').addEventListener('click', () => {
@@ -631,8 +830,25 @@
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('border-emerald-500', 'bg-emerald-50'); }));
     dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) parseFile(f); });
 
+    // v3.79: share link (/live?join=CODE → the app passes it on) — kept through sign-in
+    let linkCode = '';
+    try {
+      const q = new URLSearchParams(location.search).get('join') || localStorage.getItem(JOIN_KEY) || '';
+      if (/^[A-Za-z0-9]{6}$/.test(q)) { linkCode = q.toUpperCase(); localStorage.setItem(JOIN_KEY, linkCode); }
+    } catch (e) {}
     const s = session();
-    if (!s.email || !s.token) { showSignin(); return; }
+    if (!s.email || !s.token) {
+      showSignin();
+      if (linkCode) banner('Sign in to join live quiz ' + linkCode + ' — the link is remembered.', 'warn');
+      return;
+    }
+    if (linkCode) {
+      try { localStorage.removeItem(JOIN_KEY); sessionStorage.removeItem(ROOM_KEY); } catch (e) {}
+      $('whoami').textContent = 'Signed in as ' + (s.profile.fullName || s.email);
+      $('join-as').textContent = s.profile.fullName || s.email;
+      showJoin(); $('join-code').value = linkCode; joinRoom();
+      return;
+    }
     $('whoami').textContent = 'Signed in as ' + (s.profile.fullName || s.email);
     $('join-as').textContent = s.profile.fullName || s.email;
     // Reload during a game → rejoin the same room.
@@ -656,5 +872,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   // Exposed for tests only.
-  window.__liveQuiz = { WS_BASES, handle, renderBoard };
+  window.__liveQuiz = { WS_BASES, handle, renderBoard, calendarLinks, shareUrl, loadUpcoming };
 })();

@@ -45,7 +45,7 @@
  * app keeps working now that the domain is routed through this Worker (PR #73).
  */
 
-import { LiveRoom } from './liveroom.mjs';
+import { LiveRoom, INDEX_NAME } from './liveroom.mjs';
 // Re-export so wrangler can bind the Durable Object class declared in wrangler.toml.
 export { LiveRoom };
 
@@ -69,7 +69,7 @@ const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upg
 const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
 // v3.74: framed by our own dashboard (Live Quiz panel), so frame-ancestors 'self'.
-const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://aushadhi.cprecnepal.org.np wss://pharmacprec-nepal.mthapaliya0512.workers.dev; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://aushadhi.cprecnepal.org.np wss://pharmacprec-nepal.mthapaliya0512.workers.dev https://pharmacprec-nepal.mthapaliya0512.workers.dev; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 // The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
 const SW_CSP = "default-src 'none'; connect-src 'self'; script-src 'self'";
 function securityHeaders_(headers, csp) {
@@ -145,6 +145,22 @@ async function handleLive_(request, env, url) {
     // Forward the original request (query string carries role + name) to the DO,
     // which performs the actual WebSocketPair upgrade.
     return stub.fetch(request);
+  }
+  // v3.79: GET /live/ws/upcoming → listed scheduled quizzes (title, time, code). Under
+  // /live/ws so it also works on our own domain (the Worker route is /live/ws*).
+  if (path === '/live/ws/upcoming' && (request.method === 'GET' || request.method === 'OPTIONS')) {
+    const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    securityHeaders_(headers);
+    const origin = request.headers.get('Origin') || '';
+    if (/^https:\/\/aushadhi\.cprecnepal\.org\.np$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      headers.set('access-control-allow-origin', origin);
+      headers.set('vary', 'Origin');
+    }
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (!env.LIVE_ROOM) return new Response(JSON.stringify({ quizzes: [] }), { status: 200, headers });
+    const stub = env.LIVE_ROOM.get(env.LIVE_ROOM.idFromName(INDEX_NAME));
+    const r = await stub.fetch('https://index/index/list');
+    return new Response(await r.text(), { status: 200, headers });
   }
   return null; // not a live route → fall through to Apps Script proxy
 }

@@ -11,7 +11,7 @@
  */
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { LiveRoom, LiveRoomConfig, verifySession_, normalizeQuestion_, API_FALLBACK_ } from '../worker/liveroom.mjs';
+import { LiveRoom, LiveRoomConfig, verifySession_, normalizeQuestion_, API_FALLBACK_, INDEX_NAME } from '../worker/liveroom.mjs';
 import { readFileSync } from 'node:fs';
 
 const clone = (v) => (v === undefined ? undefined : structuredClone(v));
@@ -97,10 +97,10 @@ async function hibernate(room) {
   return fresh;
 }
 
-async function connect(room, email, { role = 'participant', token } = {}) {
+async function connect(room, email, { role = 'participant', token, code } = {}) {
   const ws = mockWs();
   room.state.acceptWebSocket(ws);
-  await room.accept_(ws, role);
+  await room.accept_(ws, role, code);
   await room.webSocketMessage(ws, JSON.stringify({ type: 'auth', email, token: token === undefined ? 'tok-' + email : token }));
   return ws;
 }
@@ -494,4 +494,146 @@ test('normalizeQuestion_ caps lengths and option count', () => {
   assert.equal(q.options.length, 6);
   assert.equal(q.options[0].length, 300);
   assert.equal(q.answer, 2);
+});
+
+// ── v3.79: scheduled, self-running quizzes ──────────────────────────────
+// Rooms and the upcoming-quiz index talk through a fake LIVE_ROOM namespace.
+async function makeWorld() {
+  const objs = new Map();
+  const env = { __verifyForTests: fakeVerify };
+  env.LIVE_ROOM = {
+    idFromName: (n) => n,
+    get: (id) => ({ fetch: async (url, init) => (await obj(id)).fetch(new Request(url, init)) }),
+  };
+  async function obj(name) {
+    if (!objs.has(name)) { const r = new LiveRoom(mockState(), env); r.now = () => T; await r.ready; objs.set(name, r); }
+    return objs.get(name);
+  }
+  const list = async () => (await (await obj(INDEX_NAME)).fetch(new Request('https://index/index/list'))).json();
+  return { env, obj, list };
+}
+
+test('v3.79 schedule: validated, listed, kept alive with nobody online, starts itself, runs itself, ends', async () => {
+  const world = await makeWorld();
+  let room = await world.obj('SCH123');
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host', code: 'SCH123' });
+  const startAt = T + 2 * 3600000;
+
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 5000 });
+  assert.match(last(host, 'error').message, /at least 1 minute/);
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 90 * 86400000 });
+  assert.match(last(host, 'error').message, /60 days/);
+  const sita0 = await connect(room, 'sita@example.com', { code: 'SCH123' });
+  await send(room, sita0, { type: 'schedule', questions: QUESTIONS, startAt });
+  assert.match(last(sita0, 'error').message, /only the host/);
+
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt, title: 'Pharmacology mock', durationMs: 20000, revealMs: 5000 });
+  const sc = last(host, 'scheduled').schedule;
+  assert.deepEqual([sc.code, sc.title, sc.startAt, sc.total, sc.durationMs, sc.revealMs, sc.startsInMs], ['SCH123', 'Pharmacology mock', startAt, 3, 20000, 5000, 7200000]);
+  assert.equal(last(sita0, 'scheduled').schedule.title, 'Pharmacology mock', 'people already in the lobby see it');
+  let up = await world.list();
+  assert.deepEqual(up.quizzes.map(q => [q.code, q.title, q.total, q.startsInMs]), [['SCH123', 'Pharmacology mock', 3, 7200000]]);
+  assert.equal(room.state.storage.alarmAt, startAt, 'alarm armed for the start');
+
+  // everybody leaves; the room must survive until it has run
+  for (const w of [host, sita0]) { w.close(1000); await room.webSocketClose(w); }
+  assert.ok(room.meta.expiresAt > startAt, 'not cleaned up before the start');
+  T += 3600000; room = await hibernate(room);
+
+  // a student opens the share link an hour early
+  const sita = await connect(room, 'sita@example.com', { code: 'SCH123' });
+  const j = last(sita, 'joined');
+  assert.equal(j.phase, 'lobby');
+  assert.equal(j.schedule.startsInMs, 3600000);
+  assert.equal(j.schedule.title, 'Pharmacology mock');
+  const ram = await connect(room, 'ram@example.com', { code: 'SCH123' });
+
+  T = startAt; await room.alarm();                                       // start time: no host online
+  const q1 = last(sita, 'question');
+  assert.equal(q1.question, 'Q1');
+  assert.equal(q1.durationMs, 20000);
+  assert.deepEqual((await world.list()).quizzes, [], 'started quizzes leave the upcoming list');
+
+  await send(room, sita, { type: 'answer', index: 0, option: 1 });
+  await send(room, ram, { type: 'answer', index: 0, option: 0 });       // all answered → time-up
+  const tu = last(sita, 'time-up');
+  assert.equal(tu.nextInMs, 5000, 'tells players when the next question comes');
+  assert.equal(room.state.storage.alarmAt, T + 5000);
+  T += 5000; room = await hibernate(room); await room.alarm();          // moves on by itself
+  assert.equal(last(sita, 'question').question, 'Q2');
+  T += 20000; await room.alarm();                                       // nobody answers → time-up
+  assert.equal(last(ram, 'time-up').index, 1);
+  T += 5000; await room.alarm();
+  assert.equal(last(ram, 'question').question, 'Q3');
+  T += 20000; await room.alarm();
+  T += 5000; await room.alarm();                                        // after the last one → results
+  const r = last(sita, 'results');
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.yourStats, { correct: 1, incorrect: 2, wrong: 0, unanswered: 2 });
+});
+
+test('v3.79 schedule: unlisted rooms stay off the list; move the time; cancel; start now; wipe unlists', async () => {
+  const world = await makeWorld();
+  const room = await world.obj('PRV234');
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host', code: 'PRV234' });
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 600000, listed: false });
+  assert.equal(last(host, 'scheduled').schedule.listed, false);
+  assert.deepEqual((await world.list()).quizzes, [], 'private (link-only) quiz is not listed');
+
+  await send(room, host, { type: 'schedule', startAt: T + 1200000, listed: true, title: 'Moved' });   // questions kept
+  assert.equal(last(host, 'scheduled').schedule.total, 3);
+  assert.deepEqual((await world.list()).quizzes.map(q => q.title), ['Moved']);
+
+  await send(room, host, { type: 'unschedule' });
+  assert.ok(last(host, 'unscheduled'));
+  assert.deepEqual((await world.list()).quizzes, []);
+  assert.equal(room.meta.auto, false);
+
+  await send(room, host, { type: 'schedule', startAt: T + 600000 });
+  assert.match(last(host, 'error').message, /no questions/, 'after cancelling, questions must be loaded again');
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 600000 });
+  await send(room, host, { type: 'start' });                            // "Start now" with the stored questions
+  assert.equal(last(host, 'question').question, 'Q1');
+  assert.deepEqual((await world.list()).quizzes, []);
+
+  const room2 = await world.obj('GON345');
+  const h2 = await connect(room2, 'admin@cprecnepal.org.np', { role: 'host', code: 'GON345' });
+  await send(room2, h2, { type: 'schedule', questions: QUESTIONS, startAt: T + 600000 });
+  assert.equal((await world.list()).quizzes.length, 1);
+  await room2.wipe_();
+  assert.deepEqual((await world.list()).quizzes, [], 'a wiped room is unlisted');
+});
+
+test('v3.79: auto-advance also works for a quiz started now; host Next skips the pause', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 10000, auto: true, revealMs: 4000 });
+  T += 10000; await room.alarm();
+  assert.equal(last(sita, 'time-up').nextInMs, 4000);
+  await send(room, host, { type: 'next' });
+  assert.equal(last(sita, 'question').question, 'Q2');
+  T += 10000; await room.alarm();
+  T += 4000; await room.alarm();
+  assert.equal(last(sita, 'question').question, 'Q3');
+  // manual quizzes never move on by themselves
+  const room2 = await makeRoom();
+  const h2 = await connect(room2, 'admin@cprecnepal.org.np', { role: 'host' });
+  const s2 = await connect(room2, 'sita@example.com');
+  await send(room2, h2, { type: 'start', questions: QUESTIONS, durationMs: 10000 });
+  T += 10000; await room2.alarm();
+  assert.equal(last(s2, 'time-up').nextInMs, null);
+  T += 60000; await room2.alarm();
+  assert.equal(last(s2, 'question').question, 'Q1');
+});
+
+test('v3.79 index endpoint: rejects bad codes, drops past entries, sorted by time', async () => {
+  const world = await makeWorld();
+  const ix = await world.obj(INDEX_NAME);
+  const put = (e) => ix.fetch(new Request('https://index/index/put', { method: 'POST', body: JSON.stringify(e) }));
+  assert.equal((await put({ code: 'bad', startAt: T + 1 })).status, 400);
+  await put({ code: 'BBB222', title: 'Later', startAt: T + 7200000, total: 5 });
+  await put({ code: 'AAA111', title: 'Sooner', startAt: T + 3600000, total: 5 });
+  await put({ code: 'OLD000', title: 'Past', startAt: T - 3600000, total: 5 });
+  assert.deepEqual((await world.list()).quizzes.map(q => q.code), ['AAA111', 'BBB222']);
 });

@@ -186,6 +186,9 @@ hibernation) and deleted automatically when the room ends — see "v3.54 changes
 
 **v3.78 — leaderboard privacy.** Board rows are `{rank, name, you, score, correct, incorrect}`, built per viewer: hosts and admins (the `accessAdmin` flag from `getProfile`) get every name; a student gets `name` only on their own row (`you: true`) and `null` for everybody else. `incorrect` = wrong answers + unanswered questions. `yourStats` = `{correct, incorrect, wrong, unanswered}`. `dist[]` = how many players picked each option (no names).
 | `room-closed` | `message` | everyone | room expired and was deleted |
+| `scheduled` / `unscheduled` | `schedule` {code, title, startAt, startsInMs, total, durationMs, revealMs, listed} | everyone | v3.79: schedule set / changed / cancelled |
+
+**v3.79 — scheduled, self-running rooms.** Host messages: `schedule {questions, startAt, title, durationMs, revealMs, listed}` (lobby only; 30 s – 60 days ahead; resend without questions to move the time/title), `unschedule`, and `start {auto, revealMs}` (questions may be omitted once scheduled). The room keeps the questions in storage, is not cleaned up before `startAt + 3 h`, starts on its alarm, and in auto mode schedules `nextAt = time-up + revealMs` (time-up carries `nextInMs`). Listed rooms are written to an index (a LiveRoom named `__index__`, reachable only from inside the Worker); `GET /live/ws/upcoming` returns `{quizzes:[{code,title,startAt,startsInMs,total,durationMs}]}` (no-store; CORS only for our site). Share link: `/live?join=CODE` → `live.html` → `/?route=live&join=CODE` → the app stores `live_join` and opens Live → the quiz page joins.
 | `error` | `message` | the sender | protocol/guard error |
 | `pong` | — | the pinger | keepalive reply |
 
