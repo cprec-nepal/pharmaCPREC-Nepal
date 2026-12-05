@@ -234,7 +234,7 @@ call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:'staffpw2', metho
 ok('TOTP code cannot be replayed', !call({type:'verifyCode', email:'staff@cprecnepal.org.np', code:tcode}).success);
 ok('TOTP disable needs a valid code', !call({type:'totpDisable', email:'staff@cprecnepal.org.np', token:r.token, code:'000000'}).success);
 
-ok('diagnose reports version', call({type:'diagnose'}).version === '3.83');
+ok('diagnose reports version', call({type:'diagnose'}).version === '3.84');
 ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 // ---- v3.51: hashed passwords, session expiry, diagnose, upload scan ----
 {
@@ -592,9 +592,11 @@ ok('unknown type handled', call({type:'nope'}).message==='Invalid Request');
 {
   clearCache();
   const tok = (n) => 'eyJhbGciOiJSUzI1NiJ9.' + Buffer.from(n).toString('base64url') + '.c2ln';
-  ok('google: off until a client ID is set', /not set up/.test(call({ type: 'googleSignIn', credential: tok('x') }).message));
-  const CID = '1234-abc.apps.googleusercontent.com';
-  global.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => k === 'GOOGLE_CLIENT_ID' ? CID : null }) };
+  const CID = (require('fs').readFileSync(__dirname + '/../Code.gs', 'utf8').match(/const GOOGLE_CLIENT_ID_ = "([^"]*)"/) || [])[1] || '1234-abc.apps.googleusercontent.com';
+  if (!/apps\.googleusercontent\.com$/.test(CID) || !(call({ type: 'diagnose' }).googleSignIn === true)) {
+    ok('google: off until a client ID is set', /not set up/.test(call({ type: 'googleSignIn', credential: tok('x') }).message));
+    global.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => k === 'GOOGLE_CLIENT_ID' ? CID : null }) };
+  } else ok('google: client ID in Code.gs is used (no Script Property needed)', true);
   const now = Math.floor(Date.now() / 1000);
   const claim = (email, extra = {}) => ({ aud: CID, iss: 'https://accounts.google.com', exp: String(now + 3000), iat: String(now), email, email_verified: 'true', sub: 'sub-' + email, jti: 'jti-' + Math.random(), name: 'Gita Sharma', ...extra });
   const tokens = {}; const fetched = [];

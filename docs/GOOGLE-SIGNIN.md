@@ -2,6 +2,8 @@
 
 The **"Continue with Google"** button is built in, but it stays hidden until a Google **OAuth Client ID** is added. That takes about 10 minutes, and it is free.
 
+> **Status (v3.84):** the Client ID `941488690765-qdp6f6uf1gc5tbpr15lciao1vgsp6kt2.apps.googleusercontent.com` is set in both files. Remaining step: **Step 3** (redeploy Apps Script).
+
 ## What it does
 
 | Who | What happens after "Continue with Google" |

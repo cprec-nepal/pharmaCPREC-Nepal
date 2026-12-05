@@ -9,12 +9,12 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.83";
+const APP_VERSION_ = "3.84";
 // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
 // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
 // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
 // Empty = Google sign-in is off (the button stays hidden).
-const GOOGLE_CLIENT_ID_ = "";
+const GOOGLE_CLIENT_ID_ = "941488690765-qdp6f6uf1gc5tbpr15lciao1vgsp6kt2.apps.googleusercontent.com";
 function googleClientId_() {
   let id = "";
   try { id = PropertiesService.getScriptProperties().getProperty("GOOGLE_CLIENT_ID") || ""; } catch (err) {}

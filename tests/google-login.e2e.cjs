@@ -84,6 +84,8 @@ function page(opts = {}) {
 
   // 6) off without a client ID, and off on other hosts (Apps Script copy)
   ({ w, d } = page({ cid: false })); await sleep(80); w.eval(gl);
+  ok('built-in client ID used when no override is given', !!d.getElementById('google-signin-wrap') && (w.__googleLogin.start(), w.__gis.init.client_id === (gl.match(/var GOOGLE_CLIENT_ID = '([^']*)'/) || [])[1]));
+  ({ w, d } = page({ cid: false })); await sleep(80); w.eval(gl.replace(/var GOOGLE_CLIENT_ID = '[^']*'/, "var GOOGLE_CLIENT_ID = ''"));
   ok('no client ID → no Google button, Google not loaded', !d.getElementById('google-signin-wrap') && ![...d.querySelectorAll('script[src]')].some(x => /accounts\.google\.com/.test(x.src)));
   ({ w, d } = page({ url: 'https://n-abc-script.googleusercontent.com/userCodeAppPanel' })); await sleep(80); w.eval(gl);
   ok('other hosts → no Google button', !d.getElementById('google-signin-wrap'));
