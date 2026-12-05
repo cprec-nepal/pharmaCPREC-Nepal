@@ -637,3 +637,105 @@ test('v3.79 index endpoint: rejects bad codes, drops past entries, sorted by tim
   await put({ code: 'OLD000', title: 'Past', startAt: T - 3600000, total: 5 });
   assert.deepEqual((await world.list()).quizzes.map(q => q.code), ['AAA111', 'BBB222']);
 });
+
+// ── v3.80: guests with the link (full name + email, no account) ──────────
+async function guest(room, name, email, key = 'k'.repeat(20) + email.length) {
+  const ws = mockWs();
+  room.state.acceptWebSocket(ws);
+  await room.accept_(ws, 'participant');
+  await room.webSocketMessage(ws, JSON.stringify({ type: 'auth', guest: true, name, email, key }));
+  return ws;
+}
+
+test('v3.80 guests: only when the host allows it; checked name/email; never host; no session check', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  assert.equal(last(host, 'joined').allowGuests, false, 'guests are off until the host turns them on');
+  let g = await guest(room, 'Gita Rai', 'gita@mail.com');
+  assert.equal(last(g, 'auth-failed').guestsClosed, true);
+  assert.equal(g.closeCode, 4003);
+
+  const sita = await connect(room, 'sita@example.com');
+  await send(room, sita, { type: 'settings', allowGuests: true });
+  assert.match(last(sita, 'error').message, /only the host/);
+  await send(room, host, { type: 'settings', allowGuests: true });
+  assert.equal(last(host, 'settings').allowGuests, true);
+
+  const calls = verifyCalls.length;
+  g = await guest(room, '  Gita   Rai ', 'Gita@Mail.com');
+  const j = last(g, 'joined');
+  assert.equal(j.role, 'participant');
+  assert.equal(j.guest, true);
+  assert.equal(j.name, 'Gita Rai', 'spaces tidied');
+  assert.equal(j.allowGuests, undefined, 'room settings are not sent to players');
+  assert.equal(verifyCalls.length, calls, 'guests are not checked against the account backend');
+  const r = last(host, 'roster').participants.find(p => p.name === 'Gita Rai');
+  assert.deepEqual([r.guest, r.email], [true, 'gita@mail.com'], 'host sees the guest and their email');
+  assert.equal(last(sita, 'participant-joined').name, undefined, 'students still see no names');
+
+  for (const [name, email, msg] of [['G', 'g@mail.com', /full name/], ['12345', 'g@mail.com', /full name/], ['Ok Name', 'not-an-email', /valid email/], ['Ok Name', 'a@b', /valid email/]]) {
+    const bad = await guest(room, name, email);
+    assert.match(last(bad, 'auth-failed').message, msg, name + ' / ' + email);
+    assert.equal(last(bad, 'auth-failed').guestInput, true);
+  }
+  const noKey = mockWs(); room.state.acceptWebSocket(noKey); await room.accept_(noKey, 'participant');
+  await send(room, noKey, { type: 'auth', guest: true, name: 'Ok Name', email: 'ok@mail.com', key: 'short' });
+  assert.match(last(noKey, 'auth-failed').message, /Reload/);
+
+  const gh = mockWs(); room.state.acceptWebSocket(gh); await room.accept_(gh, 'host');
+  await send(room, gh, { type: 'auth', guest: true, name: 'Sneaky Host', email: 'x@mail.com', key: 'k'.repeat(20) });
+  assert.match(last(gh, 'auth-failed').message, /admin account to host/);
+});
+
+test('v3.80 guests: nobody can take over a seat with the same email; the same device can rejoin', async () => {
+  let room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  await send(room, host, { type: 'settings', allowGuests: true });
+  const g = await guest(room, 'Gita Rai', 'gita@mail.com', 'device-key-AAAAAAAAAA');
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, g, { type: 'answer', index: 0, option: 1 });             // 1000
+  const thief = await guest(room, 'Not Gita', 'gita@mail.com', 'other-key-BBBBBBBBBBB');
+  assert.match(last(thief, 'auth-failed').message, /already playing/);
+  assert.equal(last(g, 'error'), undefined, 'the real guest was not kicked');
+
+  g.close(1006); await room.webSocketClose(g);
+  room = await hibernate(room);
+  const back = await guest(room, 'Gita Rai', 'gita@mail.com', 'device-key-AAAAAAAAAA');
+  assert.equal(last(back, 'joined').yourScore, 1000, 'same device: seat and score kept');
+  // a guest's email never matches an account seat
+  const acct = await connect(room, 'sita@example.com');
+  assert.equal(last(acct, 'joined').yourScore, 0);
+});
+
+test('v3.80 guests: results — host gets every row with guest emails; students see no names or emails', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  await send(room, host, { type: 'schedule', questions: QUESTIONS, startAt: T + 120000, allowGuests: true });
+  assert.equal(last(host, 'scheduled').schedule.allowGuests, true, 'guests can be allowed when scheduling');
+  const g = await guest(room, 'Gita Rai', 'gita@mail.com');
+  const sita = await connect(room, 'sita@example.com');
+  T += 120000; await room.alarm();
+  await send(room, g, { type: 'answer', index: 0, option: 1 });
+  await send(room, sita, { type: 'answer', index: 0, option: 0 });
+  await send(room, host, { type: 'end' });
+  const hr = last(host, 'results').leaderboard;
+  assert.deepEqual(hr.map(x => [x.name, x.guest, x.email]), [['Gita Rai', true, 'gita@mail.com'], ['Sita Sharma', false, null]], 'account emails are never stored or sent');
+  const sr = last(sita, 'results');
+  assert.ok(!JSON.stringify(sr).includes('gita'), 'no guest name or email reaches students');
+  for (const row of sr.leaderboard) assert.deepEqual(Object.keys(row).sort(), ['correct', 'incorrect', 'name', 'rank', 'score', 'you']);
+  assert.equal(last(g, 'results').yourRank, 1);
+  const stored = JSON.stringify([...(await room.state.storage.list({ prefix: '' })).values()]);
+  assert.ok(stored.includes('gita@mail.com') && !stored.includes('sita@example.com'), 'only the guest email is stored');
+});
+
+test('v3.80: the host results carry more than 100 rows (download); players get the top 100', async () => {
+  const room = await makeRoom();
+  const host = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  await send(room, host, { type: 'settings', allowGuests: true });
+  const some = [];
+  for (let i = 0; i < 120; i++) some.push(await guest(room, 'Guest Number ' + 'abcdefghijklmnopqrstuvwxyz'[i % 26] + i, 'g' + i + '@mail.com', 'key-' + String(i).padStart(16, '0')));
+  await send(room, host, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  await send(room, host, { type: 'end' });
+  assert.equal(last(host, 'results').leaderboard.length, 120);
+  assert.equal(last(some[0], 'results').leaderboard.length, 100);
+});

@@ -15,6 +15,7 @@ function page(url, answers, opts = {}) {
   const w = dom.window;
   if (!opts.noSession) { w.localStorage.setItem('mcq_email', 'stu@x.com'); w.localStorage.setItem('mcq_token', 'tok'); w.localStorage.setItem('mcq_role', opts.admin ? 'Admin' : 'User'); }
   if (opts.store) Object.entries(opts.store).forEach(([k, v]) => w.localStorage.setItem(k, v));
+  if (opts.sess) Object.entries(opts.sess).forEach(([k, v]) => w.sessionStorage.setItem(k, v));
   w.localStorage.setItem('mcq_profile', JSON.stringify({ fullName: 'Stu' }));
   class FakeWS {
     constructor(u) {
@@ -29,7 +30,7 @@ function page(url, answers, opts = {}) {
     }
     emit(m) { const ev = { data: JSON.stringify(m) }; this.ls.forEach(l => l(ev)); this.onmessage && this.onmessage(ev); }
     addEventListener(t, l) { if (t === 'message') this.ls.push(l); }
-    send(s) { const m = JSON.parse(s); sent.push(m); if (m.type === 'auth') setTimeout(() => this.emit({ type: 'joined', role: /role=host/.test(this.url) ? 'host' : 'participant', admin: !!opts.admin, name: 'Stu', phase: 'lobby', participantCount: 1 }), 2); }
+    send(s) { const m = JSON.parse(s); sent.push(m); if (m.type === 'auth') setTimeout(() => this.emit(opts.authReply ? opts.authReply(m) : { type: 'joined', role: /role=host/.test(this.url) ? 'host' : 'participant', admin: !!opts.admin, name: 'Stu', phase: 'lobby', participantCount: 1 }), 2); }
     close() { this.readyState = 3; }
   }
   w.WebSocket = FakeWS;
@@ -111,7 +112,49 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
 
   p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=XYZ789', { [OWN]: 'room' }, { noSession: true });
   await sleep(30);
-  ok('share link while signed out: sign-in screen, code remembered for after sign-in', !p.w.document.getElementById('signin-view').classList.contains('hidden') && /XYZ789/.test(banner(p.w)) && p.w.localStorage.getItem('live_join') === 'XYZ789' && p.tried.length === 0);
+  let D = p.w.document; const vis = (id) => !D.getElementById(id).classList.contains("hidden");
+  ok('v3.80 share link while signed out: guest form (full name + email), nothing connected yet', vis('guest-view') && !vis('signin-view') && !vis('role-select') && D.getElementById('guest-code').textContent === 'XYZ789' && p.tried.length === 0);
+  ok('v3.80 …"Sign in instead" keeps the room code and skips the guest form', /\/\?route=live&signin&join=XYZ789$/.test(D.getElementById('guest-signin').href));
+  D.getElementById('guest-name').value = 'S'; D.getElementById('guest-email').value = 'sita@mail.com';
+  D.getElementById('btn-guest-join').click(); await sleep(20);
+  ok('v3.80 guest form: a one-letter name is refused before connecting', /full name/.test(banner(p.w)) && p.tried.length === 0);
+  D.getElementById('guest-name').value = '  Sita   Sharma '; D.getElementById('guest-email').value = 'sita@mail';
+  D.getElementById('btn-guest-join').click(); await sleep(20);
+  ok('v3.80 guest form: a bad email is refused before connecting', /valid email/.test(banner(p.w)) && p.tried.length === 0);
+  D.getElementById('guest-email').value = 'Sita@Mail.com';
+  D.getElementById('btn-guest-join').click(); await sleep(60);
+  const ga = p.sent.find(m => m.type === 'auth');
+  ok('v3.80 guest joins that room with name, email and a device key — no token', ga && ga.guest === true && ga.name === 'Sita Sharma' && ga.email === 'sita@mail.com' && /^[A-Za-z0-9_-]{24}$/.test(ga.key) && !('token' in ga) && /room=XYZ789&role=participant/.test(p.tried[0]) && vis('join-game'), ga);
+  const kept = JSON.parse(p.w.localStorage.getItem('live_guest') || '{}');
+  ok('v3.80 …name, email and key remembered on this device', kept.name === 'Sita Sharma' && kept.key === ga.key);
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=XYZ789', { [OWN]: 'room' }, { noSession: true, store: { live_guest: JSON.stringify(kept) } });
+  await sleep(30);
+  ok('v3.80 next time the form is filled in for them', p.w.document.getElementById('guest-name').value === 'Sita Sharma' && p.w.document.getElementById('guest-email').value === 'sita@mail.com');
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' }, { noSession: true, store: { live_guest: JSON.stringify(kept) }, sess: { live_room: JSON.stringify({ code: 'XYZ789', want: 'participant', guest: true }) } });
+  await sleep(60);
+  ok('v3.80 a guest who reloads mid-quiz rejoins as the same guest', p.sent.some(m => m.type === 'auth' && m.guest && m.key === kept.key));
+
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=MEM234', { [OWN]: 'room' }, { noSession: true, authReply: () => ({ type: 'auth-failed', message: 'This quiz needs an account', guestsClosed: true }) });
+  await sleep(20);
+  p.w.document.getElementById('guest-name').value = 'Ram Thapa'; p.w.document.getElementById('guest-email').value = 'ram@mail.com';
+  p.w.document.getElementById('btn-guest-join').click(); await sleep(60);
+  ok('v3.80 room without guests → sign-in screen, link keeps the room', !p.w.document.getElementById('signin-view').classList.contains('hidden') && /members/.test(banner(p.w)) && /signin&join=MEM234/.test(p.w.document.querySelector('#signin-view a').href));
+
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone&join=DUP234', { [OWN]: 'room' }, { noSession: true, authReply: () => ({ type: 'auth-failed', message: 'This email is already playing in this quiz on another device.', guestInput: true }) });
+  await sleep(20);
+  p.w.document.getElementById('guest-name').value = 'Ram Thapa'; p.w.document.getElementById('guest-email').value = 'ram@mail.com';
+  p.w.document.getElementById('btn-guest-join').click(); await sleep(60);
+  ok('v3.80 server refuses the details → back to the guest form with the reason', !p.w.document.getElementById('guest-view').classList.contains('hidden') && /already playing/.test(banner(p.w)) && p.w.document.getElementById('guest-name').value === 'Ram Thapa');
+
+  // host: guests badge + email, allow-guests switch, CSV download
+  p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' }, { admin: true });
+  p.w.__liveQuiz.handle({ type: 'joined', role: 'host', admin: true, name: 'Boss', phase: 'lobby', participantCount: 0, allowGuests: true });
+  ok('v3.80 host: "guests can join" switch shows the room setting', p.w.document.getElementById('room-guests').checked === true);
+  p.w.__liveQuiz.handle({ type: 'roster', participants: [{ name: 'Gita Rai', score: 0, guest: true, email: 'gita@mail.com' }, { name: 'Sita Sharma', score: 0 }] });
+  const li = [...p.w.document.querySelectorAll('#host-roster li, #roster li, li')].find(x => /Gita Rai/.test(x.textContent));
+  ok('v3.80 host roster marks guests', li && /guest/.test(li.textContent) && li.title === 'gita@mail.com', li && li.outerHTML);
+  const csv = p.w.__liveQuiz.resultsCsv({ leaderboard: [{ rank: 1, name: 'Gita Rai', guest: true, email: 'gita@mail.com', correct: 3, incorrect: 1, score: 2800 }, { rank: 2, name: '=HYPERLINK("x")', guest: false, email: null, correct: 1, incorrect: 3, score: 900 }] });
+  ok('v3.80 results CSV: rank, name, type, email, correct, incorrect, points; formulas defused', csv.startsWith('\ufeffRank,Name,Type,Email,Correct,Incorrect,Points\r\n1,Gita Rai,Guest,gita@mail.com,3,1,2800\r\n') && csv.includes('2,"\'=HYPERLINK(""x"")",Account,,1,3,900'), csv);
 
   p = page('https://aushadhi.cprecnepal.org.np/live-quiz?embed=1', { [OWN]: 'room' }, { store: { live_join: 'QWE234' } });
   await sleep(60);
@@ -122,7 +165,7 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
   await join(p.w);
   const sc = { code: 'ABC234', title: 'Pharmacology mock', startAt: Date.now() + 3723000, startsInMs: 3723000, total: 20, durationMs: 30000, revealMs: 8000, listed: true };
   p.w.__liveQuiz.handle({ type: 'scheduled', schedule: sc });
-  let D = p.w.document;
+  D = p.w.document;
   ok('scheduled lobby: title, time, live countdown', !D.getElementById('join-sched').classList.contains('hidden') && D.getElementById('js-title').textContent === 'Pharmacology mock' && /^01:02:0[23]$/.test(D.getElementById('js-clock').textContent) && /20 questions · 30 s each/.test(D.getElementById('js-when').textContent), D.getElementById('js-clock').textContent);
   const shareTxt = D.getElementById('join-share').textContent;
   ok('lobby share row: copy, WhatsApp, Viber, Facebook, calendar', D.querySelector('#join-share input').value === 'https://aushadhi.cprecnepal.org.np/live?join=ABC234' && ['Copy link', 'WhatsApp', 'Viber', 'Facebook', 'Google Calendar', '.ics'].every(t => shareTxt.includes(t)), shareTxt);

@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.80 — 2026-12-06 · Join a live quiz with just your name and email
+
+- **No account needed to play.** Anyone who opens a live-quiz link (`aushadhi.cprecnepal.org.np/live?join=ABC234`) without being signed in now sees a short form — **full name and email** — and joins the quiz straight away. Students with an account can still tap **Sign in instead**.
+- **The host decides.** "Allow guests with the link" is ticked by default when you host or schedule a quiz, and there is a switch in the room ("Guests with the link can join") to turn it off or on at any time. If guests are off, the link asks people to sign in. Guests skip the premium Live lock, because the host chose to let them in.
+- **Private, as before.** Other players never see a guest's name or email — only points. The host (and admins) see the name with a **guest** badge and the email in the room list and the final leaderboard.
+- **Download results.** After the quiz the host gets **Download results (CSV, opens in Excel)** with rank, name, guest/account, guest email, correct, incorrect and points — for every player, not only the top 100.
+- **Safe seats.** A guest's device keeps a random key, so if their page reloads they come back with the same score, and nobody else can take over their place by typing the same email. Guests can never host.
+- Privacy Policy (v1.5) and Terms (v1.1) now explain guest details: kept only in the quiz room and deleted with it.
+
 ## v3.79 — 2026-12-06 · Scheduled live quizzes, share links, automatic run
 
 - **Schedule a live quiz.** Host a quiz → load questions → choose **Schedule for later** → give it a title and a date & time (up to 60 days ahead). At that time the quiz **starts by itself, shows each answer for a few seconds, moves to the next question and ends with the results** — nobody has to keep a browser open. The host can still press **Start quiz now**, change it, or **Cancel schedule**.

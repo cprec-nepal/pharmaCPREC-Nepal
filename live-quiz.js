@@ -43,6 +43,9 @@
   let pendingSchedule = null;              // host: sent once the room has signed us in
   let schedTimer = null, nextTimer = null;
   const JOIN_KEY = 'live_join';            // localStorage: room code from a share link (survives sign-in)
+  let guestInfo = null;                    // v3.80: {name, email, key} when joining without an account
+  let pendingSettings = null, lastResults = null;
+  const GUEST_KEY = 'live_guest';          // localStorage: the guest's name, email and device key
 
   function session() {
     try {
@@ -75,10 +78,40 @@
 
   // ── Views ──
   function onlyView(id) {
-    ['signin-view', 'role-select', 'host-view', 'join-view'].forEach(v => (v === id ? show(v) : hide(v)));
+    ['signin-view', 'guest-view', 'role-select', 'host-view', 'join-view'].forEach(v => (v === id ? show(v) : hide(v)));
   }
   function showSignin() { onlyView('signin-view'); }
+  // v3.80: join with a link and no account — full name + email
+  function guestStored() { try { return JSON.parse(localStorage.getItem(GUEST_KEY) || 'null') || {}; } catch (e) { return {}; } }
+  function showGuest(code) {
+    roomCode = code;
+    onlyView('guest-view');
+    const g = guestStored();
+    $('guest-code').textContent = code;
+    if (g.name && !$('guest-name').value) $('guest-name').value = g.name;
+    if (g.email && !$('guest-email').value) $('guest-email').value = g.email;
+    $('guest-signin').href = '/?route=live&signin&join=' + code;
+    (g.name ? $('btn-guest-join') : $('guest-name')).focus();
+  }
+  function guestJoin() {
+    const name = $('guest-name').value.replace(/\s+/g, ' ').trim(), email = $('guest-email').value.trim().toLowerCase();
+    if (name.length < 2 || !/[A-Za-z\u00C0-\uFFFF]/.test(name)) { banner('Enter your full name.', 'warn'); $('guest-name').focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { banner('Enter a valid email address.', 'warn'); $('guest-email').focus(); return; }
+    const g = guestStored();
+    let key = g.key;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key || '')) {
+      const a = new Uint8Array(24); crypto.getRandomValues(a);
+      key = Array.from(a, n => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[n % 64]).join('');
+    }
+    guestInfo = { name, email, key };
+    try { localStorage.setItem(GUEST_KEY, JSON.stringify(guestInfo)); } catch (e) {}
+    banner('');
+    wantRole = 'participant';
+    connect();
+  }
   function showRoles() {
+    const s0 = session();
+    if (guestInfo && (!s0.email || !s0.token)) { guestInfo = null; return showGuest(roomCode); }   // v3.80: guests have no role chooser
     onlyView('role-select');
     loadUpcoming();
     const s = session();
@@ -114,8 +147,10 @@
       pendingSchedule = {
         type: 'schedule', questions, startAt: at, title: $('sched-title').value.trim(),
         durationMs: Number($('host-duration').value), revealMs: Number($('host-reveal').value), listed: $('sched-listed').checked,
+        allowGuests: $('host-guests').checked,
       };
     }
+    pendingSettings = { type: 'settings', allowGuests: $('host-guests').checked };
     banner('');
     roomCode = newRoomCode();
     wantRole = 'host';
@@ -156,7 +191,7 @@
   // ── WebSocket plumbing ──
   function connect() {
     const s = session();                   // the Aushadhi session signs the socket in
-    if (!s.email || !s.token) { showSignin(); return; }
+    if (!guestInfo && (!s.email || !s.token)) { showSignin(); return; }
     if (ws) { closedOnPurpose = true; try { ws.close(); } catch (e) {} }
     closedOnPurpose = false;
     setBadge('connecting…', 'bg-amber-100 text-amber-800');
@@ -169,7 +204,8 @@
     const sock = ws;
     let answered = false;                  // the room sent 'hello' on this socket
     sock.addEventListener('message', () => { answered = true; });
-    sock.onopen = () => sock.send(JSON.stringify({ type: 'auth', email: s.email, token: s.token }));
+    const g = guestInfo;
+    sock.onopen = () => sock.send(JSON.stringify(g ? { type: 'auth', guest: true, name: g.name, email: g.email, key: g.key } : { type: 'auth', email: s.email, token: s.token }));
     sock.onmessage = (ev) => { if (sock !== ws) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } handle(m); };
     sock.onclose = (ev) => {
       if (sock !== ws) return;
@@ -194,7 +230,7 @@
     };
   }
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-  function rememberRoom() { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: roomCode, want: wantRole })); } catch (e) {} }
+  function rememberRoom() { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: roomCode, want: wantRole, guest: !!guestInfo })); } catch (e) {} }
   function forgetRoom() { try { sessionStorage.removeItem(ROOM_KEY); } catch (e) {} }
 
   let amAdmin = false;                     // v3.78: hosts/admins see names on the board
@@ -208,6 +244,15 @@
       case 'auth-failed':
         closedOnPurpose = true;
         forgetRoom();
+        if (guestInfo) {                     // v3.80
+          everJoined = false;
+          if (m.guestsClosed) {
+            guestInfo = null; showSignin();
+            banner('This quiz is for Aushadhi License Hub members — sign in to join.', 'warn');
+            const a = document.querySelector('#signin-view a'); if (a) a.href = '/?route=live&signin&join=' + roomCode;
+          } else { showGuest(roomCode); banner(m.message || 'Could not join.', 'error'); }
+          break;
+        }
         if (m.sessionExpired) { showSignin(); banner(m.message || 'Your session has expired — please sign in again.', 'warn'); }
         else { banner(m.message || 'Sign-in failed.', 'error'); if (!everJoined) showRoles(); }
         break;
@@ -215,7 +260,7 @@
         everJoined = true; retries = 0; role = m.role;
         amAdmin = role === 'host' || !!m.admin;
         setBadge('connected', 'bg-emerald-100 text-emerald-700');
-        $('whoami').textContent = 'Signed in as ' + m.name;
+        $('whoami').textContent = (m.guest ? 'Guest: ' : 'Signed in as ') + m.name;
         rememberRoom();
         if (m.notice) banner(m.notice, 'warn'); else banner('');
         if (role === 'host') {
@@ -228,6 +273,9 @@
           else { hide('btn-start'); show('host-controls'); }
           renderShare($('host-share'), roomCode, m.schedule);
           setSchedule(m.phase === 'lobby' ? m.schedule : null);
+          $('room-guests').checked = !!m.allowGuests;
+          hide('btn-csv');
+          if (pendingSettings) { send(pendingSettings); pendingSettings = null; }
           if (pendingSchedule && m.phase === 'lobby') { send(pendingSchedule); pendingSchedule = null; }
         } else {
           onlyView('join-view'); hide('join-form'); show('join-game');
@@ -255,6 +303,9 @@
         break;
       case 'roster':
         renderRoster(m.participants);
+        break;
+      case 'settings':
+        if (role === 'host') $('room-guests').checked = !!m.allowGuests;
         break;
       case 'participant-joined':
       case 'participant-left':
@@ -320,6 +371,7 @@
           $('host-status').textContent = 'Quiz complete — ' + m.players + ' player' + (m.players === 1 ? '' : 's') + '.';
           renderPodium($('host-podium'), m.podium || []); show('host-podium');
           renderBoard($('host-board'), m.leaderboard, 'Final leaderboard');
+          lastResults = m; show('btn-csv');
           confetti(60);
         } else {
           renderResults(m);
@@ -346,7 +398,11 @@
   function renderRoster(participants) {
     const ul = $('host-roster');
     ul.innerHTML = '';
-    participants.forEach(p => ul.appendChild(el('li', '', p.name)));
+    participants.forEach(p => {
+      const li = el('li', '', p.name);
+      if (p.guest) { li.appendChild(el('span', 'lq-guest', 'guest')); if (p.email) li.title = p.email; }
+      ul.appendChild(li);
+    });
     $('host-count').textContent = participants.length;
   }
   // Rows: {rank, name, you, score, correct, incorrect}. Students get only their own name
@@ -370,7 +426,11 @@
       if (p.you) td0.appendChild(el('span', 'lq-you', 'You'));
       td0.style.animationDelay = Math.min(i, 12) * 40 + 'ms';
       tr.appendChild(td0);
-      if (names) tr.appendChild(el('td', 'nm', p.name || '—'));
+      if (names) {
+        const td = el('td', 'nm', p.name || '—');
+        if (p.guest) { td.appendChild(el('span', 'lq-guest', 'guest')); if (p.email) td.appendChild(el('span', 'lq-mail', p.email)); }
+        tr.appendChild(td);
+      }
       tr.appendChild(el('td', 'ok', p.correct == null ? '–' : String(p.correct)));
       tr.appendChild(el('td', 'bad', p.incorrect == null ? '–' : String(p.incorrect)));
       tr.appendChild(el('td', '', fmt(p.score)));
@@ -690,6 +750,22 @@
     });
   }
 
+  // v3.80: final results for the host as a spreadsheet (opens in Excel)
+  function resultsCsv(m) {
+    const cell = (v) => { let t = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const rows = [['Rank', 'Name', 'Type', 'Email', 'Correct', 'Incorrect', 'Points']];
+    (m.leaderboard || []).forEach(p => rows.push([p.rank, p.name, p.guest ? 'Guest' : 'Account', p.email || '', p.correct, p.incorrect, p.score]));
+    return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  }
+  function downloadCsv() {
+    if (!lastResults) return;
+    const a = el('a');
+    a.href = URL.createObjectURL(new Blob([resultsCsv(lastResults)], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'live-quiz-' + (roomCode || 'results') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
   // Countdown runs on this device's clock from the server's "time left" (no clock-skew issues).
   const RING_LEN = 119.4;                  // 2πr, r = 19
   function setRing(left, frac) {
@@ -808,6 +884,10 @@
     $('btn-end').addEventListener('click', () => send({ type: 'end' }));
     $('btn-join').addEventListener('click', joinRoom);
     document.querySelectorAll('input[name="run-mode"]').forEach(r => r.addEventListener('change', syncMode));
+    $('btn-guest-join').addEventListener('click', guestJoin);
+    ['guest-name', 'guest-email'].forEach(id => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') guestJoin(); }));
+    $('room-guests').addEventListener('change', () => send({ type: 'settings', allowGuests: $('room-guests').checked }));
+    $('btn-csv').addEventListener('click', downloadCsv);
     $('btn-unschedule').addEventListener('click', () => { if (confirm('Cancel the scheduled start? The room stays open until you close it.')) send({ type: 'unschedule' }); });
     $('btn-leave-host').addEventListener('click', () => {
       closedOnPurpose = true; forgetRoom(); try { ws.close(1000); } catch (e) {}
@@ -838,8 +918,21 @@
     } catch (e) {}
     const s = session();
     if (!s.email || !s.token) {
+      // v3.80: no account → join with name + email (reload mid-game rejoins as the same guest)
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch (e) {}
+      const g = guestStored();
+      if (saved && saved.guest && /^[A-Z0-9]{6}$/.test(saved.code) && g.email && g.key) {
+        guestInfo = g; roomCode = saved.code; wantRole = 'participant'; everJoined = true;
+        onlyView('join-view'); connect();
+        return;
+      }
+      if (linkCode) {
+        try { localStorage.removeItem(JOIN_KEY); } catch (e) {}
+        showGuest(linkCode);
+        return;
+      }
       showSignin();
-      if (linkCode) banner('Sign in to join live quiz ' + linkCode + ' — the link is remembered.', 'warn');
       return;
     }
     if (linkCode) {
@@ -872,5 +965,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   // Exposed for tests only.
-  window.__liveQuiz = { WS_BASES, handle, renderBoard, calendarLinks, shareUrl, loadUpcoming };
+  window.__liveQuiz = { WS_BASES, handle, renderBoard, calendarLinks, shareUrl, loadUpcoming, resultsCsv };
 })();

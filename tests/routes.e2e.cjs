@@ -66,6 +66,18 @@ const shown = (w, id) => !w.document.getElementById(id).classList.contains('hidd
   w.document.getElementById('btn-demo').click(); await sleep(50);
   ok('…and after sign-in the Live panel opens', w.location.pathname === '/live' && shown(w, 'panel-live'));
   w.close();
+  // v3.80: signed out → the guest form (name + email); "Sign in instead" (&signin) → the normal sign-in, code kept
+  ok('v3.80: the app sends signed-out share-link visitors to the guest form', /if \(!localStorage\.getItem\('mcq_token'\) && !sessionStorage\.getItem\('alh_demo'\) && !u\.searchParams\.has\('signin'\)\) location\.replace\('\/live-quiz\?standalone&join=' \+ lj\.toUpperCase\(\)\)/.test(html));
+  w = open('https://aushadhi.cprecnepal.org.np/?route=live&signin&join=abc234'); await sleep(80);
+  ok('v3.80: "Sign in instead" → sign-in, code kept, address tidy', w.location.pathname === '/login' && !/signin|join/.test(w.location.search) && w.localStorage.getItem('live_join') === 'ABC234');
+  w.close();
+  {
+    const lh = fs.readFileSync(__dirname + '/../live.html', 'utf8'), code = lh.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const go = (search, token) => { let to = null; new Function('location', 'localStorage', code)({ search, hash: '', replace: (u) => { to = u; } }, { getItem: () => token }); return to; };
+    ok('v3.80 live.html: signed out + join link → guest form', go('?join=abc234', '') === '/live-quiz?standalone&join=ABC234');
+    ok('v3.80 live.html: signed in → the app as before', go('?join=abc234', 'tok') === '/?route=live&join=abc234');
+    ok('v3.80 live.html: no link / "signin" → the app', go('', '') === '/?route=live' && go('?signin&join=abc234', '') === '/?route=live&signin&join=abc234');
+  }
   w = open('https://aushadhi.cprecnepal.org.np/?route=live&join=bad!!', { demo: true }); await sleep(80);
   ok('v3.79: a malformed code is ignored', w.localStorage.getItem('live_join') === null);
   w.close();
