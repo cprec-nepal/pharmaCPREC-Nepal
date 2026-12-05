@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aushadhi License Hub | CPREC Nepal</title>
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <!-- Security policy (v3.48, QA F-09). Static hosting cannot send headers, so
@@ -34,7 +34,7 @@
   })();
   </script>
   <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX////+///+/v/8/v39/f/7/f37/P74+vzt9/W12dqlvt1iwKYVonoLnXUKnHQHm3MCl20Bk2o4fqosbKwdXqkYWqcVW6UXWacWWKYVWaUVWKYGWZkUVqYPU6QLUKIFTaCwAm7vAAABqklEQVR42u2V2W7DIBBFsd0kLAMMcb3EtZv//8sOuE1tJEuAqj75vqHRPTALwNipf1LTMMalEqwp9JNdAUAhoG7IbpxWWAYgjwRnUIHjJQC/vbPaKeWAs7rED05rBwIRGlaV+FFbqwUgqvwMmjr4tRPSURbskn8A5bxfcbSmoAkNo43JCReFGqmGVX4C1lrjhHDauPwSXF4J6IDJr2EwIgQOwq3KyuCNifaOHsDFeo7MHlyZfFIByFiDNdYCr+pcwId+JaDzS7gCtO+A8RzeVNkAfwcUAzSeU9BDP0TIwygVzMAKoBGwdk2gLgEYw9cKyvxrFABO+RGw+kNW1yIAiDAC/VOyEoDwzxgdoB8KARIVVdD2c1cKAKBnZJofyYB6q2st0Zh+nh4TAWi5VdoZpOtp+2nygDTHfa929tuTxrmNQgeAz72WMdg9YYlCB4Bu2Gt6KQp0B4BxStR4Ag4BURc2vDGtC0ukX0AcOQC0keYf/xxHDgC3veSzW/10F6JQ2te2BdAyQdVW12oLoOVWqX/j5gT5L9IJOAF/BhjmoKEUsLx/aykBnErXF9MPUxjJis+9AAAAAElFTkSuQmCC" />
-  <link rel="apple-touch-icon" href="https://aushadhi.cprecnepal.org.np/assets/logo-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://aushadhi.cprecnepal.org.np/assets/apple-touch-icon.png" />
   <meta name="theme-color" content="#059669" />
   <meta name="description" content="B.Pharmacy / NPC licence exam preparation by CPREC Nepal — MCQ question bank, timed mock tests, notes, live quizzes and progress tracking." />
   <link rel="canonical" href="https://aushadhi.cprecnepal.org.np/" />
@@ -65,31 +65,28 @@
   <!-- /INLINE-ASSETS:TAILWIND -->
   
   <style>
+    /* v3.70 (QA F-06/F-11): the site has one (light) theme — the unused dark
+       palette is gone. Text colours meet WCAG AA (4.5:1) on #f1f5f9 and white:
+       accent #047857 ≈ 5.2:1, muted #475569 ≈ 7:1. */
     :root {
-      --bg: #0a0f1a;
-      --bg-elevated: #111827;
-      --fg: #f8fafc;
-      --fg-muted: #94a3b8;
-      --accent: #10b981;
-      --accent-glow: rgba(16, 185, 129, 0.25);
-      --card: rgba(17, 24, 39, 0.85);
-      --card-border: rgba(148, 163, 184, 0.1);
-      --success: #22c55e;
-      --error: #ef4444;
-    }
-
-    .light-mode {
       --bg: #f1f5f9;
       --bg-elevated: #ffffff;
       --fg: #0f172a;
-      --fg-muted: #64748b;
-      --accent: #059669;
+      --fg-muted: #475569;
+      --accent: #047857;
       --accent-glow: rgba(5, 150, 105, 0.15);
       --card: rgba(255, 255, 255, 0.9);
       --card-border: rgba(15, 23, 42, 0.08);
+      --success: #16a34a;
+      --error: #dc2626;
     }
 
-    * { box-sizing: border-box; outline: none; }
+    * { box-sizing: border-box; }
+    /* v3.70 (QA F-04): a visible focus ring for keyboard users (mouse clicks don't show it) */
+    :focus { outline: none; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    .input-field:focus-visible { outline-offset: 0; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
     body {
       margin: 0; font-family: 'Inter', sans-serif;
       background: var(--bg); color: var(--fg);
@@ -136,7 +133,7 @@
       border: none; border-radius: 12px; cursor: pointer;
       transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    .btn-primary { background: linear-gradient(135deg, var(--accent) 0%, #059669 100%); color: white; box-shadow: 0 4px 14px var(--accent-glow); }
+    .btn-primary { background: linear-gradient(135deg, #047857 0%, #065f46 100%); color: white; box-shadow: 0 4px 14px var(--accent-glow); }
     .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 25px var(--accent-glow); }
     .btn-secondary { background: var(--bg-elevated); color: var(--fg); border: 2px solid var(--card-border); }
 /* Compat utilities missing from the precompiled Tailwind bundle (v3.31):
@@ -154,6 +151,8 @@
 
     /* Toast */
     .toast-container { position: fixed; top: 1.5rem; right: 1.5rem; z-index: 200; display: flex; flex-direction: column; gap: 0.75rem; }
+    @media (max-width: 640px) { .toast-container { top: 4.75rem; left: 1rem; right: 1rem; } .toast { max-width: none; } } /* v3.70 (QA F-10): below the header on phones, clear of the privacy notice */
+    .toast-x { margin-left: auto; padding: 0 .25rem; font-size: 1.1rem; line-height: 1; color: var(--fg-muted); background: none; border: 0; cursor: pointer; }
     .toast { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: var(--bg-elevated); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); animation: slideUp 0.4s ease; max-width: 320px; border-left: 4px solid var(--accent); }
     .toast.error { border-left-color: var(--error); }
     @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
@@ -170,7 +169,7 @@
     }
     .progress-fill {
       height: 100%;
-      background: linear-gradient(90deg, var(--accent) 0%, #059669 100%);
+      background: linear-gradient(90deg, #10b981 0%, #047857 100%);
       border-radius: 999px;
       box-shadow: 0 0 12px var(--accent-glow);
       transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -178,7 +177,7 @@
 
     /* Quiz option cards */
     .option-card {
-      display: flex; align-items: center; gap: 1rem;
+      display: flex; align-items: center; gap: 1rem; width: 100%; text-align: left; color: inherit; font: inherit;
       padding: 1rem 1.25rem;
       background: rgba(255, 255, 255, 0.03);
       border: 2px solid var(--card-border);
@@ -847,9 +846,11 @@
              <span id="q-counter">Question 1</span>
              <span id="q-timer" class="hidden font-bold" role="timer" aria-live="off"></span>
              <span id="q-answered"></span>
+             <button type="button" id="btn-q-exit" class="text-xs font-semibold hover:text-[var(--accent)]" title="Back to the dashboard — your progress is kept">✕ Exit</button>
           </div>
           <div class="mb-4"><div class="progress-track"><div id="q-progress" class="progress-fill" style="width:0%"></div></div></div>
           <div id="quiz-area" class="min-h-[300px]"></div>
+          <div id="q-live" class="sr-only" aria-live="polite"></div>
           <div class="flex justify-between mt-6">
              <button id="btn-q-prev" class="btn btn-secondary" disabled>Prev</button>
              <button id="btn-q-finish" class="btn btn-danger">Finish</button>
@@ -881,7 +882,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.69</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.70</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms.html" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1130,7 +1131,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.69';
+    const APP_VERSION = '3.70';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1147,7 +1148,12 @@ window.STUDY_RESOURCES = [];
        const c = $('toast-container');
        const el = document.createElement('div');
        el.className = `toast ${type === 'error' ? 'error' : ''}`;
-       el.innerHTML = `<span class="text-sm font-medium">${esc(msg)}</span>`;
+       el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+       el.innerHTML = `<span class="text-sm font-medium">${esc(msg)}</span><button type="button" class="toast-x" aria-label="Dismiss">×</button>`;
+       el.querySelector('.toast-x').onclick = () => el.remove();
+       // v3.70 (QA F-10): at most 2 on screen — the oldest goes first
+       while (c.children.length >= 2) c.firstElementChild.remove();
+       if (window.innerWidth <= 640) { const h = document.querySelector('header'); c.style.top = Math.max(8, Math.round(h ? h.getBoundingClientRect().bottom + 8 : 76)) + 'px'; }
        c.appendChild(el);
        setTimeout(() => el.remove(), 4000);
     };
@@ -1325,6 +1331,7 @@ window.STUDY_RESOURCES = [];
        cacheClear();
        state.token = ''; state.email = ''; state.role = 'User'; state.isAdmin = false;
        state.demo = false;
+       try { sessionStorage.removeItem('alh_demo'); } catch(e) {}
        state.profile = {};
        state.mcqs = []; state.history = []; state.lockedSets = [];
        prefetchMcqs = null; // v3.60: never hand the previous account's question bank to the next sign-in
@@ -2215,6 +2222,7 @@ window.STUDY_RESOURCES = [];
        state.isAdmin = false;
        state.email = DEMO.profile.email;
        state.token = 'demo';
+       try { sessionStorage.setItem('alh_demo', '1'); } catch(e) {} // v3.70 (QA F-13): a reload keeps the demo (this tab only)
        initDashboard();
        toast("Welcome to demo mode!", "success");
     };
@@ -3163,7 +3171,10 @@ window.STUDY_RESOURCES = [];
           if(exam) { if(sel) cls += " selected"; } // exam: no right/wrong until the end
           else if(isAns && q.answer) { cls += " disabled"; if(cor) cls += " correct"; if(sel && !cor) cls += " wrong"; }
           else if(isAns) { cls += " disabled"; } // no valid key in the sheet → neutral, never mark wrong
-          html += `<div class="${cls}" data-val="${l}"><div class="option-marker">${l}</div><div>${esc(opt)}</div></div>`;
+          // v3.70 (QA F-05): real buttons — Tab + Enter/Space work; state is spoken
+          const say = exam ? (sel ? ' (your choice)' : '') : (isAns && q.answer ? (cor ? ' (correct answer)' : (sel ? ' (your answer, wrong)' : '')) : '');
+          const locked = !exam && isAns;
+          html += `<button type="button" class="${cls}" data-val="${l}"${exam ? ` aria-pressed="${sel}"` : ''}${locked ? ' aria-disabled="true"' : ''}><span class="option-marker" aria-hidden="true">${l}</span><span><span class="sr-only">${l}. </span>${esc(opt)}<span class="sr-only">${say}</span></span></button>`;
        });
        // Teaching content (v3.33): the sheet's per-option feedback for the
        // picked answer + its explanation, shown once the question is answered.
@@ -3184,6 +3195,10 @@ window.STUDY_RESOURCES = [];
                 if(val === q.answer && !exam) state.quiz.score++;
                 saveQuizProgress();
                 renderQ();
+                const live = $('q-live');
+                if (live) live.textContent = exam ? `Answer ${val} selected` : (q.answer ? (val === q.answer ? 'Correct!' : `Wrong. The correct answer is ${q.answer}.`) : `Answer ${val} recorded`);
+                const again = document.querySelector(`#quiz-area .option-card[data-val="${val}"]`);
+                if (again) again.focus(); // keep the keyboard user where they were
              };
           });
        }
@@ -3225,6 +3240,10 @@ window.STUDY_RESOURCES = [];
        finishBtn.disabled = true;
        trackMistakes();
        if (!answered) toast('No questions answered — this attempt was not saved', 'info');
+       // v3.70 (QA F-01): the results screen is shown for EVERY finish (demo
+       // users and 0-answer finishes were left stuck on the last question).
+       $('res-review').classList.add('hidden');
+       showStep('step-results');
        if(!state.demo && answered) {
           // LOADING STATE: results screen appears immediately in "submitting" mode
           $('res-card').classList.add('hidden');
@@ -3262,6 +3281,8 @@ window.STUDY_RESOURCES = [];
        }).join('');
     };
     $('btn-q-finish').onclick = () => finishQuiz(false);
+    // v3.70 (QA F-01): always a way out of the quiz — progress stays saved, so "Resume quiz" picks it up
+    $('btn-q-exit').onclick = () => { stopQuizTimer(); saveQuizProgress(); initDashboard(); };
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
 
     // =====================================================================
@@ -3501,7 +3522,8 @@ window.STUDY_RESOURCES = [];
        if (cachedProfile && cachedProfile.email === email) state.profile = cachedProfile; // badge correct before any API call
        initDashboard();
     } else {
-       showStep('step-auth');
+       let demo = false; try { demo = sessionStorage.getItem('alh_demo') === '1'; } catch(e) {}
+       if (demo) $('btn-demo').click(); else showStep('step-auth');
     }
   </script>
 <!--/email_off-->
