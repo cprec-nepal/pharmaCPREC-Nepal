@@ -255,6 +255,12 @@
     .select-wrap select.input-field:disabled { opacity: 0.6; cursor: not-allowed; }
     /* De-emphasise the placeholder option */
     select.input-field option[value=""] { color: var(--fg-muted); }
+    /* v3.75: sidebar menu items (one class); the open page is highlighted; admin sub-pages */
+    .nav-btn{width:100%;text-align:left;padding:.625rem 1rem;border-radius:.75rem;display:flex;align-items:center;gap:.75rem;color:var(--fg-muted);transition:color .15s,background .15s}
+    .nav-btn.hidden{display:none}.nav-btn:hover{color:var(--fg)}
+    .nav-btn.on{background:var(--accent-glow);color:var(--accent);font-weight:600}
+    .nav-btn svg{width:1.25rem;height:1.25rem;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    #admin-sub .nav-btn{padding:.4rem 1rem .4rem 3rem;font-size:.875rem}
   </style>
 </head>
 <body class="light-mode">
@@ -360,41 +366,38 @@
         <!-- Sidebar -->
         <aside class="glass-card p-5 lg:sticky lg:top-24 space-y-5">
           <div class="space-y-4">
-            <button onclick="showPanel('panel-overview')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+            <button onclick="showPanel('panel-overview')" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
               Dashboard
             </button>
-            <button onclick="showPanel('panel-settings')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+            <button onclick="showPanel('panel-settings')" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
               Settings
             </button>
-            <button onclick="showPanel('panel-history')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <button onclick="showPanel('panel-history')" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               History
             </button>
-            <button onclick="showPanel('panel-study')" id="btn-nav-study" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11 5.52.44c.5.04.7.66.32.99l-4.2 3.6 1.28 5.38a.56.56 0 01-.84.61L12 16.73l-4.73 2.9a.56.56 0 01-.84-.61l1.28-5.38-4.2-3.6a.56.56 0 01.32-.99l5.52-.44 2.13-5.11z" /></svg>
+            <button onclick="showPanel('panel-study')" id="btn-nav-study" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11 5.52.44c.5.04.7.66.32.99l-4.2 3.6 1.28 5.38a.56.56 0 01-.84.61L12 16.73l-4.73 2.9a.56.56 0 01-.84-.61l1.28-5.38-4.2-3.6a.56.56 0 01.32-.99l5.52-.44 2.13-5.11z" /></svg>
               My Study
             </button>
-            <button onclick="showPanel('panel-resources')" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+            <button onclick="showPanel('panel-resources')" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
               Study Materials
             </button>
             <!-- v3.55: live multiplayer quiz (separate page; uses the same sign-in) -->
-            <a id="btn-nav-live" href="/live" class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+            <a id="btn-nav-live" href="/live" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
             </a>
-            <button id="btn-nav-admin" onclick="showPanel('panel-admin')" class="hidden w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+            <button id="btn-nav-admin" onclick="showAdminSub('overview')" class="hidden nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
               <span id="admin-pending-badge" class="hidden ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">0</span>
             </button>
-            <button id="btn-nav-access" class="hidden w-full text-left px-4 py-2.5 rounded-xl hover:bg-[rgba(255,255,255,0.05)] flex items-center gap-3 text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" /></svg>
-              Access codes
-            </button>
+            <div id="admin-sub" class="hidden"></div>
           </div>
           
           <div class="pt-4 border-t border-[color:var(--card-border)] space-y-4">
@@ -658,12 +661,12 @@
           <!-- Panel: Admin -->
           <div id="panel-admin" class="glass-card p-6 hidden">
             <div class="flex items-center justify-between mb-6">
-              <h3 class="font-display font-semibold text-xl">Admin Panel</h3>
+              <h3 id="admin-title" class="font-display font-semibold text-xl">Admin Panel</h3>
               <button id="btn-refresh-admin" class="btn btn-secondary py-2 px-3 text-xs">Refresh All</button>
             </div>
 
             <!-- Usage & sales (v3.65, super admins) -->
-            <div id="admin-stats-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
+            <div data-sub="overview" id="admin-stats-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
               <div class="flex items-center justify-between mb-3">
                 <h4 class="font-semibold text-sm">Usage &amp; sales <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
                 <button id="btn-stats-refresh" class="btn btn-secondary py-1.5 px-3 text-xs">Refresh</button>
@@ -672,7 +675,7 @@
             </div>
 
             <!-- Live Quiz (v3.55) -->
-            <div class="mb-8 flex flex-wrap items-center gap-3 p-4 rounded-xl border border-[color:var(--card-border)]">
+            <div data-sub="overview" class="mb-8 flex flex-wrap items-center gap-3 p-4 rounded-xl border border-[color:var(--card-border)]">
               <div class="flex-1">
                 <h4 class="font-semibold text-sm mb-1">Live Quiz</h4>
                 <p class="text-xs text-[var(--fg-muted)]">Run a real-time quiz: upload questions (Excel/CSV), share a 6-letter room code, and students answer together with a live leaderboard.</p>
@@ -681,7 +684,7 @@
             </div>
 
             <!-- Daily Facebook post (v3.66) + TikTok video (v3.72): made every morning by .github/workflows/daily-facebook-post.yml -->
-            <div id="fb-post-wrap" class="mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
+            <div data-sub="overview" id="fb-post-wrap" class="mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
               <div class="flex flex-col sm:flex-row gap-4">
                 <img id="fb-post-img" alt="Today's Facebook Question of the Day" class="hidden rounded-xl border border-[color:var(--card-border)]" style="width:180px;height:225px;object-fit:cover;background:#fff" />
                 <div class="flex-1 min-w-0">
@@ -699,8 +702,8 @@
             </div>
 
             <!-- Access codes & premium content (v3.59, super admins) -->
-            <p id="admin-access-note" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)] text-xs text-[var(--fg-muted)]"><b>Access codes &amp; premium content</b> are managed by super admins only (admin@cprecnepal.org.np, manish.pharma0512@gmail.com, manish.thapaliya@cprecnepal.org.np). Sign in with one of those accounts to create codes.</p>
-            <div id="admin-access-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
+            <p data-sub="overview" id="admin-access-note" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)] text-xs text-[var(--fg-muted)]"><b>Access codes &amp; premium content</b> are managed by super admins only (admin@cprecnepal.org.np, manish.pharma0512@gmail.com, manish.thapaliya@cprecnepal.org.np). Sign in with one of those accounts to create codes.</p>
+            <div data-sub="codes" id="admin-access-wrap" class="hidden mb-8 p-4 rounded-xl border border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-1">Access codes <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
               <div id="codes-switch" class="flex flex-wrap items-center justify-between gap-3 p-3 mb-3 rounded-xl border border-[color:var(--card-border)]">
                 <div class="min-w-0">
@@ -750,19 +753,19 @@
             </div>
 
             <!-- Pending Approvals -->
-            <div class="mb-8">
+            <div data-sub="users" class="mb-8">
               <h4 class="font-semibold text-sm mb-3">Pending Approvals</h4>
               <div id="admin-pending-list" class="space-y-3 text-sm">Loading…</div>
             </div>
 
             <!-- Users -->
-            <div class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
-              <h4 class="font-semibold text-sm mb-3">Users</h4>
+            <div data-sub="users" class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
+              <h4 class="font-semibold text-sm mb-3">All users</h4>
               <div id="admin-users-list" class="space-y-3 text-sm">Loading…</div>
             </div>
 
             <!-- Add MCQ -->
-            <div class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
+            <div data-sub="questions" class="mb-8">
               <h4 class="font-semibold text-sm mb-3">Add MCQ</h4>
               <div class="grid sm:grid-cols-2 gap-3">
                 <input type="text" id="mcq-subject" class="input-field" placeholder="Subject / Faculty" />
@@ -795,7 +798,7 @@
             </div>
 
             <!-- Delete MCQ -->
-            <div class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
+            <div data-sub="questions" class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-3">Delete MCQ</h4>
               <div class="flex gap-3">
                 <input type="text" id="del-qnumber" class="input-field flex-1" placeholder="Q Number to delete" />
@@ -804,7 +807,7 @@
             </div>
 
             <!-- Study Library Uploads (PDFs stored in-sheet, served via API) -->
-            <div class="mb-8 pt-6 border-t border-[color:var(--card-border)]">
+            <div data-sub="library" class="mb-8">
               <h4 class="font-semibold text-sm mb-1">Study Library Uploads</h4>
               <p class="text-xs text-[var(--fg-muted)] mb-3">Publish PDFs or PPTX slide decks (max 10 MB) to the Study Materials panel. Stored in the backend spreadsheet — no Drive needed; readers open them through the secure in-app viewer.</p>
               <input type="file" id="pdf-upload-file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="input-field" />
@@ -827,7 +830,7 @@
             </div>
 
             <!-- Add Admin (Super Admin only) -->
-            <div id="admin-create-wrap" class="hidden pt-6 border-t border-[color:var(--card-border)]">
+            <div data-sub="users" id="admin-create-wrap" class="hidden pt-6 border-t border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-3">Create Admin <span class="text-xs text-[var(--fg-muted)]">(Super Admin only)</span></h4>
               <div class="grid sm:grid-cols-2 gap-3">
                 <input type="text" id="newadmin-email" class="input-field" placeholder="New admin email" />
@@ -889,7 +892,7 @@
 
   <!-- Footer (v3.48, QA F-11/F-12/F-14): copyright, legal links, contact, version -->
   <footer id="site-footer" class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-xs text-[var(--fg-muted)]" style="text-align:center;line-height:1.8;overflow-wrap:anywhere">
-     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.74</span></div>
+     <div>© <span id="footer-year">2026</span> CPREC Nepal · Aushadhi License Hub · <span id="footer-version">v3.75</span></div>
      <div>
         <a href="https://aushadhi.cprecnepal.org.np/privacy" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Privacy Policy</a> ·
         <a href="https://aushadhi.cprecnepal.org.np/terms" target="_blank" rel="noopener" class="hover:text-[var(--accent)]">Terms of Service</a> ·
@@ -1138,7 +1141,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.74';
+    const APP_VERSION = '3.75';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1202,13 +1205,8 @@ window.STUDY_RESOURCES = [];
           const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
           try {
              if (params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password || params.otp || params.code) {
-                // v3.52: some browsers/networks block the reply to a cross-site
-                // POST to Google (seen as "Network Error" at Verify). Small
-                // requests carry a random request id and, if the POST fails,
-                // are repeated once by GET with the SAME id — the server
-                // returns the first answer, so a one-time code the POST already
-                // used still signs the person in. After one failure this visit
-                // goes straight to GET. Uploads (large) always stay POST.
+                // v3.52: if a small POST fails it is repeated once by GET with the SAME request id
+                // (the server returns the first answer); later calls go straight to GET. Uploads stay POST.
                 const small = !big;
                 if (small) params = { ...params, rid: params.rid || newRid() };
                 if (!(small && postBlocked)) {
@@ -1315,13 +1313,18 @@ window.STUDY_RESOURCES = [];
        'panel-resources': '/materials', 'panel-live': '/live', 'panel-admin': '/admin', 'step-quiz': '/quiz', 'step-results': '/results' };
     const PANELS = Object.keys(ROUTES).filter(k => k[0] === 'p');
     const ROUTED = /^(aushadhi\.cprecnepal\.org\.np|localhost|127\.0\.0\.1)$/.test(location.hostname) && window.top === window.self;
-    const routeOf = (p) => Object.keys(ROUTES).find(k => ROUTES[k] === p.replace(/\.html$/, '').toLowerCase());
-    let startRoute = '', routing = false, resultsShown = false;
+    // v3.75: admin sub-pages /admin/users, /admin/questions, /admin/library, /admin/codes
+    const ASUB = { overview: 'Admin Panel', users: 'Users', questions: 'Questions', library: 'Study library', codes: 'Access codes' };
+    const subOf = (p) => (p.toLowerCase().match(/^\/admin\/(users|questions|library|codes)(\.html)?\/?$/) || [])[1] || 'overview';
+    const routeOf = (p) => Object.keys(ROUTES).find(k => ROUTES[k] === p.replace(/\.html$|\/$/, '').toLowerCase().replace(/^\/admin\/(users|questions|library|codes)$/, '/admin'));
+    let startRoute = '', routing = false, resultsShown = false, adminSub = 'overview';
+    const pathOf = (id) => id === 'panel-admin' && adminSub !== 'overview' ? '/admin/' + adminSub : ROUTES[id];
     try {
        const u = new URL(location.href);
-       startRoute = routeOf('/' + (u.searchParams.get('route') || u.pathname).replace(/^\/+/, '')) || '';
+       const sp = '/' + (u.searchParams.get('route') || u.pathname).replace(/^\/+/, '');
+       startRoute = routeOf(sp) || ''; adminSub = subOf(sp);
        u.searchParams.delete('route');
-       if (ROUTED) history.replaceState(null, '', (startRoute ? ROUTES[startRoute] : u.pathname.replace(/\/index\.html$/, '/')) + u.search + u.hash);
+       if (ROUTED) history.replaceState(null, '', (startRoute ? pathOf(startRoute) : u.pathname.replace(/\/index\.html$/, '/')) + u.search + u.hash);
     } catch(e) {}
     const setRoute = (path, replace) => {
        if (ROUTED && !routing && path && location.pathname !== path) try { history[replace ? 'replaceState' : 'pushState'](null, '', path); } catch(e) {}
@@ -1335,8 +1338,22 @@ window.STUDY_RESOURCES = [];
        ['step-quiz', 'step-results'].forEach(s => $(s).classList.toggle('hidden', s !== id));
        if (quizOn && window.scrollY > 0) { try { window.scrollTo(0, 0); } catch(e) {} }
        if (id === 'step-results') resultsShown = true;
-       setRoute(ROUTES[id === 'step-dashboard' ? openPanel() : id], id !== 'step-quiz'); // results replace /quiz
+       setRoute(pathOf(id === 'step-dashboard' ? openPanel() : id), id !== 'step-quiz'); // results replace /quiz
+       markNav();
     };
+    // highlight the open page in the menu (none during a quiz)
+    const markNav = () => {
+       const id = $('step-dashboard').classList.contains('quiz-mode') ? '' : openPanel(), sub = id === 'panel-admin' ? adminSub : '';
+       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('on', b.dataset.asub ? b.dataset.asub === sub
+          : b.id === 'btn-nav-live' ? id === 'panel-live' : b.id === 'btn-nav-admin' ? sub === 'overview' : (b.getAttribute('onclick') || '').includes("'" + id + "'")));
+    };
+    const paintAdmin = () => { if (adminSub === 'codes' && !isSuperAdmin(state.email)) adminSub = 'overview'; document.querySelectorAll('#panel-admin [data-sub]').forEach(e => { e.style.display = e.dataset.sub === adminSub ? '' : 'none'; }); $('admin-title').textContent = ASUB[adminSub]; };
+    const showAdminSub = (sub, replaceRoute) => {
+       adminSub = ASUB[sub] ? sub : 'overview';
+       if ($('panel-admin').classList.contains('hidden') || $('step-dashboard').classList.contains('quiz-mode')) showPanel('panel-admin', replaceRoute);
+       else { paintAdmin(); setRoute(pathOf('panel-admin'), replaceRoute === true); markNav(); }
+    };
+    $('admin-sub').innerHTML = ['users', 'questions', 'library', 'codes'].map(k => `<button data-asub="${k}" ${k === 'codes' ? 'id="btn-nav-access" ' : ''}class="nav-btn" onclick="showAdminSub('${k}')">${ASUB[k]}</button>`).join('');
     const canOpen = (id) => id && (id === 'step-quiz' ? !!loadQuizProgress() : id === 'step-results' ? resultsShown : id === 'panel-live' ? ROUTED && !(state.profile || {}).liveLocked : id[0] === 'p' && (id !== 'panel-admin' || state.isAdmin));
     // v3.74: Live Quiz inside the dashboard; the frame grows with its content
     const loadLive = (hash) => {
@@ -1346,12 +1363,13 @@ window.STUDY_RESOURCES = [];
           f.src = '/live-quiz?embed=1' + (hash || '');
        } else if (hash) try { f.contentWindow.location.hash = hash; } catch(e) {}
     };
-    const openRoute = (id) => id === 'step-quiz' ? $('btn-resume-quiz').click() : id === 'step-results' ? showStep(id) : showPanel(id, true);
+    const openRoute = (id) => id === 'step-quiz' ? $('btn-resume-quiz').click() : id === 'step-results' ? showStep(id) : id === 'panel-admin' ? showAdminSub(adminSub, true) : showPanel(id, true);
     // after sign-in or a reload: open the page the address asked for, once
-    const openStartRoute = () => { const id = startRoute; startRoute = ''; if (id !== 'step-results' && canOpen(id)) openRoute(id); else setRoute(ROUTES[openPanel()], true); };
+    const openStartRoute = () => { const id = startRoute; startRoute = ''; if (id !== 'step-results' && canOpen(id)) openRoute(id); else setRoute(pathOf(openPanel()), true); };
     window.addEventListener('popstate', () => {
        if (!ROUTED) return;
        const id = routeOf(location.pathname);
+       adminSub = subOf(location.pathname);
        if (!state.token) return showStep('step-auth');
        if (id === 'step-quiz' && !$('step-quiz').classList.contains('hidden')) return;
        if (!canOpen(id)) return showPanel('panel-overview', true);
@@ -1366,7 +1384,9 @@ window.STUDY_RESOURCES = [];
           try { syncResumeBtn(); } catch(e) {}
        }
        PANELS.forEach(p => $(p).classList.toggle('hidden', p !== id));
-       setRoute(ROUTES[id], replaceRoute === true);
+       if (id === 'panel-admin') paintAdmin();
+       setRoute(pathOf(id), replaceRoute === true);
+       markNav();
        if (id === 'panel-live') loadLive();
        if (id === 'panel-history') loadHistory();
        if (id === 'panel-study') renderStudy(true);
@@ -1410,14 +1430,8 @@ window.STUDY_RESOURCES = [];
        lastAuthMsg = '';
     };
 
-    // --- Study Materials: cards + SECURE in-app PDF viewer.
-    // Protection model (best-effort, browser-enforceable):
-    //   * rendered page-by-page to <canvas> via PDF.js — no PDF file URL,
-    //     no download button, no viewer toolbar
-    //   * right-click / text selection disabled, printing blocked (CSS)
-    //   * PrintScreen intercepted (clipboard overwritten + warning)
-    //   * content shielded when the window loses focus (Snipping Tool etc.)
-    //   * every page watermarked with the reader's identity
+    // --- Study Materials: cards + SECURE in-app PDF viewer (canvas, no download,
+    // no selection/printing, focus shield, per-page watermark).
     const pdfState = { doc: null, page: 1, numPages: 0, renderTask: null, title: "", zoom: 1, mode: "pdf" };
     const pdfUrl = (r) => r.url || (window.PDF_BASE || 'pdfs/') + r.file;
     const renderResources = () => {
@@ -1631,15 +1645,8 @@ window.STUDY_RESOURCES = [];
        const s = $('pdf-shield');
        s.classList.toggle('hidden', !on); s.classList.toggle('flex', on);
     };
-    // --- PPTX decks: admin-uploaded .pptx files render slide-by-slide in the
-    // same secure viewer (shield/watermark/no-selection still apply). The
-    // engine is a minimal OOXML reader: JSZip (vendored like pdf.js, local
-    // first + GitHub fallback) unzips, presentation.xml gives slide order and
-    // size, shapes are placed by percentage, text runs and pictures render
-    // as-is. Charts/SmartArt/animations degrade to their text content — decks
-    // needing pixel fidelity should be exported to PDF first. The file kind
-    // is sniffed from magic bytes (%PDF vs PK), so the sheet needs no type
-    // column and old uploads keep working. ---
+    // --- PPTX decks: rendered slide-by-slide in the secure viewer by a minimal OOXML
+    // reader (JSZip). Charts/SmartArt degrade to text; kind sniffed from magic bytes. ---
     let jszipPromise = null;
     // Authenticator QR (v3.53): drawn locally from the otpauth:// link — the
     // secret is never sent to any QR web service.
@@ -2462,7 +2469,7 @@ window.STUDY_RESOURCES = [];
        $('settings-college').value = p.college || '';
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
-       $('btn-nav-admin').classList.toggle('hidden', !state.isAdmin);
+       ['btn-nav-admin', 'admin-sub'].forEach(i => $(i).classList.toggle('hidden', !state.isAdmin));
        // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
        $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
@@ -2932,11 +2939,7 @@ window.STUDY_RESOURCES = [];
     };
     window.addEventListener('online', () => { flushPendingScores(); });
 
-    // =====================================================================
-    // v3.59 — Premium access & access codes (offline sales)
-    // The server decides what is premium and who may see it; this only shows
-    // it. Function declarations (hoisted) so updateUI can call them early.
-    // =====================================================================
+    // v3.59 — Premium access & access codes: the server decides; this only shows it.
     function fmtDay(iso) { try { return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; } catch (e) { return ''; } }
     function renderAccessCard() {
        const p = state.profile || {}, acc = p.access || {}, pr = p.premium || {};
@@ -3079,10 +3082,7 @@ window.STUDY_RESOURCES = [];
     }
     ['access-kind', 'access-scope', 'access-count', 'access-seats', 'access-days', 'access-redeem-by'].forEach(id => { $(id).addEventListener('input', accessSummary); $(id).addEventListener('change', accessSummary); });
     accessSummary();
-    $('btn-nav-access').onclick = () => {
-       showPanel('panel-admin');
-       setTimeout(() => { try { $('admin-access-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 50);
-    };
+    $('btn-nav-access').onclick = () => showAdminSub('codes');
     $('btn-access-generate').onclick = async () => {
        const kind = $('access-kind').value, count = $('access-count').value, days = $('access-days').value;
        const p = { type: 'generateAccessCodes', email: state.email, token: state.token, kind, count, days,

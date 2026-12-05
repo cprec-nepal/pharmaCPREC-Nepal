@@ -5,6 +5,17 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.75 — 2026-12-06 · Admin sub-pages
+
+- **Admin is split into pages, each with its own address.** In the side menu, Admin now has sub-items:
+  - **Admin** (`/admin`): overview with usage & sales, Live Quiz and the daily post.
+  - **Users** (`/admin/users`): pending approvals, all users and Create Admin.
+  - **Questions** (`/admin/questions`): add and delete MCQs.
+  - **Study library** (`/admin/library`): PDF / PPTX uploads.
+  - **Access codes** (`/admin/codes`, super admins only): codes, codes created and premium content.
+- **The menu now highlights the page you are on.**
+- Reload, bookmarks and the browser's Back / Forward buttons work for every admin page.
+
 ## v3.74 — 2026-12-06 · Live Quiz inside the dashboard
 
 - **Live Quiz now looks like every other page.** It opens at `/live` inside the dashboard, with the same header, side menu and cards. Before, it was a separate page with its own header and a "← Dashboard" button.
