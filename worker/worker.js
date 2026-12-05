@@ -54,7 +54,8 @@ const FALLBACK_UPSTREAM =
 
 const ASSET_ORIGIN =
   "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
-const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg)|manifest\.webmanifest|sw\.js|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
+const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg|js)|manifest\.webmanifest|sw\.js|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
+const CLEAN_PATHS = { "/live-quiz": "/live-quiz.html", "/privacy": "/privacy.html", "/terms": "/terms.html" };
 const ASSET_TYPES = {
   png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
   webp: "image/webp", svg: "image/svg+xml",
@@ -65,7 +66,7 @@ const ASSET_TYPES = {
 };
 
 const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests";
-const STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
 const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://pharmacprec-nepal.mthapaliya0512.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
@@ -155,6 +156,10 @@ export default {
     if (url.protocol === "http:") {
       url.protocol = "https:";
       return new Response(null, { status: 301, headers: securityHeaders_(new Headers({ location: url.toString() })) });
+    }
+    // v3.73: clean addresses — /live-quiz, /privacy, /terms are the same pages without ".html"
+    if ((request.method === "GET" || request.method === "HEAD") && CLEAN_PATHS[url.pathname]) {
+      return serveAsset_(request, CLEAN_PATHS[url.pathname]);
     }
     if ((request.method === "GET" || request.method === "HEAD") && ASSET_PATH.test(url.pathname)) {
       return serveAsset_(request, url.pathname);

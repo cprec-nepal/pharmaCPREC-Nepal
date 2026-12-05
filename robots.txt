@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
-Disallow: /live-quiz.html
+Disallow: /live-quiz
+Disallow: /tiktok-connect
 
 Sitemap: https://aushadhi.cprecnepal.org.np/sitemap.xml

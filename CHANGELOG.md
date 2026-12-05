@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.73 — 2026-12-05 · Clean addresses (no ".html")
+
+- **Every screen has a short address:** `/login`, `/dashboard`, `/settings`, `/history`, `/study`, `/materials`, `/admin`, `/quiz`, `/results`, plus `/live-quiz`, `/privacy` and `/terms`.
+- The address bar follows you as you move around. The browser's **Back** and **Forward** buttons move between pages, and a reload or a bookmark opens the same page again (after sign-in if needed).
+- Old links with `.html` still work and are tidied to the short form.
+- Back from the results screen goes to the page before the quiz, not the finished quiz.
+
 ## v3.72 — 2026-12-05 · Daily Question of the Day on TikTok
 
 - **The daily question now goes to TikTok too.** Every morning at 07:00 the same question becomes a 12-second vertical video (1080×1920), sent to the CPREC TikTok account with the same caption.
