@@ -18,4 +18,12 @@ jobs:
       - name: Wait for the Worker deploy (Cloudflare builds on push)
         if: github.event_name == 'push'
         run: sleep 90
-      - run: node tools/live-probe.mjs
+      - name: Probe the live server
+        run: |
+          set -o pipefail
+          node tools/live-probe.mjs | tee probe.txt
+      - name: Show the result as an annotation
+        if: always()
+        run: |
+          [ -f probe.txt ] || exit 0
+          echo "::notice title=Live quiz check::$(sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' probe.txt)"
