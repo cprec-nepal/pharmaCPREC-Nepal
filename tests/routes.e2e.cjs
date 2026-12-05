@@ -60,13 +60,45 @@ const shown = (w, id) => !w.document.getElementById(id).classList.contains('hidd
   const lq = fs.readFileSync(__dirname + '/../live-quiz.html', 'utf8'), le = fs.readFileSync(__dirname + '/../assets/live-embed.js', 'utf8');
   ok('v3.74: live-quiz page has an embed mode and sends stand-alone visits to /live', lq.includes('assets/live-embed.js') && /\.embed header img/.test(lq) && /location\.replace\('\/live'/.test(le) && /target = '_top'/.test(le));
   ok('v3.74: the app may frame its own pages', /frame-src 'self'/.test(html));
+  // v3.75: admin sub-pages
+  const asAdmin = (w, email) => w.eval(`state.isAdmin = true; state.role = 'Admin'; state.email = '${email}'; updateUI();`);
+  const visible = (w, el) => el.style.display !== 'none' && !el.classList.contains('hidden');
+  w = open('https://aushadhi.cprecnepal.org.np/', { demo: true }); await sleep(80);
+  asAdmin(w, 'admin@cprecnepal.org.np'); await sleep(10);
+  const d = w.document, subBtn = (k) => d.querySelector(`#admin-sub [data-asub="${k}"]`);
+  ok('v3.75: admins get Users, Questions, Study library, Access codes under Admin', !d.getElementById('admin-sub').classList.contains('hidden') && ['users', 'questions', 'library', 'codes'].every(k => !!subBtn(k)));
+  ok('v3.75: the open page is highlighted in the menu', d.querySelectorAll('.nav-btn.on').length === 1 && /showPanel\('panel-overview'\)/.test(d.querySelector('.nav-btn.on').getAttribute('onclick')));
+  subBtn('users').click(); await sleep(10);
+  ok('v3.75: Users → /admin/users shows only approvals, users, create admin', w.location.pathname === '/admin/users' && shown(w, 'panel-admin') && visible(w, d.getElementById('admin-pending-list').parentElement) && visible(w, d.getElementById('admin-create-wrap')) && !visible(w, d.getElementById('fb-post-wrap')) && !visible(w, d.getElementById('mcq-subject').closest('[data-sub]')) && d.getElementById('admin-title').textContent === 'Users' && subBtn('users').classList.contains('on'));
+  subBtn('questions').click(); await sleep(10);
+  ok('v3.75: Questions → /admin/questions (add + delete MCQ)', w.location.pathname === '/admin/questions' && visible(w, d.getElementById('mcq-subject').closest('[data-sub]')) && visible(w, d.getElementById('del-qnumber').closest('[data-sub]')) && !visible(w, d.getElementById('admin-pending-list').parentElement));
+  subBtn('library').click(); await sleep(10);
+  ok('v3.75: Study library → /admin/library', w.location.pathname === '/admin/library' && visible(w, d.getElementById('pdf-upload-file').closest('[data-sub]')) && !visible(w, d.getElementById('del-qnumber').closest('[data-sub]')));
+  subBtn('codes').click(); await sleep(10);
+  ok('v3.75: Access codes → /admin/codes', w.location.pathname === '/admin/codes' && visible(w, d.getElementById('admin-access-wrap')) && !visible(w, d.getElementById('pdf-upload-file').closest('[data-sub]')));
+  d.getElementById('btn-nav-admin').click(); await sleep(10);
+  ok('v3.75: Admin itself is the overview at /admin', w.location.pathname === '/admin' && visible(w, d.getElementById('fb-post-wrap')) && !visible(w, d.getElementById('admin-access-wrap')) && d.getElementById('admin-title').textContent === 'Admin Panel' && d.getElementById('btn-nav-admin').classList.contains('on'));
+  w.history.replaceState(null, '', '/admin/questions'); w.dispatchEvent(new w.PopStateEvent('popstate')); await sleep(10);
+  ok('v3.75: Back/Forward to /admin/questions opens that sub-page', w.location.pathname === '/admin/questions' && visible(w, d.getElementById('del-qnumber').closest('[data-sub]')) && subBtn('questions').classList.contains('on'));
+  w.close();
+  w = open('https://aushadhi.cprecnepal.org.np/?route=admin/library'); await sleep(80);
+  ok('v3.75: signed out: /admin/library asks to sign in first', w.location.pathname === '/login' && shown(w, 'step-auth'));
+  w.close();
+  w = open('https://aushadhi.cprecnepal.org.np/?route=admin/users', { demo: true }); await sleep(80);
+  ok('v3.75: students asking for /admin/users get the dashboard', w.location.pathname === '/dashboard' && !shown(w, 'panel-admin') && w.document.getElementById('admin-sub').classList.contains('hidden'));
+  w.close();
+  w = open('https://aushadhi.cprecnepal.org.np/', { demo: true }); await sleep(80);
+  asAdmin(w, 'other@cprecnepal.org.np'); w.eval("showAdminSub('codes')"); await sleep(10);
+  ok('v3.75: ordinary admins: no Access codes item; /admin/codes falls back to the overview', w.document.getElementById('btn-nav-access').classList.contains('hidden') && w.location.pathname === '/admin' && visible(w, w.document.getElementById('admin-access-note')));
+  w.close();
   // route pages: one per route, each hands over to /?route=<name>
   for (const r of ['login', 'dashboard', 'settings', 'history', 'study', 'materials', 'live', 'admin', 'quiz', 'results']) {
     const p = fs.readFileSync(__dirname + '/../' + r + '.html', 'utf8');
     ok('route page ' + r + '.html', p.includes("location.replace('/?route=" + r + "'") && /noindex/.test(p) && html.includes("'/" + r + "'"));
   }
   const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-  ok('service worker serves the app for clean addresses', /login\|dashboard\|settings\|history\|study\|materials\|live\|admin\|quiz\|results/.test(sw));
+  ok('service worker serves the app for clean addresses', /login\|dashboard\|settings\|history\|study\|materials\|live\|admin\(\\\/\(users\|questions\|library\|codes\)\)\?\|quiz\|results/.test(sw));
+  ok('v3.75: route pages for admin sub-pages (+ /admin/ fallback)', ['users', 'questions', 'library', 'codes'].every(r => fs.readFileSync(__dirname + '/../admin/' + r + '.html', 'utf8').includes("location.replace('/?route=admin/" + r + "'")) && fs.readFileSync(__dirname + '/../admin/index.html', 'utf8').includes("location.replace('/?route=admin'"));
   const cu = fs.readFileSync(__dirname + '/../assets/clean-url.js', 'utf8');
   ok('live-quiz, privacy and terms tidy their address', ['live-quiz.html', 'privacy.html', 'terms.html'].every(p => fs.readFileSync(__dirname + '/../' + p, 'utf8').includes('clean-url.js')) && /replaceState/.test(cu));
   ok('sitemap uses clean addresses', !/\.html</.test(fs.readFileSync(__dirname + '/../sitemap.xml', 'utf8')));
