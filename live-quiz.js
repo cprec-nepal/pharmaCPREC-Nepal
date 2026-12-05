@@ -19,9 +19,14 @@
   const metaServer = document.querySelector('meta[name="live-server"]');
   const LIVE_SERVER = ((metaServer && metaServer.content) || '').trim().replace(/\/+$/, '');
   const LOCAL = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-  const WS_BASE = LIVE_SERVER ? LIVE_SERVER.replace(/^http/i, 'ws')
-    : (LOCAL && location.port !== '8787') ? 'ws://127.0.0.1:8787'
-    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host;
+  const SAME_HOST = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host;
+  // v3.77: on the main site try our own domain first (a Worker route serves
+  // /live/ws there), then the workers.dev address — many college / office
+  // networks and web filters block *.workers.dev.
+  const WS_BASES = LOCAL && location.port !== '8787' ? ['ws://127.0.0.1:8787']
+    : [...new Set([/(^|\.)cprecnepal\.org\.np$/.test(location.hostname) ? SAME_HOST : '',
+        LIVE_SERVER ? LIVE_SERVER.replace(/^http/i, 'ws') : SAME_HOST].filter(Boolean))];
+  let baseIdx = 0;                         // which address works (kept once a room answered)
 
   const ROOM_KEY = 'live_room';            // sessionStorage: {code, want} for reload-rejoin
   let ws = null;
@@ -128,12 +133,14 @@
     closedOnPurpose = false;
     setBadge('connecting…', 'bg-amber-100 text-amber-800');
     try {
-      ws = new WebSocket(WS_BASE + '/live/ws?room=' + encodeURIComponent(roomCode) + '&role=' + wantRole);
+      ws = new WebSocket(WS_BASES[baseIdx] + '/live/ws?room=' + encodeURIComponent(roomCode) + '&role=' + wantRole);
     } catch (e) {
       banner('Could not open the live connection: ' + e.message, 'error');
       return;
     }
     const sock = ws;
+    let answered = false;                  // the room sent 'hello' on this socket
+    sock.addEventListener('message', () => { answered = true; });
     sock.onopen = () => sock.send(JSON.stringify({ type: 'auth', email: s.email, token: s.token }));
     sock.onmessage = (ev) => { if (sock !== ws) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } handle(m); };
     sock.onclose = (ev) => {
@@ -142,10 +149,11 @@
       stopCountdown();
       if (closedOnPurpose || ev.code === 4000 || ev.code === 4001 || ev.code === 4003) return;
       if (!everJoined) {
+        // v3.77: this address did not answer → try the next one
+        if (!answered && baseIdx < WS_BASES.length - 1) { baseIdx++; connect(); return; }
+        if (!answered) baseIdx = 0;
         forgetRoom();
-        banner(LIVE_SERVER || LOCAL || session().role !== 'Admin'
-          ? 'Live quiz is not available right now. Please try again later.'
-          : 'Could not reach the live quiz server. The live quiz runs on the Cloudflare Worker: deploy it (npx wrangler deploy) and either route this domain through it or put its workers.dev address in <meta name="live-server"> in live-quiz.html.', 'error');
+        banner('Could not connect to the live quiz (code ' + ev.code + '). Check your internet and try again. On college or office Wi-Fi, try mobile data: some networks block the live connection.', 'error');
         return;
       }
       if (retries < 6) {
@@ -463,5 +471,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   // Exposed for tests only.
-  window.__liveQuiz = { WS_BASE, handle };
+  window.__liveQuiz = { WS_BASES, handle };
 })();

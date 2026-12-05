@@ -22,6 +22,8 @@ jobs:
         run: |
           set -o pipefail
           node tools/live-probe.mjs | tee probe.txt
+          echo >> probe.txt
+          node tools/live-probe.mjs https://aushadhi.cprecnepal.org.np | tee -a probe.txt || echo "(own-domain route not active yet)" | tee -a probe.txt
       - name: Response headers of the main site
         if: always()
         run: |
@@ -32,6 +34,8 @@ jobs:
         run: |
           npm i --no-save --no-package-lock puppeteer@23 >/dev/null 2>&1
           node tools/live-probe-browser.cjs | tee browser.txt
+          echo >> browser.txt
+          BLOCK_WORKERS_DEV=1 node tools/live-probe-browser.cjs | tee -a browser.txt
       - name: Show the result as an annotation
         if: always()
         run: |

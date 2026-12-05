@@ -3,6 +3,13 @@ main = "worker/worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
+# v3.77: the live quiz connection also runs on our own domain, because many
+# college / office networks block *.workers.dev. Only /live/ws goes to the
+# Worker; every other address (including the /live page) stays on GitHub Pages.
+routes = [
+  { pattern = "aushadhi.cprecnepal.org.np/live/ws*", zone_name = "cprecnepal.org.np" }
+]
+
 # ── Live Quiz (v3.54): Durable Object for real-time quiz rooms ─────────────
 # One LiveRoom instance per live quiz session. The room code is the DO name
 # (env.LIVE_ROOM.idFromName(roomCode)). Room state (questions, display names,

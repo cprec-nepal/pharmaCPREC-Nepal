@@ -75,7 +75,7 @@ ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.he
   const wss = srv.replace(/^https:/, 'wss:');
   const liveCsp = (await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.html'), {})).headers.get('content-security-policy') || '';
   const metaCsp = (page.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1] || '';
-  ok('live-server is an https workers.dev address allowed by the page CSP and LIVE_CSP (v3.56)', /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(srv) && metaCsp.includes('connect-src \'self\' ' + wss + ';') && liveCsp.includes('connect-src \'self\' ' + wss + ';'));
+  ok('live-server is an https workers.dev address allowed by the page CSP and LIVE_CSP (v3.56)', /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(srv) && /connect-src [^;]*/.test(metaCsp) && metaCsp.match(/connect-src [^;]*/)[0].split(' ').includes(wss) && /connect-src [^;]*/.test(liveCsp) && liveCsp.match(/connect-src [^;]*/)[0].split(' ').includes(wss));
 }
 // v3.58: release tag on live-quiz files — must match the app version, and the Worker keeps it upstream.
 {

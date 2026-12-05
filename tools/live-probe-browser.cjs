@@ -4,15 +4,18 @@
 // CSP violation and console error. A healthy setup ends with the banner
 // "User not found" (the fake account is refused by the server).
 // Usage: npm i puppeteer && node tools/live-probe-browser.cjs [site]
+// BLOCK_WORKERS_DEV=1 simulates a network that blocks *.workers.dev (v3.77).
 const puppeteer = require('puppeteer');
 const SITE = (process.argv[2] || 'https://aushadhi.cprecnepal.org.np').replace(/\/+$/, '');
 (async () => {
-  const b = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  const block = process.env.BLOCK_WORKERS_DEV === '1';
+  console.log(block ? 'Scenario: network blocks *.workers.dev' : 'Scenario: normal network');
+  const b = await puppeteer.launch({ headless: true, args: ['--no-sandbox'].concat(block ? ['--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] : []) });
   const p = await b.newPage();
   const log = (...a) => console.log(...a);
-  p.on('console', m => log('console.' + m.type() + ':', m.text().slice(0, 300)));
+  p.on('console', m => { if (!/cloudflareinsights/.test(m.text())) log('console.' + m.type() + ':', m.text().slice(0, 300)); });
   p.on('pageerror', e => log('pageerror:', String(e).slice(0, 300)));
-  p.on('requestfailed', r => log('requestfailed:', r.url().slice(0, 120), r.failure() && r.failure().errorText));
+  p.on('requestfailed', r => { if (!/cloudflareinsights/.test(r.url())) log('requestfailed:', r.url().slice(0, 120), r.failure() && r.failure().errorText); });
   const cdp = await p.target().createCDPSession();
   await cdp.send('Network.enable');
   cdp.on('Network.webSocketCreated', e => log('ws created:', e.url));
