@@ -163,13 +163,25 @@ test('premium Live Quiz: a player without access is refused with a clear message
   assert.equal(v.liveLocked, true);
 });
 
-test('second admin joins as participant while the host is online, takes over when the host is gone', async () => {
+test('v3.81: a second admin who opens the room as host is co-host (same controls); players are told only when no host is left', async () => {
   const room = await makeRoom();
   const h1 = await connect(room, 'admin@cprecnepal.org.np', { role: 'host' });
+  const sita = await connect(room, 'sita@example.com');
   const h2 = await connect(room, 'admin2@cprecnepal.org.np', { role: 'host' });
-  assert.equal(last(h2, 'joined').role, 'participant');
-  assert.match(last(h2, 'joined').notice, /already has a host/);
+  assert.equal(last(h2, 'joined').role, 'host');
+  assert.match(last(h2, 'joined').notice, /co-host/);
+  assert.equal(last(sita, 'host-back'), undefined, 'no "host is back" while a host was there');
+  assert.equal(last(h2, 'roster').participants.length, 1, 'co-host sees the players');
+  await send(room, h2, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  assert.equal(last(sita, 'question').question, 'Q1', 'co-host can start');
+  h1.close(1000); await room.webSocketClose(h1);
+  assert.equal(last(sita, 'host-left'), undefined, 'co-host still there → players not told the host left');
+  await send(room, h2, { type: 'end' });
+  assert.ok(last(h2, 'results'), 'co-host can end');
   await room.webSocketClose(h2); h2.close(1000);
+  assert.ok(last(sita, 'host-left'), 'last host gone → players told');
+  const stu = await connect(room, 'ram@example.com', { role: 'host' });
+  assert.match(last(stu, 'auth-failed').message, /Only admins/, 'students can never co-host');
   h1.close(1000); await room.webSocketClose(h1);
   const h3 = await connect(room, 'admin2@cprecnepal.org.np', { role: 'host' });
   assert.equal(last(h3, 'joined').role, 'host');
@@ -738,4 +750,68 @@ test('v3.80: the host results carry more than 100 rows (download); players get t
   await send(room, host, { type: 'end' });
   assert.equal(last(host, 'results').leaderboard.length, 120);
   assert.equal(last(some[0], 'results').leaderboard.length, 100);
+});
+
+// ── v3.81: manage from anywhere — the index follows a room until it is deleted ──
+test('v3.81 index: scheduled → live → done → gone; public list unchanged; link-only kept for admins', async () => {
+  const world = await makeWorld();
+  const all = async () => (await (await world.obj(INDEX_NAME)).fetch(new Request('https://index/index/list?all=1'))).json();
+  const pub = await world.obj('PUB111');
+  const h1 = await connect(pub, 'admin@cprecnepal.org.np', { role: 'host', code: 'PUB111' });
+  await send(pub, h1, { type: 'schedule', questions: QUESTIONS, startAt: T + 3600000, title: 'Public one', durationMs: 10000, revealMs: 3000 });
+  const lo = await world.obj('LNK222');
+  const h2 = await connect(lo, 'admin@cprecnepal.org.np', { role: 'host', code: 'LNK222' });
+  await send(lo, h2, { type: 'schedule', questions: QUESTIONS, startAt: T + 7200000, title: 'Link only', listed: false, allowGuests: true });
+  const now = await world.obj('NOW333');
+  const h3 = await connect(now, 'admin@cprecnepal.org.np', { role: 'host', code: 'NOW333' });
+
+  assert.deepEqual((await world.list()).quizzes.map(q => q.code), ['PUB111'], 'public list: listed + upcoming only');
+  assert.deepEqual(Object.keys((await world.list()).quizzes[0]).sort(), ['code', 'durationMs', 'startAt', 'startsInMs', 'title', 'total'], 'public rows carry nothing new');
+  let a = (await all()).quizzes;
+  assert.deepEqual(a.map(q => [q.code, q.state, q.listed, q.allowGuests]), [['PUB111', 'scheduled', true, false], ['LNK222', 'scheduled', false, true]], 'admins: link-only too; a lobby nobody scheduled is not listed');
+
+  await send(now, h3, { type: 'start', questions: QUESTIONS, durationMs: 30000 });
+  a = (await all()).quizzes;
+  assert.deepEqual(a.map(q => [q.code, q.state]), [['NOW333', 'live'], ['PUB111', 'scheduled'], ['LNK222', 'scheduled']], 'quizzes started now appear as live, first');
+
+  for (const w of [h1, h2, h3]) { w.close(1000); }
+  await pub.webSocketClose(h1); await lo.webSocketClose(h2); await now.webSocketClose(h3);
+  T += 3600000; await pub.alarm();                                         // scheduled start, nobody online
+  a = (await all()).quizzes;
+  assert.equal(a.find(q => q.code === 'PUB111').state, 'live', 'self-started quiz → live');
+  assert.ok(!(await world.list()).quizzes.some(q => q.code === 'PUB111'), '…and off the public list');
+  const sita = await connect(pub, 'sita@example.com', { code: 'PUB111' });
+  // run it to the end by itself
+  for (let i = 0; i < 12 && pub.meta.phase !== 'results'; i++) { T = Math.max(T, (await pub.state.storage.getAlarm()) || T); await pub.alarm(); }
+  assert.equal(pub.meta.phase, 'results');
+  a = (await all()).quizzes;
+  const done = a.find(q => q.code === 'PUB111');
+  assert.equal(done.state, 'done');
+  assert.equal(done.until, pub.meta.expiresAt, 'kept while the results are');
+
+  // an admin on another device presses Manage after the end → host, gets the full results
+  const adm = await connect(pub, 'admin2@cprecnepal.org.np', { role: 'host', code: 'PUB111' });
+  assert.equal(last(adm, 'joined').role, 'host');
+  assert.ok(last(adm, 'results').leaderboard.length >= 1, 'results for the download');
+
+  // the room is deleted → gone from the admins' list
+  T = pub.meta.expiresAt + 1; for (const w of [sita, adm]) { w.close(1000); await pub.webSocketClose(w); } await pub.alarm();
+  assert.ok(!(await all()).quizzes.some(q => q.code === 'PUB111'), 'deleted room → forgotten');
+  // unschedule removes it too; the guests switch updates the entry
+  const h2b = await connect(lo, 'admin@cprecnepal.org.np', { role: 'host', code: 'LNK222' });
+  await send(lo, h2b, { type: 'settings', allowGuests: false });
+  assert.equal((await all()).quizzes.find(q => q.code === 'LNK222').allowGuests, false);
+  await send(lo, h2b, { type: 'unschedule' });
+  assert.ok(!(await all()).quizzes.some(q => q.code === 'LNK222'));
+});
+
+test('v3.81 index: entries whose room vanished are dropped after their time', async () => {
+  const world = await makeWorld();
+  const ix = await world.obj(INDEX_NAME);
+  const put = (e) => ix.fetch(new Request('https://index/index/put', { method: 'POST', body: JSON.stringify(e) }));
+  await put({ code: 'LIV111', startAt: T - 60000, state: 'live', until: T + 1000 });
+  await put({ code: 'DED222', startAt: T - 600000, state: 'done', until: T - 1 });
+  await put({ code: 'BAD333', startAt: T + 60000, state: 'weird', until: T + 999999, listed: true });
+  const a = (await (await world.obj(INDEX_NAME)).fetch(new Request('https://index/index/list?all=1'))).json();
+  assert.deepEqual((await a).quizzes.map(q => [q.code, q.state]), [['LIV111', 'live'], ['BAD333', 'scheduled']]);
 });

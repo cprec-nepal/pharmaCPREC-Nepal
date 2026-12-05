@@ -73,6 +73,22 @@ r = await w.fetch(new Request('https://pharmacprec-nepal.mthapaliya0512.workers.
 ok('/live/ws/upcoming: no CORS for other sites', !r.headers.get('access-control-allow-origin'));
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws/upcoming', { method: 'POST' }), ixEnv);
 ok('/live/ws/upcoming: index cannot be written from outside', r.status !== 200 || !/quizzes/.test(await r.text()));
+// v3.81: /live/ws/manage — every open room, admins only (session checked), POST only
+{
+  const seen = [];
+  const mEnv = Object.assign({}, ixEnv, { __verifyForTests: async (e, t, wantAdmin) => { seen.push([e, wantAdmin]); return t !== 'tok-' + e ? { ok: false, message: 'Unauthorized' } : { ok: true, isAdmin: e.startsWith('admin') }; } });
+  const mf = (body, extra = {}) => w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws/manage', Object.assign({ method: 'POST', headers: { 'content-type': 'text/plain', Origin: 'https://aushadhi.cprecnepal.org.np' }, body: JSON.stringify(body) }, extra)), mEnv);
+  ixSeen = null; r = await mf({ email: 'admin@x.org', token: 'tok-admin@x.org' });
+  ok('v3.81 /live/ws/manage: admin → full index list (all=1), no-store, CORS for our site', r.status === 200 && ixSeen && /\/index\/list\?all=1$/.test(ixSeen.u) && (await r.json()).quizzes[0].code === 'AAA111' && r.headers.get('cache-control') === 'no-store' && r.headers.get('access-control-allow-origin') === 'https://aushadhi.cprecnepal.org.np' && seen[0][1] === true);
+  ixSeen = null; r = await mf({ email: 'stu@x.org', token: 'tok-stu@x.org' });
+  ok('v3.81 /live/ws/manage: students refused (403), index not read', r.status === 403 && ixSeen === null);
+  r = await mf({ email: 'admin@x.org', token: 'wrong' });
+  ok('v3.81 /live/ws/manage: bad session refused (401)', r.status === 401);
+  r = await mf({});
+  ok('v3.81 /live/ws/manage: no session refused (401)', r.status === 401);
+  r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/ws/manage'), mEnv);
+  ok('v3.81 /live/ws/manage: GET is not served the list', r.status !== 200 || !/quizzes/.test(await r.text()));
+}
 r = await w.fetch(new Request('https://aushadhi.cprecnepal.org.np/live/create', { method: 'POST' }), env);
 const rc = await r.json();
 ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.headers.get('cache-control') === 'no-store');

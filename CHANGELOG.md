@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.81 — 2026-12-06 · Manage live quizzes from anywhere
+
+- **The Manage button stays.** Admins now see every live quiz on the Live page — **● Live now**, upcoming and **✓ Finished** — not just the ones that have not started yet. Running quizzes have **Manage (live)** (watch, next question, end early, guests on/off). Finished ones have **📊 Results** (leaderboard and the CSV download) until the room is deleted, 30 minutes after the results.
+- **Any admin, any device.** The list comes from the live server, so quizzes are there on every phone and computer and for every admin, including **link-only** quizzes and quizzes started with "Start now". Students still see only the public upcoming list.
+- **Co-hosts.** If another admin is already running the room, pressing Manage makes you a **co-host** with the same controls, instead of putting you in as a player. Players are told "the host left" only when no host is left.
+- **← All live quizzes** in every room takes you back to the list. The room keeps going, and you can press Manage to come back. The list refreshes itself every 30 seconds.
+
 ## v3.80 — 2026-12-06 · Join a live quiz with just your name and email
 
 - **No account needed to play.** Anyone who opens a live-quiz link (`aushadhi.cprecnepal.org.np/live?join=ABC234`) without being signed in now sees a short form — **full name and email** — and joins the quiz straight away. Students with an account can still tap **Sign in instead**.

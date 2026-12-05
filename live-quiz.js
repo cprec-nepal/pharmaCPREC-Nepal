@@ -44,7 +44,7 @@
   let schedTimer = null, nextTimer = null;
   const JOIN_KEY = 'live_join';            // localStorage: room code from a share link (survives sign-in)
   let guestInfo = null;                    // v3.80: {name, email, key} when joining without an account
-  let pendingSettings = null, lastResults = null;
+  let pendingSettings = null, lastResults = null, lastPhase = '', lastAuto = false;   // v3.81
   const GUEST_KEY = 'live_guest';          // localStorage: the guest's name, email and device key
 
   function session() {
@@ -257,6 +257,7 @@
         else { banner(m.message || 'Sign-in failed.', 'error'); if (!everJoined) showRoles(); }
         break;
       case 'joined':
+        lastPhase = m.phase; lastAuto = !!m.auto;
         everJoined = true; retries = 0; role = m.role;
         amAdmin = role === 'host' || !!m.admin;
         setBadge('connected', 'bg-emerald-100 text-emerald-700');
@@ -319,6 +320,7 @@
         if (role === 'participant') banner('');
         break;
       case 'question':
+        lastPhase = 'playing';
         currentQ = m; myPick = null;
         if (currentSchedule) { if (role === 'host') forgetHosted(roomCode); setSchedule(null); }
         stopNext();
@@ -345,6 +347,7 @@
         }
         break;
       case 'time-up':
+        if (m.nextInMs != null) lastAuto = true;
         stopCountdown();
         setRing(0, 0);
         history[m.index] = role === 'host' ? 'done' : m.yourAnswer == null ? 'miss' : m.yourCorrect ? 'ok' : 'bad';
@@ -364,6 +367,7 @@
         }
         break;
       case 'results':
+        lastPhase = 'results';
         stopCountdown(); stopNext();
         forgetRoom();
         if (role === 'host') {
@@ -721,33 +725,65 @@
     }
     return null;
   }
+  // v3.81: admins get every open room (scheduled, live, finished; link-only too) from any device
+  async function fetchManaged() {
+    const s = session();
+    for (const b of HTTP_BASES) {
+      try {
+        const r = await fetch(b + '/live/ws/manage', { method: 'POST', cache: 'no-store', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ email: s.email, token: s.token }) });
+        if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.quizzes)) return j.quizzes; }
+        if (r.status === 401 || r.status === 403) return null;
+      } catch (e) {}
+    }
+    return null;
+  }
+  let upTimer = null, upSeq = 0;
   async function loadUpcoming() {
-    const s = session(), admin = s.role === 'Admin';
-    const listed = (await fetchUpcoming()) || [];
+    const seq = ++upSeq;                     // only the newest call draws the list
+    const s = session(), admin = s.role === 'Admin' && !!s.token;
+    const managed = admin ? await fetchManaged() : null;
+    const listed = managed || (await fetchUpcoming()) || [];
+    if (seq !== upSeq) return;
     const now = Date.now();
-    const all = listed.map(q => Object.assign({}, q, { startAt: now + q.startsInMs }));
-    if (admin) hostedList().forEach(h => { if (!all.some(q => q.code === h.code)) all.push(Object.assign({ unlisted: true }, h)); });
-    all.sort((a, b) => a.startAt - b.startAt);
+    const all = listed.map(q => Object.assign({ state: 'scheduled', listed: true }, q, { startAt: now + q.startsInMs }))
+      .map(q => Object.assign(q, { unlisted: q.state === 'scheduled' && q.listed === false }));
+    if (admin) hostedList().forEach(h => { if (!all.some(q => q.code === h.code)) all.push(Object.assign({ unlisted: true, state: 'scheduled' }, h)); });
+    const order = { live: 0, scheduled: 1, done: 2 };
+    all.sort((a, b) => (order[a.state] - order[b.state]) || (a.state === 'done' ? b.startAt - a.startAt : a.startAt - b.startAt));
     const ul = $('upcoming');
     ul.innerHTML = '';
     $('upcoming-wrap').classList.toggle('hidden', !all.length);
+    $('upcoming-title').textContent = admin ? '📅 Live quizzes — upcoming, running and finished' : '📅 Upcoming live quizzes';
     all.forEach((q, i) => {
       const li = el('li'); li.style.animationDelay = Math.min(i, 8) * 50 + 'ms';
+      li.dataset.state = q.state;
       const info = el('div', 'info');
-      info.appendChild(el('div', 't', (q.title || 'Live quiz') + (q.unlisted ? ' 🔒 link only' : '')));
-      const w = el('div', 'w', whenText(q.startAt) + ' · ' + (q.total || '?') + ' questions · ');
-      w.appendChild(el('span', q.startAt - Date.now() < 3600000 ? 'soon' : '', inText(q.startAt - Date.now())));
+      const t = el('div', 't', q.title || 'Live quiz');
+      if (q.state === 'live') t.appendChild(el('span', 'lq-state live', '● Live now'));
+      else if (q.state === 'done') t.appendChild(el('span', 'lq-state done', '✓ Finished'));
+      if (q.unlisted) t.appendChild(el('span', 'lq-state lock', '🔒 link only'));
+      if (admin && q.allowGuests) t.appendChild(el('span', 'lq-state guests', 'guests'));
+      info.appendChild(t);
+      const w = el('div', 'w', (q.state === 'scheduled' ? whenText(q.startAt) : 'Started ' + whenText(q.startAt)) + ' · ' + (q.total || '?') + ' questions');
+      if (q.state === 'scheduled') { w.appendChild(document.createTextNode(' · ')); w.appendChild(el('span', q.startAt - Date.now() < 3600000 ? 'soon' : '', inText(q.startAt - Date.now()))); }
+      if (q.state === 'done' && q.until) w.appendChild(document.createTextNode(' · results kept until ' + new Date(q.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
       info.appendChild(w);
       li.appendChild(info);
       const acts = el('div', 'acts');
-      acts.appendChild(actBtn('Join', () => { showJoin(); $('join-code').value = q.code; joinRoom(); }, 'lq-btn-main'));
-      const cp = actBtn('🔗 Link', () => copyText(shareUrl(q.code), cp));
-      acts.appendChild(cp);
-      acts.appendChild(linkBtn('📅 Calendar', calendarLinks(q).google));
-      if (admin) acts.appendChild(actBtn('Manage', () => { showHost(); roomCode = q.code; wantRole = 'host'; connect(); }));
+      if (q.state !== 'done') acts.appendChild(actBtn('Join', () => { showJoin(); $('join-code').value = q.code; joinRoom(); }, admin ? '' : 'lq-btn-main'));
+      if (q.state !== 'done') { const cp = actBtn('🔗 Link', () => copyText(shareUrl(q.code), cp)); acts.appendChild(cp); }
+      if (q.state === 'scheduled') acts.appendChild(linkBtn('📅 Calendar', calendarLinks(q).google));
+      if (admin) acts.appendChild(actBtn(q.state === 'done' ? '📊 Results' : q.state === 'live' ? '⚙ Manage (live)' : '⚙ Manage', () => manageRoom(q.code), 'lq-btn-main'));
       li.appendChild(acts);
       ul.appendChild(li);
     });
+    clearTimeout(upTimer);                   // keep it fresh while the list is on screen
+    upTimer = setTimeout(() => { if (!$('role-select').classList.contains('hidden')) loadUpcoming(); }, 30000);
+  }
+  function manageRoom(code) {
+    showHost(); hide('host-lobby'); roomCode = code; wantRole = 'host';
+    banner('Opening room ' + code + '…', 'ok');
+    connect();
   }
 
   // v3.80: final results for the host as a spreadsheet (opens in Excel)
@@ -889,6 +925,14 @@
     $('room-guests').addEventListener('change', () => send({ type: 'settings', allowGuests: $('room-guests').checked }));
     $('btn-csv').addEventListener('click', downloadCsv);
     $('btn-unschedule').addEventListener('click', () => { if (confirm('Cancel the scheduled start? The room stays open until you close it.')) send({ type: 'unschedule' }); });
+    // v3.81: back to the list from any room; the room keeps going (open it again with Manage)
+    $('btn-host-list').addEventListener('click', () => {
+      const ph = lastPhase;
+      closedOnPurpose = true; forgetRoom(); try { ws.close(1000); } catch (e) {}
+      ws = null; role = null; setSchedule(null); stopCountdown(); stopNext(); setBadge('disconnected', 'bg-slate-200 text-slate-600');
+      banner(ph === 'playing' && !lastAuto ? 'Closed. The quiz waits for a host — press Manage to carry on.' : 'Closed. The room stays open — press Manage to come back.', 'ok');
+      showRoles();
+    });
     $('btn-leave-host').addEventListener('click', () => {
       closedOnPurpose = true; forgetRoom(); try { ws.close(1000); } catch (e) {}
       ws = null; role = null; setSchedule(null); setBadge('disconnected', 'bg-slate-200 text-slate-600');
@@ -965,5 +1009,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   // Exposed for tests only.
-  window.__liveQuiz = { WS_BASES, handle, renderBoard, calendarLinks, shareUrl, loadUpcoming, resultsCsv };
+  window.__liveQuiz = { WS_BASES, handle, renderBoard, calendarLinks, shareUrl, loadUpcoming, resultsCsv, manageRoom };
 })();
