@@ -1,0 +1,22 @@
+name: Site check (temporary)
+on:
+  push:
+    branches: ['arena/eae6633e-pharmacprec-nepal']
+    paths: ['tools/site-check.mjs', '.github/workflows/site-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm i --no-save --no-package-lock puppeteer@23 >/dev/null 2>&1
+      - run: node tools/site-check.mjs || true
+      - name: Annotate
+        if: always()
+        run: |
+          [ -f site-check.txt ] || exit 0
+          split -C 3500 -d site-check.txt part-
+          for f in part-*; do echo "::notice title=$f::$(sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' $f)"; done
