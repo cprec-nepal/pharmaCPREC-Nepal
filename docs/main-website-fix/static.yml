@@ -1,0 +1,63 @@
+name: Deploy static content to Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+  schedule:
+    - cron: "15 0 * * *"   # daily certificate refresh (6:00 am Nepal time)
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Refresh certificates (keeps the committed file if this fails)
+        env:
+          CERTS_CSV_URL: ${{ secrets.CERTS_CSV_URL }}
+        run: node tools/build-certificates.mjs || echo "::warning::Certificate refresh failed - using committed certificates.json"
+
+      - name: Build site
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: python3 build.py
+
+      - name: Check links
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: python3 tools/check_links.py
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
