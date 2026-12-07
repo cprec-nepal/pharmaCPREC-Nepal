@@ -5,7 +5,7 @@
  * Never touches the API (script.google.com), the Worker, uploads, or any
  * cross-origin request.
  */
-const CACHE = 'alh-v3.85';   // v3.76: new name → old shells are dropped
+const CACHE = 'alh-v3.85-worker-shell';   // v3.76: new name → old shells are dropped
 const SHELL = ['./', './index.html', './privacy.html', './terms.html', './manifest.webmanifest', './assets/logo-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (e) => {
    }
    // Behind the Cloudflare Worker, API calls are same-origin "?type=…" GETs —
    // they carry tokens and personal data and must never enter Cache Storage.
-   if (url.search || /\/(exec|dev)$/.test(url.pathname)) return;
+   if (url.search || /\/(api|exec|dev)$/.test(url.pathname)) return;
    if (url.pathname.startsWith('/live/ws')) return;     // v3.82: live quiz lists are always fresh
    if (/\.(xlsx|xls|csv|pdf|pptx)$/i.test(url.pathname)) return;
    e.respondWith(

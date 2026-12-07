@@ -3,9 +3,9 @@ main = "worker/worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
-# Route the ENTIRE custom domain to this Worker. The proxied DNS record and
-# certificate for aushadhi.cprecnepal.org.np are created automatically on the
-# first deploy. Afterwards, disable GitHub Pages for this repo (it is no longer
+# Route the ENTIRE custom domain to this Worker. The DNS record for
+# aushadhi.cprecnepal.org.np must exist and be proxied. Afterwards, disable
+# GitHub Pages for this repo (it is no longer
 # the origin) — see CLOUDFLARE-DEPLOY.md.
 # (Declared before [assets] so it stays a top-level key — TOML would otherwise
 # nest it inside the assets table.)
@@ -17,8 +17,7 @@ routes = [
 # Static files are bundled into the deployment (directory = ".") and served by
 # the Worker via the ASSETS binding (run_worker_first = true keeps our security
 # headers and privacy control in one place). Nothing is fetched from public
-# GitHub at runtime. index.html is excluded from the assets (.assetsignore) and
-# is proxied to Apps Script, which is what makes google.script.run work.
+# GitHub at runtime. index.html is bundled; /api is proxied to Apps Script.
 [assets]
 directory = "."
 binding = "ASSETS"

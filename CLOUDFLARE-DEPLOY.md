@@ -11,11 +11,11 @@ What the Worker does (see `worker/worker.js`):
 | --- | --- |
 | `/live/*` | LiveRoom Durable Object (real-time quiz) |
 | Static files (css/js/images, `live-quiz.html`, legal/stub pages, `manifest`, `sw.js`, `vendor/*`, `assets/*`, `*.xlsx`) | bundled **Static Assets** (served by the Worker) |
-| `/` and everything else (app shell, `google.script.run` API, clean URLs like `/login`) | proxied to the Apps Script web app |
+| `/`, app routes like `/login`, and `/index.html` | bundled app shell |
+| `/api` | proxied to the Apps Script web app |
 
-`index.html` is intentionally **excluded** from the static assets (`.assetsignore`),
-because it is the Apps Script app shell and must be proxied — serving it
-statically would break `google.script.run`.
+The Worker serves `index.html` directly, avoiding the Google HtmlService wrapper.
+The site calls the same-origin `/api` endpoint, which the Worker proxies to Apps Script.
 
 ---
 
@@ -50,8 +50,8 @@ wrangler deploy
 
 - `[assets]` → uploads the repo (minus `.assetsignore`) as Static Assets.
 - `routes = [{ pattern = "aushadhi.cprecnepal.org.np/*", zone_name = "cprecnepal.org.np" }]`
-  → routes the **whole domain** to this Worker and auto-creates the proxied DNS
-  record + TLS certificate on first deploy.
+  → routes the **whole domain** to this Worker. Ensure a proxied DNS record
+  exists for the hostname; a Worker route does not create one.
 - `[[durable_objects.bindings]]` + `[[migrations]]` → the LiveRoom class.
 
 ## 3. Decommission GitHub Pages (it is no longer the origin)
@@ -68,7 +68,7 @@ wrangler deploy
 ## 4. Verify
 
 - `https://aushadhi.cprecnepal.org.np/` loads the app; sign-in works
-  (`google.script.run` proxied correctly).
+  (the same-origin `/api` proxy works correctly).
 - `https://aushadhi.cprecnepal.org.np/live-quiz` loads the standalone quiz SPA.
 - Create a live quiz → `wss://aushadhi.cprecnepal.org.np/live/ws` connects.
 - `https://aushadhi.cprecnepal.org.np/robots.txt` and `…/sitemap.xml` serve.

@@ -13,16 +13,11 @@
  *      [assets] block in wrangler.toml + .assetsignore) — they are NEVER
  *      fetched from public GitHub at runtime, so the source stays private to
  *      the deployment.
- *   3. Everything else (the app shell at "/", clean URLs like /login, and the
- *      google.script.run / API traffic) is proxied to the Apps Script web app
- *      so the existing backend keeps working on our own domain.
+ *   3. The app shell is bundled and served directly; /api is proxied to the
+ *      Apps Script web app. This avoids proxying Google's HtmlService wrapper.
  *
  * The upstream Apps Script URL can be overridden with the UPSTREAM_URL secret
  * (`wrangler secret put UPSTREAM_URL`). See CLOUDFLARE-DEPLOY.md.
- *
- * index.html is deliberately EXCLUDED from the assets (.assetsignore) because
- * it is the Apps Script app shell and must be proxied — serving it statically
- * would break google.script.run.
  *
  * Security headers (v3.48, QA F-09): every response carries HSTS, nosniff,
  * Referrer-Policy, Permissions-Policy, X-Frame-Options SAMEORIGIN and a CSP.
@@ -158,11 +153,28 @@ export default {
     const liveResp = await handleLive_(request, env, url);
     if (liveResp) return liveResp;
 
+    // Serve the application shell directly. Proxying Google's HtmlService
+    // wrapper breaks its sandbox bootstrap when its resource URLs are rewritten.
+    // API calls use /api and must bypass the asset binding.
+    const appPath = /^\/(?:index\.html|(?:login|dashboard|settings|history|study|materials|live|quiz|results)(?:\.html)?|admin(?:\/(?:users|questions|library|codes))?(?:\.html)?)?\/?$/;
+    if (env.ASSETS && (request.method === "GET" || request.method === "HEAD") &&
+        !url.searchParams.has("type") && appPath.test(url.pathname)) {
+      // Cloudflare's auto-trailing-slash mode canonicalizes /index.html to /.
+      const shellUrl = new URL('/', url.origin);
+      const shell = await env.ASSETS.fetch(new Request(shellUrl, { method: request.method }));
+      if (shell.ok) {
+        const headers = securityHeaders_(new Headers(shell.headers));
+        headers.set('cache-control', 'no-cache');
+        return new Response(request.method === 'HEAD' ? null : shell.body, { status: shell.status, headers });
+      }
+      return new Response('Application shell unavailable', { status: 503, headers: securityHeaders_(new Headers({ 'cache-control': 'no-store' })) });
+    }
+
     // v3.86: serve bundled static assets. These files were uploaded with the
     // deployment (assets.directory in wrangler.toml + .assetsignore), so we
     // never touch public GitHub at runtime — the source stays private. Only
-    // index.html is excluded from assets (it is proxied to Apps Script).
-    if (env.ASSETS && (request.method === "GET" || request.method === "HEAD")) {
+    // The application shell is handled above.
+    if (env.ASSETS && url.pathname !== "/api" && !url.searchParams.has("type") && (request.method === "GET" || request.method === "HEAD")) {
       try {
         const asset = await env.ASSETS.fetch(request);
         if (asset.status < 400) {
@@ -179,8 +191,7 @@ export default {
       } catch (_) { /* fall through to the Apps Script proxy */ }
     }
 
-    // Fallback: proxy to Apps Script (app shell, google.script.run API, clean
-    // URLs like /login, and any other non-asset request).
+    // Proxy API requests and other non-asset requests to Apps Script.
     const target = new URL(upstream);
     target.search = url.search;
 
@@ -225,15 +236,7 @@ export default {
 
     const ct = (resp.headers.get("content-type") || "").toLowerCase();
     let respBody = await resp.text();
-    if (ct.includes("text/html")) {
-      // Same-origin rewrite: the client keeps `const API = "<script.google…>"`,
-      // but with the origin stripped the URL becomes relative and every API
-      // call lands back on this Worker — no CORS, no client changes needed.
-      respBody = respBody
-        .replace(/https:\/\/script\.google\.com\/macros\/s\/[^\"'<\s\\]+/g, "")
-        .replace(/https:\/\/script\.google\.com/g, "")
-        .replace(/https:\/\/script\.googleusercontent\.com/g, "");
-    }
+
 
     const headers = new Headers(resp.headers);
     headers.delete("content-security-policy");
@@ -244,7 +247,7 @@ export default {
     headers.delete("content-encoding");
     if (!headers.get("content-type")) headers.set("content-type", ct || "text/html; charset=utf-8");
     // API replies (query string / POST / JSON) are personal — never cache them.
-    if (url.search || request.method !== "GET" || !ct.includes("text/html")) headers.set("cache-control", "no-store");
+    if (url.pathname === "/api" || url.search || request.method !== "GET" || !ct.includes("text/html")) headers.set("cache-control", "no-store");
 
     return new Response(respBody, { status: resp.status, headers });
   }
