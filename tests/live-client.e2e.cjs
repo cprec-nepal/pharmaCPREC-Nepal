@@ -66,7 +66,8 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
 
   const page_ = fs.readFileSync(__dirname + '/../live-quiz.html', 'utf8'), wr = fs.readFileSync(__dirname + '/../wrangler.toml', 'utf8'), wk = fs.readFileSync(__dirname + '/../worker/worker.js', 'utf8');
   ok('page CSP and Worker CSP allow our own domain for the live connection', /connect-src[^;]*wss:\/\/aushadhi\.cprecnepal\.org\.np/.test(page_) && /connect-src[^;]*wss:\/\/aushadhi\.cprecnepal\.org\.np/.test(wk));
-  ok('Worker route covers only /live/ws on our domain (the /live page stays on Pages)', /pattern = "aushadhi\.cprecnepal\.org\.np\/live\/ws\*", zone_name = "cprecnepal\.org\.np"/.test(wr) && !/live\/\*"/.test(wr));
+  const workerRoute = wr.match(/pattern = "([^"]+)", zone_name = "([^"]+)"/);
+  ok('v3.86: Worker route covers the whole custom domain', !!workerRoute && workerRoute[1] === 'aushadhi.cprecnepal.org.np/*' && workerRoute[2] === 'cprecnepal.org.np');
   // v3.78: game screens — question X of N, timer ring, reveal, results with correct count, anonymous board
   p = page('https://aushadhi.cprecnepal.org.np/live-quiz?standalone', { [OWN]: 'room' });
   await join(p.w);
