@@ -1,0 +1,40 @@
+# .assetsignore — files that must NOT be uploaded as static assets to the
+# Cloudflare Worker deployment. Syntax is the same as .gitignore.
+#
+# Anything listed here is excluded from the [assets] bundle, so it is never
+# served by the Worker and never leaves the (private) source repo.
+
+# App shell — proxied to Apps Script (uses google.script.run); never static.
+index.html
+
+# Worker + Apps Script source (code, not web assets).
+worker/
+*.gs
+*.mjs
+
+# Question banks — keep private, do not serve.
+mcqs-npc-data.js
+study-sets-data.js
+
+# Build inputs / config that are not runtime assets.
+# NOTE: xlsx-rows.js and quiz-parser.js are NOT excluded — live-quiz.html loads
+# them at runtime (they parse the uploaded .xlsx client-side). Keep them served.
+appsscript.json
+package.json
+tailwind.config.js
+input.css
+
+# Repo / CI / docs / tooling.
+.git/
+.github/
+docs/
+tests/
+tools/
+social/
+node_modules/
+*.md
+.env
+.dev.vars
+
+# 1.1 MB source logo — keep the smaller logo-*.png assets instead.
+AUSHADHI LOGO.png

@@ -1,48 +1,33 @@
 /**
- * Aushadhi License Hub — Cloudflare Worker reverse proxy (v3.36 → v3.54).
+ * Aushadhi License Hub — Cloudflare Worker (v3.36 → v3.86).
  *
- * Serves the Aushadhi License Hub web app from a custom domain (e.g.
- * aushadhi.cprecnepal.org.np) by proxying the Apps Script deployment.
- * Google Apps Script does not support custom domains natively; this Worker:
- *   1. forwards every request (query string, method, body, headers) upstream;
- *   2. follows Google's redirect chain (script.google.com → googleusercontent.com)
- *      server-side, so the browser never leaves the custom domain;
- *   3. rewrites Google URLs in HTML responses to same-origin, so the client's
- *      fetch(API) calls hit this Worker instead of a CORS-blocked origin;
- *   4. strips CSP / X-Frame-Options and stale length/encoding headers.
+ * SINGLE ORIGIN FOR THE WHOLE SITE (v3.86)
+ * ─────────────────────────────────────────
+ * This Worker now serves the entire aushadhi.cprecnepal.org.np site — there is
+ * no GitHub Pages / Cloudflare Pages behind it. Every request is handled here:
  *
- * The upstream deployment ID can be overridden with the UPSTREAM_URL secret.
- * Custom domain: attach aushadhi.cprecnepal.org.np once in the dashboard
- * (Workers & Pages → pharmacprec-nepal → Settings → Domains & Routes) — the
- * proxied DNS record and certificate are created automatically.
+ *   1. /live/*  → LiveRoom Durable Object (real-time multiplayer quiz).
+ *   2. Static assets (css, js, images, the live-quiz / legal / stub pages,
+ *      manifest, sw.js, vendor scripts, xlsx template, …) are served from the
+ *      ASSETS binding. Those files are UPLOADED WITH THE DEPLOYMENT (see the
+ *      [assets] block in wrangler.toml + .assetsignore) — they are NEVER
+ *      fetched from public GitHub at runtime, so the source stays private to
+ *      the deployment.
+ *   3. Everything else (the app shell at "/", clean URLs like /login, and the
+ *      google.script.run / API traffic) is proxied to the Apps Script web app
+ *      so the existing backend keeps working on our own domain.
  *
- * Brand assets (v3.44): /favicon.ico, /logo.png and /assets/<file>.<png|ico|
- * jpg|webp|svg> are served byte-for-byte from the GitHub repo (main branch),
- * so the logo lives on our own domain, e.g.
- *   https://aushadhi.cprecnepal.org.np/assets/logo-512.png
- * Everything else still goes to Apps Script.
+ * The upstream Apps Script URL can be overridden with the UPSTREAM_URL secret
+ * (`wrangler secret put UPSTREAM_URL`). See CLOUDFLARE-DEPLOY.md.
+ *
+ * index.html is deliberately EXCLUDED from the assets (.assetsignore) because
+ * it is the Apps Script app shell and must be proxied — serving it statically
+ * would break google.script.run.
  *
  * Security headers (v3.48, QA F-09): every response carries HSTS, nosniff,
- * Referrer-Policy, Permissions-Policy, X-Frame-Options SAMEORIGIN and a CSP
- * (frame-ancestors 'self' — the Apps Script page frames itself, so DENY
- * would break it). Plain-HTTP requests are 301-redirected to HTTPS. The
- * legal pages (/privacy.html, /terms.html) and /CHANGELOG.md are served
- * from the repo like the brand assets, with a locked-down CSP.
- *
- * v3.49: upstream calls time out after 60 s (504 JSON instead of a hung tab),
- * and API responses carry Cache-Control: no-store so tokens / personal data
- * are never kept by browsers, proxies or the Cloudflare edge.
- *
- * v3.54 — Live Quiz (Cloudflare Durable Object): /live/create and /live/ws
- * route to a LiveRoom Durable Object that hosts real-time multiplayer quiz
- * sessions over hibernatable WebSockets. These routes are handled BEFORE the
- * Apps Script proxy fallthrough; everything else is unchanged. Room state is
- * kept in Durable Object storage (survives hibernation) and every socket must
- * sign in with an Aushadhi session (see liveroom.mjs). The live-quiz page, its
- * scripts/styles/template and /vendor scripts are served from the repo like
- * the other static assets; the page gets its own strict CSP (LIVE_CSP).
- * sw.js and manifest.webmanifest are served the same way, so the installable
- * app keeps working now that the domain is routed through this Worker (PR #73).
+ * Referrer-Policy, Permissions-Policy, X-Frame-Options SAMEORIGIN and a CSP.
+ * Plain-HTTP requests are 301-redirected to HTTPS. API / proxied responses
+ * carry Cache-Control: no-store so tokens / personal data are never cached.
  */
 
 import { LiveRoom, INDEX_NAME, verifySession_ } from './liveroom.mjs';
@@ -52,26 +37,14 @@ export { LiveRoom };
 const FALLBACK_UPSTREAM =
   "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
 
-const ASSET_ORIGIN =
-  "https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main";
-const ASSET_PATH = /^\/(?:favicon\.ico|logo\.png|privacy\.html|terms\.html|CHANGELOG\.md|assets\/[A-Za-z0-9._-]+\.(?:png|ico|jpe?g|webp|svg|js)|manifest\.webmanifest|sw\.js|live-quiz\.(?:html|js|css)|live-quiz-template\.xlsx|quiz-parser\.js|xlsx-rows\.js|vendor\/[A-Za-z0-9._-]+\.js)$/;
-const CLEAN_PATHS = { "/live-quiz": "/live-quiz.html", "/privacy": "/privacy.html", "/terms": "/terms.html" };
-const ASSET_TYPES = {
-  png: "image/png", ico: "image/x-icon", jpg: "image/jpeg", jpeg: "image/jpeg",
-  webp: "image/webp", svg: "image/svg+xml",
-  html: "text/html; charset=utf-8", md: "text/plain; charset=utf-8",
-  js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
-  webmanifest: "application/manifest+json; charset=utf-8",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-};
-
 const APP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests";
 const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-// v3.54: the live-quiz page runs only its own same-origin scripts and talks to /live/ws.
+// The live-quiz page runs only its own same-origin scripts and talks to /live/ws.
 // v3.74: framed by our own dashboard (Live Quiz panel), so frame-ancestors 'self'.
 const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://aushadhi.cprecnepal.org.np wss://pharmacprec-nepal.mthapaliya0512.workers.dev https://pharmacprec-nepal.mthapaliya0512.workers.dev; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 // The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
 const SW_CSP = "default-src 'none'; connect-src 'self'; script-src 'self'";
+
 function securityHeaders_(headers, csp) {
   headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   headers.set("x-content-type-options", "nosniff");
@@ -80,25 +53,6 @@ function securityHeaders_(headers, csp) {
   headers.set("x-frame-options", "SAMEORIGIN");
   headers.set("content-security-policy", csp || APP_CSP);
   return headers;
-}
-
-// Stream a repo image unchanged (never .text() — that corrupts binary data).
-async function serveAsset_(request, path) {
-  // v3.58: keep the ?v= release tag so the edge cache (keyed by URL) never serves an old copy after a release.
-  const upstream = await fetch(ASSET_ORIGIN + path + new URL(request.url).search, {
-    method: request.method,
-    cf: { cacheTtl: 3600, cacheEverything: true }
-  });
-  if (!upstream.ok) return new Response("Not found", { status: 404 });
-  const ext = path.split(".").pop().toLowerCase();
-  const headers = new Headers({
-    "content-type": ASSET_TYPES[ext] || "application/octet-stream",
-    "cache-control": "public, max-age=3600",
-    "access-control-allow-origin": "*",
-    "x-content-type-options": "nosniff"
-  });
-  securityHeaders_(headers, path === "/live-quiz.html" ? LIVE_CSP : path === "/sw.js" ? SW_CSP : STATIC_CSP);
-  return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
 }
 
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
@@ -187,7 +141,7 @@ async function handleLive_(request, env, url) {
     const r = await stub.fetch('https://index/index/list?all=1');
     return new Response(await r.text(), { status: 200, headers });
   }
-  return null; // not a live route → fall through to Apps Script proxy
+  return null; // not a live route → fall through
 }
 // ── end Live Quiz routes ──────────────────────────────────────────────────
 
@@ -199,17 +153,34 @@ export default {
       url.protocol = "https:";
       return new Response(null, { status: 301, headers: securityHeaders_(new Headers({ location: url.toString() })) });
     }
-    // v3.73: clean addresses — /live-quiz, /privacy, /terms are the same pages without ".html"
-    if ((request.method === "GET" || request.method === "HEAD") && CLEAN_PATHS[url.pathname]) {
-      return serveAsset_(request, CLEAN_PATHS[url.pathname]);
-    }
-    if ((request.method === "GET" || request.method === "HEAD") && ASSET_PATH.test(url.pathname)) {
-      return serveAsset_(request, url.pathname);
-    }
-    // Live Quiz (v3.54): handle /live/create and /live/ws before the Apps Script fallthrough.
+
+    // Live Quiz (v3.54): handle /live/* before static assets or the proxy.
     const liveResp = await handleLive_(request, env, url);
     if (liveResp) return liveResp;
 
+    // v3.86: serve bundled static assets. These files were uploaded with the
+    // deployment (assets.directory in wrangler.toml + .assetsignore), so we
+    // never touch public GitHub at runtime — the source stays private. Only
+    // index.html is excluded from assets (it is proxied to Apps Script).
+    if (env.ASSETS && (request.method === "GET" || request.method === "HEAD")) {
+      try {
+        const asset = await env.ASSETS.fetch(request);
+        if (asset.status < 400) {
+          const headers = new Headers(asset.headers);
+          const p = url.pathname;
+          const csp =
+            p === "/live-quiz.html" || p === "/live-quiz" ? LIVE_CSP :
+            p === "/sw.js" ? SW_CSP :
+            STATIC_CSP;
+          securityHeaders_(headers, csp);
+          if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=3600");
+          return new Response(request.method === "HEAD" ? null : asset.body, { status: asset.status, headers });
+        }
+      } catch (_) { /* fall through to the Apps Script proxy */ }
+    }
+
+    // Fallback: proxy to Apps Script (app shell, google.script.run API, clean
+    // URLs like /login, and any other non-asset request).
     const target = new URL(upstream);
     target.search = url.search;
 
@@ -255,11 +226,11 @@ export default {
     const ct = (resp.headers.get("content-type") || "").toLowerCase();
     let respBody = await resp.text();
     if (ct.includes("text/html")) {
-      // Same-origin rewrite: the client keeps `const API = "<script.google…>",`,
+      // Same-origin rewrite: the client keeps `const API = "<script.google…>"`,
       // but with the origin stripped the URL becomes relative and every API
       // call lands back on this Worker — no CORS, no client changes needed.
       respBody = respBody
-        .replace(/https:\/\/script\.google\.com\/macros\/s\/[^"'<\s\\]+/g, "")
+        .replace(/https:\/\/script\.google\.com\/macros\/s\/[^\"'<\s\\]+/g, "")
         .replace(/https:\/\/script\.google\.com/g, "")
         .replace(/https:\/\/script\.googleusercontent\.com/g, "");
     }
