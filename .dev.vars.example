@@ -1,0 +1,11 @@
+# ── Local dev secrets for `wrangler dev` ──────────────────────────────────
+# 1. Copy this file to `.dev.vars` (which is git-ignored — never commit it).
+# 2. For PRODUCTION use `wrangler secret put UPSTREAM_URL` instead (secrets are
+#    encrypted and scoped to the deployed Worker, not stored in the repo).
+#
+# UPSTREAM_URL is the Google Apps Script web-app URL the Worker proxies to.
+# It is the public backend endpoint (the frontend needs to know it), NOT a
+# private key — there are no API keys/secrets committed anywhere in this repo.
+# Leave it unset to use the built-in FALLBACK_UPSTREAM in worker/worker.js.
+
+UPSTREAM_URL=https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec
