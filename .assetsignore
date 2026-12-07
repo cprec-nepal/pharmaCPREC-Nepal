@@ -4,8 +4,7 @@
 # Anything listed here is excluded from the [assets] bundle, so it is never
 # served by the Worker and never leaves the (private) source repo.
 
-# App shell — proxied to Apps Script (uses google.script.run); never static.
-index.html
+# App shell is bundled and served by the Worker.
 
 # Worker + Apps Script source (code, not web assets).
 worker/

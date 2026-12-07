@@ -1095,7 +1095,11 @@ window.STUDY_RESOURCES = [];
   </script>
   <!-- /INLINE-ASSETS:RESOURCES -->
   <script>
-    const API = "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
+    // HtmlService uses google.script.run; the Worker-hosted site uses its
+    // same-origin API proxy to avoid cross-origin redirects and CORS failures.
+    const API = /(^|\.)(google|googleusercontent)\.com$/.test(location.hostname)
+      ? "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec"
+      : new URL('/api', location.origin).href;
     
     const $ = id => document.getElementById(id);
     const state = {

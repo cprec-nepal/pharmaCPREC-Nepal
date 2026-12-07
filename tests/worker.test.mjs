@@ -12,6 +12,7 @@ globalThis.fetch = async (u, init) => {
 // Keep the fixture list explicit so tests fail if a requested file is not part
 // of the deployable asset set; no request should go to raw.githubusercontent.com.
 const assetFiles = new Map([
+  ['/index.html', 'index.html'],
   ['/assets/logo-512.png', 'assets/logo-512.png'],
   ['/privacy.html', 'privacy.html'],
   ['/terms.html', 'terms.html'],
@@ -25,6 +26,7 @@ const assetFiles = new Map([
   ['/live-quiz.css', 'live-quiz.css'],
 ]);
 const htmlAliases = new Map([
+  ['/', '/index.html'],
   ['/privacy', '/privacy.html'],
   ['/terms', '/terms.html'],
   ['/live-quiz', '/live-quiz.html'],
@@ -72,7 +74,14 @@ ok('HTTP → HTTPS 301 (TC-SEC-02)', r.status === 301 && r.headers.get('location
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getProfile'));
 ok('API replies are no-store (v3.49)', r.headers.get('cache-control') === 'no-store');
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/'));
-ok('app HTML not forced no-store', r.headers.get('cache-control') !== 'no-store');
+ok('app shell served from bundled index with revalidation', r.status === 200 && r.headers.get('cache-control') === 'no-cache' && (await r.text()).includes('Aushadhi License Hub'));
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/dashboard'));
+ok('clean app routes serve the shell', r.status === 200 && (await r.text()).includes('Aushadhi License Hub'));
+const beforeApi = calls.length;
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/api?type=getProfile'));
+ok('/api GET bypasses static assets and is not cached', calls.length > beforeApi && r.headers.get('cache-control') === 'no-store');
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/api', {method: 'POST', body: 'type=login'}));
+ok('/api POST reaches the backend', (await r.json()).success === true);
 const realFetch = globalThis.fetch;
 globalThis.fetch = (u, init) => new Promise((res, rej) => init.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
 const realST = globalThis.setTimeout; globalThis.setTimeout = (fn) => realST(fn, 5);
