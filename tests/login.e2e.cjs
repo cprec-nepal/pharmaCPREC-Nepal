@@ -13,7 +13,7 @@ const dom = new JSDOM(html, {
       calls.push({ method: (init && init.method) || 'GET', p, url: String(u) });
       // v3.52: simulate a browser that blocks the reply to a cross-site POST
       // (the request still reaches the server, the page just can't read it).
-      if (win.__blockPost && init && init.method === 'POST') { win.__postReached = (win.__postReached || 0) + 1; throw new TypeError('Failed to fetch'); }
+      if (win.__blockPost && init && init.method === 'POST') { if (new URLSearchParams(String(init.body)).get('type') === 'verifyCode') win.__postReached = (win.__postReached || 0) + 1; throw new TypeError('Failed to fetch'); }
       const t = p.type, em = (p.email || '').toLowerCase(); let body = { success: false, message: 'offline' };
       if (t === 'sendCode') {
         if (em === 'busy@x.com' && busyOnce++ < 1) body = { success: false, busy: true, message: 'The server is busy' };

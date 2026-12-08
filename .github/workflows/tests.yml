@@ -34,6 +34,10 @@ jobs:
           git diff --exit-code -- index.html || { echo "::error::index.html is out of date — run: python3 tools/inline-assets.py and commit"; exit 1; }
       - name: Backend (Code.gs)
         run: node tests/backend.test.cjs
+      - name: Notifications
+        run: |
+          node tests/notifications.test.cjs
+          node tests/notifications.e2e.cjs
       - name: Front end (index.html)
         run: node tests/frontend.e2e.cjs
       - name: Login flows
