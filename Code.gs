@@ -132,7 +132,9 @@ function handleRequest(e) {
       // v3.59: paid access — codes (hashed), who redeemed what, and which content is premium
       access: ss.getSheetByName("AccessCodes") || ss.insertSheet("AccessCodes"),
       redemptions: ss.getSheetByName("Redemptions") || ss.insertSheet("Redemptions"),
-      premium: ss.getSheetByName("PremiumContent") || ss.insertSheet("PremiumContent")
+      premium: ss.getSheetByName("PremiumContent") || ss.insertSheet("PremiumContent"),
+      messages: ss.getSheetByName("Notifications") || ss.insertSheet("Notifications"),
+      messageReads: ss.getSheetByName("NotificationReads") || ss.insertSheet("NotificationReads")
     };
 
     // --- ENSURE HEADERS ---
@@ -162,6 +164,9 @@ function handleRequest(e) {
     if (sheets.access.getLastRow() === 0) sheets.access.appendRow(["CodeHash", "Hint", "Type", "Seats", "Used", "Days", "Scope", "Label", "CreatedBy", "CreatedAt", "RedeemBy", "Status"]);
     if (sheets.redemptions.getLastRow() === 0) sheets.redemptions.appendRow(["Date", "Email", "CodeHash", "Hint", "Scope", "Days", "StartsAt", "ExpiresAt", "Label"]);
     if (sheets.premium.getLastRow() === 0) sheets.premium.appendRow(["Type", "Key", "Premium", "UpdatedBy", "UpdatedAt"]);
+
+    if (sheets.messages.getLastRow() === 0) sheets.messages.appendRow(["Id", "Kind", "Recipient", "Title", "Body", "CreatedAt", "ExpiresAt", "Sender"]);
+    if (sheets.messageReads.getLastRow() === 0) sheets.messageReads.appendRow(["MessageId", "Email", "ReadAt"]);
 
     // v3.65: one read of the users/admin sheets per request (re-read 3–6 times
     // per click by the session check, isValidUser, isAdmin, getUserRow …).
@@ -648,6 +653,41 @@ function handleRequest(e) {
       return o;
     }
     function superAdminOk_(email, token) { return isSuperAdmin(email) && isAdmin(email, token); }
+
+    // Admin announcements and private messages. Broadcasts are stored once;
+    // read receipts belong to each user and are never returned to other users.
+    if (type === "sendNotification") {
+      const p = e.parameter, email = p.email, token = p.token;
+      if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Admins only." });
+      const kind = String(p.kind || ""), recipient = em_(p.targetEmail || ""), title = String(p.title || "").trim(), body = String(p.body || "").trim();
+      const hours = Number(p.hours);
+      if (!["update", "inbox"].includes(kind) || !title || title.length > 120 || !body || body.length > 4000)
+        return sendJSON({ success: false, message: "Enter a title (up to 120 characters) and message (up to 4000 characters)." });
+      if (recipient && (!EMAIL_RE_.test(recipient) || getUserRow(recipient) < 0))
+        return sendJSON({ success: false, message: "Recipient account not found." });
+      if (kind === "update" && (!Number.isInteger(hours) || hours < 1 || hours > 8760))
+        return sendJSON({ success: false, message: "Choose an expiry from 1 to 8760 hours." });
+      const id = Utilities.getUuid(), now = new Date();
+      sheets.messages.appendRow([id, kind, safe_(recipient), safe_(title), safe_(body), now.toISOString(), kind === "update" ? new Date(now.getTime() + hours * 3600000).toISOString() : "", safe_(email)]);
+      audit_(email, "sendNotification", recipient || "all", kind + ": " + id);
+      return sendJSON({ success: true, id: id });
+    }
+    if (type === "getNotifications" || type === "readNotification") {
+      const p = e.parameter, email = p.email;
+      if (!isValidUser(email, p.token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const now = Date.now();
+      const visible = sheets.messages.getDataRange().getValues().slice(1).filter(r =>
+        (r[1] === "inbox" || r[1] === "update") && (!r[2] || em_(r[2]) === email) &&
+        (r[1] !== "update" || (r[6] && new Date(r[6]).getTime() > now)));
+      const read = new Set(sheets.messageReads.getDataRange().getValues().slice(1).filter(r => em_(r[1]) === email).map(r => String(r[0])));
+      if (type === "readNotification") {
+        const id = String(p.id || "");
+        if (!visible.some(r => String(r[0]) === id && r[1] === "inbox")) return sendJSON({ success: false, message: "Message not found." });
+        if (!read.has(id)) sheets.messageReads.appendRow([safe_(id), safe_(email), new Date().toISOString()]);
+        return sendJSON({ success: true });
+      }
+      return sendJSON({ success: true, messages: visible.reverse().map(r => ({ id: String(r[0]), kind: r[1], title: String(r[3]), body: String(r[4]), createdAt: isoOrText_(r[5]), expiresAt: isoOrText_(r[6]), read: read.has(String(r[0])) })) });
+    }
 
     if (type === "getProfile") {
       const { email, token } = e.parameter;
@@ -1462,12 +1502,14 @@ function handleRequest(e) {
           lastVerified: iso_(vr[3]), loginCount: vr[5] || 0, blocked: isBlocked_(vr[6]),
           lastActive: iso_(vr[12]), referralCode: vr[18] || "", peopleYouReferred: Number(vr[19]) || 0
         },
-        quizHistory: [], referredBy: "", registration: null, activity: []
+        quizHistory: [], referredBy: "", registration: null, activity: [], notifications: [], notificationReads: []
       };
       sheets.history.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.quizHistory.push({ date: iso_(r[0]), subject: r[2], set: r[3], score: r[4], total: r[5], percentage: r[6] }); });
       sheets.referrals.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[2]) === email) out.referredBy = String(r[1] || ""); });
       sheets.pending.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.registration = { requested: iso_(r[0]), status: r[4], referralCodeUsed: r[5] || "", termsAccepted: r[6] || "" }; });
       sheets.activity.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.activity.push({ date: iso_(r[0]), action: r[2] }); });
+      sheets.messages.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[2]) === email) out.notifications.push({ id: String(r[0]), kind: r[1], title: r[3], body: r[4], createdAt: iso_(r[5]), expiresAt: iso_(r[6]) }); });
+      sheets.messageReads.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.notificationReads.push({ id: String(r[0]), readAt: iso_(r[2]) }); });
       return sendJSON({ success: true, data: out });
     }
 
@@ -1541,6 +1583,8 @@ function handleRequest(e) {
       // Where this user referred others, keep the other person's row but drop our email
       const refs = sheets.referrals.getDataRange().getValues();
       for (let i = 1; i < refs.length; i++) if (em_(refs[i][1]) === email) sheets.referrals.getRange(i + 1, 2).setValue("(deleted account)");
+      wipe_("notificationReads", sheets.messageReads, r => em_(r[1]) === email);
+      wipe_("privateNotifications", sheets.messages, r => em_(r[2]) === email);
       wipe_("quizHistory", sheets.history, r => em_(r[1]) === email);
       wipe_("registration", sheets.pending, r => em_(r[1]) === email);
       wipe_("activity", sheets.activity, r => em_(r[1]) === email);

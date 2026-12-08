@@ -204,7 +204,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('study sets not shipped in the public page', !w.STUDY_SETS && !/Impact of medicines on society/.test(html));
   // budget raised 260 → 275 KB in v3.64 for the paid-access UI (v3.59–3.64), and to 290 KB in v3.65 for
   // My Study, timed exams and the stats dashboard (~60 KB gzipped); study sets stay out (checked above)
-  ok('page stays light (< 290 KB)', html.length < 290000);
+  // Notifications add the sender and inbox UI; keep the shell under 300 KB.
+  ok('page stays light (< 300 KB)', html.length < 300000);
   w.eval("state.demo=false; state.email='stu@x.com'; state.token='tok'; state.history=[];");
   const hp = w.eval('loadHistory()');
   ok('history shows skeleton while loading', doc.querySelectorAll('#history-list .skel').length === 3);
