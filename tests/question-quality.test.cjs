@@ -1,0 +1,18 @@
+const fs = require('fs'), vm = require('vm');
+const {call,ok,book,done} = require('./backend-harness.cjs');
+const ctx = {window:{}};
+vm.runInNewContext(fs.readFileSync('study-sets-data.js','utf8'),ctx);
+const found=ctx.window.STUDY_SETS.filter(q => q.college==='Final Hour Revision' && q.qnumber===56);
+const q=found[0];
+ok('HIV question uniquely identified',found.length===1 && /effective HIV vaccine/.test(q.q));
+ok('options contain no pasted explanation',JSON.stringify(q.options)===JSON.stringify(['HIV infection','Malaria','Tuberculosis','Influenza']));
+ok('correct answer and HIV/Hib distinction recorded separately',q.answer==='A' && /prevent HIV infection/.test(q.explanation) && /Hib/.test(q.explanation));
+ok('generated Apps Script includes corrected content',fs.readFileSync('StudySets.gs','utf8').includes(JSON.stringify(q)));
+call({type:'diagnose'});
+book.EmailVerifications.appendRow(['student@example.com','','Active','','token',0,'','','','User']);
+global.STUDY_SETS_DATA_=[{q:'old',options:['a','b'],answer:'A',subject:'Pharmacy',college:'Test',qnumber:1}];
+const a=call({type:'getMCQs',email:'student@example.com',token:'token'});
+global.STUDY_SETS_DATA_[0].q='corrected';
+const b=call({type:'getMCQs',email:'student@example.com',token:'token',ver:a.ver});
+ok('editing a study question invalidates cached bank version',a.success && b.success && !b.same && b.ver!==a.ver && b.mcqs.some(x=>x.q==='corrected'));
+done();

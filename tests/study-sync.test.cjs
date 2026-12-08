@@ -1,0 +1,17 @@
+const { call, ok, book, done } = require('./backend-harness.cjs');
+call({type:'diagnose'});
+book.EmailVerifications.appendRow(['one@example.com','','Active','','t1',0,'','','','User']);
+book.EmailVerifications.appendRow(['two@example.com','','Active','','t2',0,'','','','User']);
+const one={email:'one@example.com',token:'t1'}, two={email:'two@example.com',token:'t2'};
+const get=u=>call({type:'getStudySync',...u});
+const put=(u,rev,data)=>call({type:'putStudySync',...u,revision:String(rev),data:JSON.stringify(data)});
+ok('authentication required',!get({...one,token:'wrong'}).success && !put({...one,token:'wrong'},0,{}).success);
+ok('empty initial data',get(one).revision===0 && get(one).data===null);
+const data={quiz:{answers:{0:'A'}},bookmarks:['x'],long:'x'.repeat(90000)};
+ok('multi-cell snapshot saved',put(one,0,data).revision===1 && get(one).data.long.length===90000);
+ok('other user cannot see snapshot',get(two).data===null);
+ok('stale writes rejected and original retained',put(one,0,{quiz:'lost'}).conflict && get(one).data.quiz.answers[0]==='A');
+ok('fresh write succeeds',put(one,1,{quiz:null}).revision===2 && get(one).data.quiz===null);
+ok('size limit explicit',!put(one,2,{data:'x'.repeat(800000)}).success);
+ok('export includes own synced data',call({type:'exportMyData',...one}).data.syncedStudyData.quiz===null);
+done();
