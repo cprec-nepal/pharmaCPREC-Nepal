@@ -34,12 +34,22 @@ jobs:
           git diff --exit-code -- index.html || { echo "::error::index.html is out of date — run: python3 tools/inline-assets.py and commit"; exit 1; }
       - name: Backend (Code.gs)
         run: node tests/backend.test.cjs
+      - name: Question quality regression
+        run: node tests/question-quality.test.cjs
+      - name: Study sync
+        run: |
+          node tests/study-sync.test.cjs
+          node tests/study-sync.e2e.cjs
       - name: Notifications
         run: |
           node tests/notifications.test.cjs
           node tests/notifications.e2e.cjs
       - name: Front end (index.html)
         run: node tests/frontend.e2e.cjs
+      - name: Offline shell cache
+        run: node tests/sw-shell.test.cjs
+      - name: Mobile drawer
+        run: node tests/mobile-menu.e2e.cjs
       - name: Login flows
         run: node tests/login.e2e.cjs
       - name: Clean addresses (/dashboard, /quiz …)

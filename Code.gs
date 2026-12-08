@@ -134,7 +134,8 @@ function handleRequest(e) {
       redemptions: ss.getSheetByName("Redemptions") || ss.insertSheet("Redemptions"),
       premium: ss.getSheetByName("PremiumContent") || ss.insertSheet("PremiumContent"),
       messages: ss.getSheetByName("Notifications") || ss.insertSheet("Notifications"),
-      messageReads: ss.getSheetByName("NotificationReads") || ss.insertSheet("NotificationReads")
+      messageReads: ss.getSheetByName("NotificationReads") || ss.insertSheet("NotificationReads"),
+      studySync: ss.getSheetByName("StudySync") || ss.insertSheet("StudySync")
     };
 
     // --- ENSURE HEADERS ---
@@ -167,6 +168,8 @@ function handleRequest(e) {
 
     if (sheets.messages.getLastRow() === 0) sheets.messages.appendRow(["Id", "Kind", "Recipient", "Title", "Body", "CreatedAt", "ExpiresAt", "Sender"]);
     if (sheets.messageReads.getLastRow() === 0) sheets.messageReads.appendRow(["MessageId", "Email", "ReadAt"]);
+
+    if (sheets.studySync.getLastRow() === 0) sheets.studySync.appendRow(["Email", "Revision", "UpdatedAt", "Parts", "Payload chunks (40k chars each)"]);
 
     // v3.65: one read of the users/admin sheets per request (re-read 3–6 times
     // per click by the session check, isValidUser, isAdmin, getUserRow …).
@@ -653,6 +656,41 @@ function handleRequest(e) {
       return o;
     }
     function superAdminOk_(email, token) { return isSuperAdmin(email) && isAdmin(email, token); }
+
+    // Optimistic concurrency: one private snapshot per authenticated account.
+    // Chunks stay below Sheets' 50,000-character cell limit; all writes take
+    // the script lock, so two devices cannot silently overwrite one another.
+    if (type === "getStudySync" || type === "putStudySync") {
+      const p = e.parameter, email = p.email;
+      if (!isValidUser(email, p.token)) return sendJSON({ success: false, message: "Unauthorized" });
+      const rows = sheets.studySync.getDataRange().getValues();
+      let row = -1;
+      for (let i = 1; i < rows.length; i++) if (em_(rows[i][0]) === email) { row = i; break; }
+      const previous = row < 0 ? null : rows[row], revision = previous ? Number(previous[1]) || 0 : 0;
+      if (type === "getStudySync") {
+        const parts = previous ? Number(previous[3]) || 0 : 0;
+        let data = null;
+        if (parts) { try { data = JSON.parse(previous.slice(4, 4 + parts).join("")); } catch (_) { return sendJSON({ success: false, message: "Saved study data is damaged; contact support." }); } }
+        return sendJSON({ success: true, revision: revision, data: data });
+      }
+      if (!/^\d+$/.test(String(p.revision || "")) || Number(p.revision) !== revision)
+        return sendJSON({ success: false, conflict: true, revision: revision, message: "Study data changed on another device. Your local changes have not been overwritten." });
+      const raw = String(p.data || "");
+      if (!raw || raw.length > 800000) return sendJSON({ success: false, message: "Study data exceeds the sync limit." });
+      let data;
+      try { data = JSON.parse(raw); } catch (_) { return sendJSON({ success: false, message: "Invalid study data." }); }
+      if (!data || typeof data !== "object" || Array.isArray(data)) return sendJSON({ success: false, message: "Invalid study data." });
+      const chunks = [];
+      for (let n = 0; n < raw.length;) {
+        let end = Math.min(n + 40000, raw.length);
+        if (end < raw.length && /[\uD800-\uDBFF]/.test(raw.charAt(end - 1)) && /[\uDC00-\uDFFF]/.test(raw.charAt(end))) end--;
+        chunks.push(raw.slice(n, end)); n = end;
+      }
+      const values = [safe_(email), revision + 1, new Date().toISOString(), chunks.length].concat(chunks.map(safe_));
+      if (row < 0) sheets.studySync.appendRow(values);
+      else { const oldWidth = Math.max(previous.length, values.length); while (values.length < oldWidth) values.push(""); sheets.studySync.getRange(row + 1, 1, 1, oldWidth).setValues([values]); }
+      return sendJSON({ success: true, revision: revision + 1 });
+    }
 
     // Admin announcements and private messages. Broadcasts are stored once;
     // read receipts belong to each user and are never returned to other users.
@@ -1418,7 +1456,7 @@ function handleRequest(e) {
       // v3.65: "ver" fingerprints exactly what this account receives; when the
       // app already holds that version it gets a tiny "same" reply instead.
       const sendBank_ = (mcqs, locked) => {
-        const ver = sha256Hex_(APP_VERSION_ + "|" + bank.hash + "|" + studySets.length + "|" + JSON.stringify(locked)).slice(0, 20);
+        const ver = sha256Hex_(APP_VERSION_ + "|" + bank.hash + "|" + sha256Hex_(JSON.stringify(studySets)) + "|" + JSON.stringify(locked)).slice(0, 20);
         if (String(e.parameter.ver || "") === ver) return sendJSON({ success: true, same: true, ver: ver });
         return sendJSON({ success: true, mcqs: mcqs, locked: locked, ver: ver });
       };
@@ -1508,6 +1546,8 @@ function handleRequest(e) {
       sheets.referrals.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[2]) === email) out.referredBy = String(r[1] || ""); });
       sheets.pending.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.registration = { requested: iso_(r[0]), status: r[4], referralCodeUsed: r[5] || "", termsAccepted: r[6] || "" }; });
       sheets.activity.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.activity.push({ date: iso_(r[0]), action: r[2] }); });
+      const syncRow = sheets.studySync.getDataRange().getValues().slice(1).find(r => em_(r[0]) === email);
+      if (syncRow && Number(syncRow[3])) { try { out.syncedStudyData = JSON.parse(syncRow.slice(4, 4 + Number(syncRow[3])).join("")); } catch (_) { out.syncedStudyDataError = "Saved study data could not be read."; } }
       sheets.messages.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[2]) === email) out.notifications.push({ id: String(r[0]), kind: r[1], title: r[3], body: r[4], createdAt: iso_(r[5]), expiresAt: iso_(r[6]) }); });
       sheets.messageReads.getDataRange().getValues().slice(1).forEach(r => { if (em_(r[1]) === email) out.notificationReads.push({ id: String(r[0]), readAt: iso_(r[2]) }); });
       return sendJSON({ success: true, data: out });
@@ -1583,6 +1623,7 @@ function handleRequest(e) {
       // Where this user referred others, keep the other person's row but drop our email
       const refs = sheets.referrals.getDataRange().getValues();
       for (let i = 1; i < refs.length; i++) if (em_(refs[i][1]) === email) sheets.referrals.getRange(i + 1, 2).setValue("(deleted account)");
+      wipe_("studySync", sheets.studySync, r => em_(r[0]) === email);
       wipe_("notificationReads", sheets.messageReads, r => em_(r[1]) === email);
       wipe_("privateNotifications", sheets.messages, r => em_(r[2]) === email);
       wipe_("quizHistory", sheets.history, r => em_(r[1]) === email);

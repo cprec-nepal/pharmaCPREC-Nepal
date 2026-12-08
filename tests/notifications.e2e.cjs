@@ -18,6 +18,20 @@ const dom = new JSDOM(html, { url:'https://aushadhi.cprecnepal.org.np/', runScri
  await w.eval('loadNotifications()');
  const box=d.getElementById('notifications-inbox');
  if (box.querySelector('img,script') || !box.textContent.includes('<script>alert(1)</script>') || !d.getElementById('notifications-unread').textContent.includes('1')) throw Error('Inbox is unsafe or unread count missing');
+ const popup=d.getElementById('message-popup');
+ if (popup.classList.contains('hidden') || popup.querySelector('img') || !popup.textContent.includes('<img src=x')) throw Error('New message popup missing or unsafe');
+ if (calls.some(x=>x.p.type==='readNotification')) throw Error('Popup must not mark messages as read');
+ d.getElementById('message-popup-dismiss').click();
+ await w.eval('loadNotifications()');
+ if (!popup.classList.contains('hidden')) throw Error('Dismissed popup reappeared');
+ w.eval("state.email='other@example.com'"); await w.eval('loadNotifications()');
+ if (popup.classList.contains('hidden')) throw Error('Popup history leaked between accounts');
+ w.eval("state.email='admin@example.com'"); await w.eval('loadNotifications()');
+ if (!popup.classList.contains('hidden')) throw Error('Popup history was not restored per account');
+ w.eval("openMessagePopup([{id:'update-2',kind:'update',title:'A new update'}], state.email)");
+ if (popup.classList.contains('hidden') || !popup.textContent.includes('A new update')) throw Error('New update did not trigger popup');
+ d.getElementById('message-popup-dismiss').click();
+
  box.querySelector('button').click(); await new Promise(r=>setTimeout(r,20));
  if (!calls.some(x=>x.p.type==='readNotification' && x.method==='POST')) throw Error('Read receipt not posted');
  d.getElementById('notification-audience').value='individual'; d.getElementById('notification-audience').dispatchEvent(new w.Event('change'));

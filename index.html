@@ -88,7 +88,43 @@
     .input-field:focus-visible { outline-offset: 0; }
     /* v3.71: menu stays on during a quiz — dashboard panels make way for the quiz; on phones the quiz comes first */
     #step-dashboard.quiz-mode #dashboard-content > [id^="panel-"] { display: none !important; }
-    @media (max-width: 1023px) { #step-dashboard.quiz-mode aside { order: 2; } }
+    #pdf-modal { z-index:120; }
+    .pdf-viewer { width:100%; height:100%; height:100dvh; display:flex; flex-direction:column; padding:1rem; }
+    .pdf-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.75rem; }
+    .pdf-header h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .pdf-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4rem; margin-bottom:.75rem; color:#fff; }
+    .pdf-controls button, #btn-pdf-close { min-width:44px; min-height:44px; flex-shrink:0; }
+    .pdf-controls span { min-width:3.2rem; text-align:center; }
+    .pdf-help { color:#e2e8f0; font-size:.75rem; text-align:center; margin-top:.5rem; }
+    .mobile-bottom-nav { display:none; }
+    .connection-banner { padding:.7rem 1rem; background:#fff4d4; color:#563c00; border:1px solid #ad7a00; border-radius:.75rem; margin-bottom:1rem; }
+    .mobile-menu-toggle, .mobile-menu-close, .menu-backdrop { display:none; }
+    @media (max-width: 1023px) {
+      #step-dashboard { padding-bottom:calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+      #dashboard-content, #step-dashboard .glass-card { min-width:0; overflow-wrap:anywhere; }
+      .mobile-bottom-nav { display:flex; position:fixed; z-index:70; left:0; right:0; bottom:0; background:#fff; border-top:1px solid #cbd5d1; padding:.25rem max(.5rem, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(.5rem, env(safe-area-inset-left, 0px)); }
+      .mobile-bottom-nav button { flex:1; min-width:0; min-height:48px; color:#17473b; font-size:.85rem; font-weight:600; }
+      #dashboard-sidebar { padding-top:max(1.25rem, env(safe-area-inset-top, 0px)); padding-bottom:max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+      #step-quiz .option-card { min-height:52px; }
+      #dashboard-sidebar .nav-btn, #dashboard-sidebar select, #dashboard-sidebar button { min-height:44px; }
+      #storage-notice, #message-popup { bottom:calc(4.5rem + env(safe-area-inset-bottom, 0px)) !important; }
+      #message-popup { max-height:50vh; overflow-y:auto; }
+      #step-quiz .btn, .mobile-menu-toggle, .mobile-menu-close { min-height:44px; }
+      .pdf-viewer { padding:max(.5rem, env(safe-area-inset-top, 0px)) max(.5rem, env(safe-area-inset-right, 0px)) max(.5rem, env(safe-area-inset-bottom, 0px)) max(.5rem, env(safe-area-inset-left, 0px)); }
+      .pdf-header { margin-bottom:.4rem; }
+      .pdf-controls { gap:.25rem; margin-bottom:.4rem; }
+      .pdf-controls span { min-width:2.8rem; font-size:.8rem; }
+      #deck-nav { gap:.5rem; flex-wrap:wrap; }
+      .pdf-help { font-size:.7rem; }
+      #modal-back { padding:max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px)); overflow-y:auto; }
+      .mobile-menu-toggle { display:inline-flex; align-items:center; gap:.5rem; margin-bottom:1rem; }
+      .mobile-menu-close { display:block; margin:0 0 .75rem auto; }
+      #dashboard-sidebar { position:fixed; z-index:81; inset:0 auto 0 0; width:min(85vw, 320px); max-height:100dvh; overflow-y:auto; border-radius:0 1rem 1rem 0; background:#fff; box-shadow:0 12px 40px rgba(0,0,0,.25); transform:translateX(-105%); visibility:hidden; transition:transform .2s ease, visibility .2s; }
+      #dashboard-sidebar.drawer-open { transform:translateX(0); visibility:visible; }
+      .menu-backdrop.drawer-open { display:block; position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.5); }
+      body.drawer-lock { overflow:hidden; }
+    }
+    @media (prefers-reduced-motion: reduce) { #dashboard-sidebar { transition:none; } }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
     body {
       margin: 0; font-family: 'Inter', sans-serif;
@@ -153,6 +189,9 @@
     @media print { body { display: none !important; } }
 
     /* Toast */
+    .message-popup { position:fixed; right:1rem; bottom:1rem; z-index:100; width:min(24rem, calc(100vw - 2rem)); background:#fff; color:#15312d; border:2px solid #047857; border-radius:1rem; box-shadow:0 12px 35px rgba(0,0,0,.2); padding:1rem; }
+    .message-popup .message-popup-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.75rem; }
+    .message-new { border-color:#047857 !important; background:rgba(16,185,129,.08); }
     .toast-container { position: fixed; top: 1.5rem; right: 1.5rem; z-index: 200; display: flex; flex-direction: column; gap: 0.75rem; }
     @media (max-width: 640px) { .toast-container { top: 4.75rem; left: 1rem; right: 1rem; } .toast { max-width: none; } } /* v3.70 (QA F-10): below the header on phones, clear of the privacy notice */
     .toast-x { margin-left: auto; padding: 0 .25rem; font-size: 1.1rem; line-height: 1; color: var(--fg-muted); background: none; border: 0; cursor: pointer; }
@@ -268,6 +307,11 @@
 <!--email_off--><!-- Cloudflare: do not rewrite e-mail addresses (its decoder script is blocked by this page's CSP, which left "[email protected]") -->
   <div class="mesh-gradient"></div>
   <div id="toast-container" class="toast-container"></div>
+  <aside id="message-popup" class="message-popup hidden" role="status" aria-live="polite" aria-label="New messages">
+    <strong id="message-popup-heading">New messages</strong>
+    <p id="message-popup-summary" class="text-sm mt-1"></p>
+    <div class="message-popup-actions"><button id="message-popup-view" type="button" class="btn btn-primary py-1.5 px-3 text-xs">View messages</button><button id="message-popup-dismiss" type="button" class="btn btn-secondary py-1.5 px-3 text-xs">Dismiss</button></div>
+  </aside>
 
   <!-- Header -->
   <header class="sticky top-0 z-50 backdrop-blur-xl border-b border-[color:var(--card-border)]">
@@ -362,10 +406,15 @@
           <p class="text-xs text-[var(--fg-muted)] mt-1">Questions · profile · history</p>
         </div>
       </div>
+      <div id="connection-banner" class="connection-banner hidden" role="status"><span id="connection-message">You are offline. Your quiz answers are kept on this device; reconnect to sync.</span> <button type="button" id="connection-retry" class="btn btn-secondary py-1 px-3 text-xs">Retry</button></div>
+      <nav class="mobile-bottom-nav" aria-label="Quick navigation"><button type="button" id="bottom-home">Home</button><button type="button" id="bottom-quiz">Quiz</button><button type="button" id="bottom-study">Study</button><button type="button" id="bottom-history">History</button></nav>
+      <button id="mobile-menu-toggle" type="button" class="btn btn-secondary mobile-menu-toggle" aria-controls="dashboard-sidebar" aria-expanded="false" aria-label="Open menu"><span aria-hidden="true">☰</span> Menu</button>
+      <div id="menu-backdrop" class="menu-backdrop" aria-hidden="true"></div>
       <div class="grid lg:grid-cols-[280px_1fr] gap-6 items-start">
         
         <!-- Sidebar -->
-        <aside class="glass-card p-5 lg:sticky lg:top-24 space-y-5">
+        <aside id="dashboard-sidebar" class="glass-card p-5 lg:sticky lg:top-24 space-y-5" aria-label="Dashboard menu">
+          <button id="mobile-menu-close" type="button" class="btn btn-secondary mobile-menu-close" aria-label="Close menu">✕ Close</button>
           <div class="space-y-4">
             <button onclick="showPanel('panel-overview')" class="nav-btn">
               <svg viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
@@ -469,6 +518,7 @@
                <h3 class="font-display font-semibold text-xl">Dashboard</h3>
                <span id="dash-loading" class="hidden text-xs text-[var(--fg-muted)]">Loading…</span>
              </div>
+             <div class="mt-2 mb-4 text-sm" role="status"><span id="study-sync-status">Study sync: not started.</span> <button id="study-sync-retry" type="button" class="btn btn-secondary py-1 px-3 text-xs">Sync now</button> <button id="study-sync-cloud" type="button" class="btn btn-secondary py-1 px-3 text-xs hidden">Use online data</button> <button id="study-sync-local" type="button" class="btn btn-secondary py-1 px-3 text-xs hidden">Keep this device</button></div>
              <div id="live-now" class="hidden mb-6"></div>
              <section class="mt-4 mb-6 p-4 rounded-xl border border-[color:var(--card-border)]" aria-labelledby="notifications-heading">
                <div class="flex justify-between items-center gap-2"><h4 id="notifications-heading" class="font-semibold">Updates &amp; Inbox</h4><button id="notifications-refresh" type="button" class="btn btn-secondary py-1.5 px-3 text-xs">Refresh</button></div>
@@ -881,7 +931,7 @@
              <span id="q-answered"></span>
              <button type="button" id="btn-q-exit" class="text-xs font-semibold hover:text-[var(--accent)]" title="Back to the dashboard — your progress is kept">✕ Exit</button>
           </div>
-          <div class="mb-4"><div class="progress-track"><div id="q-progress" class="progress-fill" style="width:0%"></div></div></div>
+          <div class="mb-4"><div class="progress-track" id="q-progress-track" role="progressbar" aria-label="Quiz progress" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><div id="q-progress" class="progress-fill" style="width:0%"></div></div></div>
           <div id="quiz-area" class="min-h-[300px]"></div>
           <div id="q-live" class="sr-only" aria-live="polite"></div>
           <div class="flex justify-between mt-6">
@@ -949,23 +999,20 @@
   </div>
 
   <!-- Secure PDF Viewer (canvas-rendered: no downloads, screenshot deterrents) -->
-  <div id="pdf-modal" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm z-50 hidden">
-    <div class="w-full h-full flex flex-col p-3 sm:p-6 select-none">
-      <div class="flex items-center justify-between mb-3 gap-3">
-        <h3 id="pdf-title" class="font-display font-semibold text-lg text-white truncate"></h3>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="flex flex-wrap items-center justify-end gap-1 text-xs text-gray-300">
-            <button id="pdf-prev" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Previous page">‹</button>
-            <span id="pdf-page-ind" class="px-2 font-medium">– / –</span>
-            <button id="pdf-next" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Next page">›</button>
-            <span class="w-px h-5 bg-white bg-opacity-30 mx-1"></span>
-            <button id="pdf-zoom-out" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom out (or Ctrl+scroll)">−</button>
-            <span id="pdf-zoom-ind" class="px-1 font-medium">100%</span>
-            <button id="pdf-zoom-in" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom in (or Ctrl+scroll)">+</button>
-            <button id="pdf-zoom-reset" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Fit width">↺</button>
-          </span>
-          <button id="btn-pdf-close" class="btn btn-secondary py-2 px-3 text-xs">Close</button>
-        </div>
+  <div id="pdf-modal" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="pdf-title">
+    <div class="pdf-viewer select-none">
+      <div class="pdf-header">
+        <h3 id="pdf-title" class="font-display font-semibold text-lg text-white"></h3>
+        <button id="btn-pdf-close" type="button" class="btn btn-secondary py-2 px-3 text-xs" aria-label="Close document">Close</button>
+      </div>
+      <div class="pdf-controls" role="group" aria-label="Document controls">
+        <button id="pdf-prev" type="button" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Previous page" aria-label="Previous page">‹</button>
+        <span id="pdf-page-ind" class="font-medium" aria-live="polite">– / –</span>
+        <button id="pdf-next" type="button" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Next page" aria-label="Next page">›</button>
+        <button id="pdf-zoom-out" type="button" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom out" aria-label="Zoom out">−</button>
+        <span id="pdf-zoom-ind" class="font-medium" aria-live="polite">100%</span>
+        <button id="pdf-zoom-in" type="button" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="pdf-zoom-reset" type="button" class="btn btn-secondary py-1.5 px-2.5 text-xs" title="Fit width" aria-label="Fit page width">↺</button>
       </div>
       <div id="pdf-stage" class="flex-1 rounded-xl bg-white min-h-0 relative overflow-auto flex">
         <div id="pdf-loading" class="absolute inset-0 flex items-center justify-center text-sm text-gray-600 z-10">Loading…</div>
@@ -976,7 +1023,7 @@
           <span id="pdf-wm-text" class="text-3xl font-bold text-black opacity-[0.07] -rotate-12 text-center px-6 break-words"></span>
         </div>
         <div id="pdf-shield" class="absolute inset-0 bg-gray-900 z-20 hidden items-center justify-center">
-          <span class="text-white text-sm">Content hidden — screenshots are disabled for this material</span>
+          <span class="text-white text-sm">Content hidden while the viewer is not active</span>
         </div>
       </div>
       <!-- Deck controls: PowerPoint-style slide turns (hidden for PDFs) -->
@@ -985,7 +1032,7 @@
         <span id="deck-ind" class="text-sm text-gray-200 font-medium px-2">Slide 1</span>
         <button id="deck-next" class="btn btn-primary py-2 px-5 text-xs">Next ›</button>
       </div>
-      <p class="text-[11px] text-gray-400 mt-2 text-center">Downloading, printing and screenshots are disabled. Material is watermarked and for personal study on Aushadhi License Hub only.</p>
+      <p class="pdf-help">For personal study only. This material is watermarked; please do not share or capture it.</p>
     </div>
   </div>
 
@@ -1232,17 +1279,17 @@ window.STUDY_RESOURCES = [];
           const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
           try {
-             if (/^(sendNotification|getNotifications|readNotification)$/.test(params.type) || params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password || params.otp || params.code || params.credential) {
+             if (/^(sendNotification|getNotifications|readNotification|getStudySync|putStudySync)$/.test(params.type) || params.base64Data || params.pdfData || params.method === 'password' || params.newPassword || params.password || params.otp || params.code || params.credential) {
                 // v3.52: if a small POST fails it is repeated once by GET with the SAME request id
                 // (the server returns the first answer); later calls go straight to GET. Uploads stay POST.
                 const small = !big;
                 if (small) params = { ...params, rid: params.rid || newRid() };
-                if (!(small && postBlocked) || /^(sendNotification|getNotifications|readNotification)$/.test(params.type)) {
+                if (!(small && postBlocked) || /^(sendNotification|getNotifications|readNotification|getStudySync|putStudySync)$/.test(params.type)) {
                    try {
                       const res = await fetch(API, { method: 'POST', body: new URLSearchParams(params), signal: ctl ? ctl.signal : undefined });
                       return await res.json();
                    } catch (postErr) {
-                      if (!small || /^(sendNotification|getNotifications|readNotification)$/.test(params.type) || (postErr && postErr.name === 'AbortError')) throw postErr;
+                      if (!small || /^(sendNotification|getNotifications|readNotification|getStudySync|putStudySync)$/.test(params.type) || (postErr && postErr.name === 'AbortError')) throw postErr;
                       postBlocked = true;
                       try { sessionStorage.setItem('mcq_post_blocked', '1'); } catch (e2) {}
                       console.warn('POST blocked — retrying the same request by GET', postErr);
@@ -1332,6 +1379,43 @@ window.STUDY_RESOURCES = [];
        }).catch(() => ({ success: false }));
     } catch(e) { prefetchMcqs = prefetchFilters = null; }
 
+    // Mobile sidebar drawer; the desktop sidebar stays visible and interactive.
+    const menuButton = $('mobile-menu-toggle'), menu = $('dashboard-sidebar'), menuBackdrop = $('menu-backdrop');
+    const mobileMenu = () => window.innerWidth < 1024;
+    const setMenu = (open, restoreFocus = false, fromBack = false) => {
+       open = !!open && mobileMenu();
+       const wasOpen = menu.classList.contains('drawer-open');
+       if (open && !wasOpen) { try { history.pushState(Object.assign({}, history.state || {}, { drawerOpen: true }), '', location.href); } catch(e) {} }
+       if (!open && wasOpen && !fromBack && history.state && history.state.drawerOpen) {
+          try { const h = Object.assign({}, history.state); delete h.drawerOpen; history.replaceState(h, '', location.href); } catch(e) {}
+       }
+       menu.classList.toggle('drawer-open', open); menuBackdrop.classList.toggle('drawer-open', open);
+       document.body.classList.toggle('drawer-lock', open);
+       menuButton.setAttribute('aria-expanded', String(open));
+       if (mobileMenu() && !open) { menu.setAttribute('inert', ''); menu.setAttribute('aria-hidden', 'true'); }
+       else { menu.removeAttribute('inert'); menu.removeAttribute('aria-hidden'); }
+       if (open) $('mobile-menu-close').focus();
+       else if (restoreFocus && mobileMenu()) menuButton.focus();
+    };
+    menuButton.onclick = () => setMenu(true);
+    $('mobile-menu-close').onclick = () => setMenu(false, true);
+    menuBackdrop.onclick = () => setMenu(false, true);
+    menu.addEventListener('click', e => {
+       if (e.target.closest('.nav-btn, #btn-start-quiz, #btn-resume-quiz, #btn-logout')) setMenu(false, true);
+    }, true);
+    document.addEventListener('keydown', e => {
+       if (!menu.classList.contains('drawer-open')) return;
+       if (e.key === 'Escape') { e.preventDefault(); setMenu(false, true); return; }
+       if (e.key !== 'Tab') return;
+       const focusable = Array.from(menu.querySelectorAll('button:not([disabled]), a[href], select:not([disabled]), input:not([disabled])')).filter(el => el.getClientRects().length);
+       if (!focusable.length) return;
+       const first = focusable[0], last = focusable[focusable.length - 1];
+       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    window.addEventListener('resize', () => { if (!mobileMenu() || !menu.classList.contains('drawer-open')) setMenu(false); });
+    setMenu(false);
+
     // --- Nav ---
     // v3.71: the quiz and results live INSIDE the dashboard, so the sidebar
     // menu stays on during a quiz.
@@ -1360,6 +1444,7 @@ window.STUDY_RESOURCES = [];
     };
     const openPanel = () => PANELS.find(p => !$(p).classList.contains('hidden')) || 'panel-overview';
     const showStep = (id) => {
+       if (id === 'step-auth') setMenu(false);
        const quizOn = id === 'step-quiz' || id === 'step-results';
        $('step-auth').classList.toggle('hidden', id !== 'step-auth');
        $('step-dashboard').classList.toggle('hidden', !(quizOn || id === 'step-dashboard'));
@@ -1396,11 +1481,16 @@ window.STUDY_RESOURCES = [];
     // after sign-in or a reload: open the page the address asked for, once
     const openStartRoute = () => { const id = startRoute; startRoute = ''; if (id !== 'step-results' && canOpen(id)) openRoute(id); else setRoute(pathOf(openPanel()), true); };
     window.addEventListener('popstate', () => {
+       if (menu.classList.contains('drawer-open')) { setMenu(false, true, true); return; }
        if (!ROUTED) return;
        const id = routeOf(location.pathname);
        adminSub = subOf(location.pathname);
        if (!state.token) return showStep('step-auth');
        if (id === 'step-quiz' && !$('step-quiz').classList.contains('hidden')) return;
+       if ($('step-dashboard').classList.contains('quiz-mode') && !$('step-quiz').classList.contains('hidden') && id !== 'step-quiz') {
+          if (!confirm('Leave this quiz? Your progress will be kept on this device.')) { history.pushState(null, '', pathOf('step-quiz')); return; }
+          stopQuizTimer(); saveQuizProgress(); showStep('step-dashboard');
+       }
        if (!canOpen(id)) return showPanel('panel-overview', true);
        routing = true;
        try { openRoute(id); } finally { routing = false; }
@@ -1408,6 +1498,7 @@ window.STUDY_RESOURCES = [];
     const showPanel = (id, replaceRoute) => {
        // v3.71: menu click leaves the quiz (saved for "Resume quiz")
        if ($('step-dashboard').classList.contains('quiz-mode')) {
+          if (!$('step-quiz').classList.contains('hidden') && !confirm('Leave this quiz? Your progress will be kept on this device.')) return false;
           if (!$('step-quiz').classList.contains('hidden')) { try { stopQuizTimer(); saveQuizProgress(); } catch(e) {} }
           showStep('step-dashboard');
           try { syncResumeBtn(); } catch(e) {}
@@ -1429,6 +1520,21 @@ window.STUDY_RESOURCES = [];
        }
     };
 
+    $('bottom-home').onclick = () => showPanel('panel-overview');
+    $('bottom-study').onclick = () => showPanel('panel-study');
+    $('bottom-history').onclick = () => showPanel('panel-history');
+    $('bottom-quiz').onclick = () => {
+       if (!$('step-quiz').classList.contains('hidden')) return;
+       if (showPanel('panel-overview') !== false) { setMenu(true); $('filter-faculty').focus(); }
+    };
+    const updateConnection = () => {
+       const offline = navigator.onLine === false;
+       $('connection-banner').classList.toggle('hidden', !offline);
+       if (offline) $('connection-message').textContent = 'You are offline. Quiz progress stays on this device; reconnect to sync.';
+    };
+    window.addEventListener('offline', updateConnection); window.addEventListener('online', updateConnection); updateConnection();
+    $('connection-retry').onclick = () => { if (navigator.onLine === false) return updateConnection(); $('connection-banner').classList.add('hidden'); if (state.token && !state.demo) { flushPendingScores(); loadNotifications(); } };
+
     // Auth-error detector: network failures never count as logged out. Skeletons (v3.51) while loading.
     const skelRows = (n, h) => Array.from({ length: n || 3 }, () => `<div class="skel" style="height:${h || 64}px" aria-hidden="true"></div>`).join('') + '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Loading…</span>';
     const isAuthError = (r) => !r || (r.success === false && /unauthori[sz]ed|user not found|invalid token|session/i.test(r.message || ''));
@@ -1443,6 +1549,7 @@ window.STUDY_RESOURCES = [];
        try { sessionStorage.removeItem('alh_demo'); } catch(e) {}
        state.profile = {};
        state.mcqs = []; state.history = []; state.lockedSets = [];
+       closeMessagePopup(false);
        $('notifications-updates').replaceChildren(); $('notifications-inbox').replaceChildren(); $('notifications-unread').textContent = ''; $('notifications-status').textContent = 'Sign in to see messages.';
        prefetchMcqs = null; // v3.60: never hand the previous account's question bank to the next sign-in
        state.quiz = { index: 0, data: [], answers: {}, score: 0 };
@@ -1975,15 +2082,18 @@ window.STUDY_RESOURCES = [];
        return count;
     };
 
+    let pdfReturnFocus = null;
     window.openResource = async (id) => {
        const r = (window.STUDY_RESOURCES || []).concat(state.pdfLib || []).find(x => x.id === id);
        if (!r) return toast("Resource not found", "error");
+       pdfReturnFocus = document.activeElement;
        $('pdf-title').textContent = r.title;
        $('pdf-loading').textContent = 'Loading…';
        $('pdf-loading').classList.remove('hidden');
        $('pdf-page-ind').textContent = "– / –";
        const modal = $('pdf-modal');
        modal.classList.remove('hidden'); modal.classList.add('flex');
+       $('btn-pdf-close').focus();
        try {
           let data;
           if (r.uploadId) {
@@ -2057,6 +2167,8 @@ window.STUDY_RESOURCES = [];
        showShield(false);
        const modal = $('pdf-modal');
        modal.classList.add('hidden'); modal.classList.remove('flex');
+       if (pdfReturnFocus && pdfReturnFocus.isConnected) pdfReturnFocus.focus();
+       pdfReturnFocus = null;
     };
     $('btn-pdf-close').onclick = window.closeResource;
     // One visible deck slide + indicator + bound-aware Previous/Next (v3.28)
@@ -2095,7 +2207,7 @@ window.STUDY_RESOURCES = [];
     document.addEventListener('keyup', e => {
        if (e.key === 'PrintScreen' && pdfModalOpen()) {
           try { navigator.clipboard && navigator.clipboard.writeText('Screenshots are disabled for Aushadhi License Hub study materials.'); } catch(err) {}
-          toast("Screenshots are disabled for this material", "error");
+          toast("Please do not capture or share this material.", "error");
           showShield(true); setTimeout(() => showShield(false), 1200);
        }
     });
@@ -2314,6 +2426,38 @@ window.STUDY_RESOURCES = [];
        toast("Welcome to demo mode!", "success");
     };
 
+    // Pop-up history is per account and browser. Read receipts remain server-side.
+    let popupOwner = '', popupItems = new Map(), popupSeen = new Set();
+    const popupKey = email => 'alh_message_popup_' + encodeURIComponent(email.toLowerCase());
+    const openMessagePopup = (messages, email) => {
+       if (popupOwner !== email) {
+          popupOwner = email; popupItems = new Map(); popupSeen = new Set();
+          try { const saved = JSON.parse(localStorage.getItem(popupKey(email)) || '[]'); if (Array.isArray(saved)) popupSeen = new Set(saved.filter(x => typeof x === 'string')); } catch(e) {}
+       }
+       const eligible = messages.filter(m => m && m.id && (m.kind === 'update' || (m.kind === 'inbox' && !m.read)));
+       const active = new Set(eligible.map(m => String(m.id)));
+       for (const id of popupItems.keys()) if (!active.has(id)) popupItems.delete(id);
+       for (const m of eligible) if (!popupSeen.has(String(m.id))) popupItems.set(String(m.id), m);
+       if (!popupItems.size) { $('message-popup').classList.add('hidden'); return; }
+       const items = Array.from(popupItems.values());
+       $('message-popup-heading').textContent = items.length === 1 ? 'New message' : items.length + ' new messages';
+       $('message-popup-summary').textContent = items.slice(0, 3).map(m => m.title).join(' · ') + (items.length > 3 ? ' …' : '');
+       $('message-popup').classList.remove('hidden');
+    };
+    const closeMessagePopup = (remember) => {
+       if (remember && popupOwner) {
+          for (const id of popupItems.keys()) popupSeen.add(id);
+          try { localStorage.setItem(popupKey(popupOwner), JSON.stringify(Array.from(popupSeen).slice(-1000))); } catch(e) {}
+       }
+       popupItems.clear(); $('message-popup').classList.add('hidden');
+       if (!remember) { popupOwner = ''; popupSeen.clear(); $('message-popup-summary').textContent = ''; }
+    };
+    $('message-popup-dismiss').onclick = () => closeMessagePopup(true);
+    $('message-popup-view').onclick = () => { closeMessagePopup(true); showPanel('panel-overview'); $('notifications-heading').scrollIntoView({ behavior:'smooth', block:'start' }); };
+    // Poll only while signed in and visible; no email or browser push is sent.
+    setInterval(() => { if (!document.hidden && state.token && !state.demo) loadNotifications(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.token && !state.demo) loadNotifications(); });
+
     // In-app notifications: render all author-supplied content as text, never HTML.
     const loadNotifications = async () => {
        if (state.demo || !state.email || !state.token) return;
@@ -2324,6 +2468,7 @@ window.STUDY_RESOURCES = [];
        if (!r.success) { $('notifications-status').textContent = r.message || 'Could not load messages.'; return; }
        $('notifications-status').textContent = '';
        const messages = r.messages || [];
+       openMessagePopup(messages, email);
        $('notifications-unread').textContent = `(${messages.filter(m => m.kind === 'inbox' && !m.read).length} unread)`;
        for (const kind of ['update', 'inbox']) {
           const root = $(kind === 'update' ? 'notifications-updates' : 'notifications-inbox');
@@ -2331,7 +2476,7 @@ window.STUDY_RESOURCES = [];
           const rows = messages.filter(m => m.kind === kind);
           if (!rows.length) { root.textContent = kind === 'update' ? 'No current updates.' : 'Your inbox is empty.'; continue; }
           for (const m of rows) {
-             const item = document.createElement('article'); item.className = 'mt-2 p-3 rounded-xl border border-[color:var(--card-border)]';
+             const item = document.createElement('article'); item.className = 'mt-2 p-3 rounded-xl border border-[color:var(--card-border)]' + (kind === 'inbox' && !m.read ? ' message-new' : '');
              const title = document.createElement('strong'); title.textContent = m.title + (kind === 'inbox' && !m.read ? ' • Unread' : ''); item.appendChild(title);
              const body = document.createElement('p'); body.className = 'text-sm mt-1'; body.style.whiteSpace = 'pre-wrap'; body.textContent = m.body; item.appendChild(body);
              const meta = document.createElement('p'); meta.className = 'text-xs text-[var(--fg-muted)] mt-1';
@@ -2363,6 +2508,78 @@ window.STUDY_RESOURCES = [];
        if (r.success) { $('notification-title').value = ''; $('notification-body').value = ''; loadNotifications(); }
     };
 
+    // Per-account study sync: optimistic revisions prevent silent overwrites.
+    // Dirty device data stays on this device until the user resolves a conflict.
+    let studySyncAccount = '', studySyncRevision = null, studySyncBusy = false, studySyncPending = null, studySyncTimer = null;
+    const studySyncMetaKey = email => 'alh_study_sync_' + encodeURIComponent(email);
+    const studySyncKeys = email => ({ quiz:'mcq_quiz_' + email, bookmarks:'mcq_bm_' + email, mistakes:'mcq_miss_' + email, seen:'mcq_seen_' + email });
+    const studySyncMeta = email => { try { return JSON.parse(localStorage.getItem(studySyncMetaKey(email)) || '{}'); } catch(e) { return {}; } };
+    const writeStudySyncMeta = (email, meta) => { try { localStorage.setItem(studySyncMetaKey(email), JSON.stringify(meta)); } catch(e) {} };
+    const snapshotStudy = email => {
+       const result = {}; const keys = studySyncKeys(email);
+       for (const k of Object.keys(keys)) { try { const v = localStorage.getItem(keys[k]); result[k] = v === null ? null : JSON.parse(v); } catch(e) { result[k] = null; } }
+       return result;
+    };
+    const applyStudySnapshot = (email, data) => {
+       const keys = studySyncKeys(email); data = data || {};
+       for (const k of Object.keys(keys)) { if (data[k] == null) localStorage.removeItem(keys[k]); else localStorage.setItem(keys[k], JSON.stringify(data[k])); }
+    };
+    const syncStatus = (text, conflict) => {
+       $('study-sync-status').textContent = text;
+       $('study-sync-cloud').classList.toggle('hidden', !conflict); $('study-sync-local').classList.toggle('hidden', !conflict);
+    };
+    const markStudyDirty = () => {
+       if (state.demo || !state.email || !state.token) return;
+       const email = state.email, m = studySyncMeta(email); m.dirty = (Number(m.dirty) || 0) + 1; writeStudySyncMeta(email, m);
+       syncStatus('Study sync: changes waiting to sync.', false);
+       clearTimeout(studySyncTimer); studySyncTimer = setTimeout(() => syncStudy(), 1500);
+    };
+    const syncStudy = async (choice) => {
+       if (state.demo || !state.email || !state.token || studySyncBusy) return;
+       const email = state.email, token = state.token;
+       if (studySyncAccount !== email) { studySyncAccount = email; studySyncRevision = null; studySyncPending = null; }
+       if (navigator.onLine === false) { syncStatus('Study sync: offline; changes are kept on this device.', false); return; }
+       studySyncBusy = true; syncStatus('Study sync: checking…', false);
+       try {
+          const cloud = await api({ type:'getStudySync', email, token });
+          if (state.email !== email || state.token !== token) return;
+          if (!cloud.success) { syncStatus('Study sync unavailable: ' + (cloud.message || 'try again.'), false); return; }
+          let meta = studySyncMeta(email);
+          if (!meta.initialized && !meta.dirty && Object.values(snapshotStudy(email)).some(v => v !== null)) { meta.dirty = 1; writeStudySyncMeta(email, meta); }
+          if (choice && !$('step-quiz').classList.contains('hidden')) { syncStatus('Study sync: exit the quiz before resolving a conflict.', true); return; }
+          if (choice === 'cloud') {
+             if (!confirm('Replace this device’s study progress with the online copy?')) return;
+             applyStudySnapshot(email, cloud.data); meta = { initialized:true, revision:cloud.revision, dirty:0 }; writeStudySyncMeta(email, meta); studySyncRevision = cloud.revision; studySyncPending = null; syncResumeBtn(); renderStudy(false); syncStatus('Study sync: online data loaded.', false); return;
+          }
+          if (meta.dirty && cloud.revision !== (Number(meta.revision) || 0) && choice !== 'local') {
+             studySyncPending = cloud.revision; syncStatus('Study sync conflict: choose which copy to keep.', true); return;
+          }
+          if (choice === 'local' && !confirm('Replace the online study data with this device’s copy?')) return;
+          if (meta.dirty || choice === 'local') {
+             const dirty = Number(meta.dirty) || 0;
+             const result = await api({ type:'putStudySync', email, token, revision:String(cloud.revision), data:JSON.stringify(snapshotStudy(email)) });
+             if (state.email !== email || state.token !== token) return;
+             if (result.conflict) { studySyncPending = result.revision; syncStatus('Study sync conflict: choose which copy to keep.', true); return; }
+             if (!result.success) { syncStatus('Study sync failed: ' + (result.message || 'try again.'), false); return; }
+             meta = studySyncMeta(email); meta.initialized = true; meta.revision = result.revision;
+             if ((Number(meta.dirty) || 0) === dirty) meta.dirty = 0;
+             writeStudySyncMeta(email, meta); studySyncRevision = result.revision; studySyncPending = null;
+             syncStatus(meta.dirty ? 'Study sync: more changes waiting.' : 'Study sync: saved online.', false);
+             if (meta.dirty) { clearTimeout(studySyncTimer); studySyncTimer = setTimeout(() => syncStudy(), 1500); }
+          } else {
+             // Do not replace a quiz currently being answered; sync on exit instead.
+             if (!$('step-quiz').classList.contains('hidden')) { syncStatus('Study sync: finish or exit the quiz to refresh.', false); return; }
+             applyStudySnapshot(email, cloud.data); writeStudySyncMeta(email, { initialized:true, revision:cloud.revision, dirty:0 }); studySyncRevision = cloud.revision; studySyncPending = null;
+             syncResumeBtn(); renderStudy(false); syncStatus('Study sync: up to date.', false);
+          }
+       } catch(e) { syncStatus('Study sync failed. Your device copy was kept; retry when online.', false); }
+       finally { studySyncBusy = false; }
+    };
+    $('study-sync-retry').onclick = () => syncStudy();
+    $('study-sync-cloud').onclick = () => syncStudy('cloud');
+    $('study-sync-local').onclick = () => syncStudy('local');
+    window.addEventListener('online', () => syncStudy());
+
     // --- Dashboard ---
     const initDashboard = async () => {
        showStep('step-dashboard');
@@ -2388,6 +2605,7 @@ window.STUDY_RESOURCES = [];
        }
        
        loadNotifications();
+       syncStudy();
        // INSTANT path: seed from cache or the bundled NPC model set — quiz is
        // ready before any network call. Fresh data still arrives in background.
        const cachedMcqs = cacheGet('mcqs_v2');
@@ -2955,6 +3173,7 @@ window.STUDY_RESOURCES = [];
        try {
           if (!state.quiz || !state.quiz.data || !state.quiz.data.length) return;
           localStorage.setItem(quizSaveKey(), JSON.stringify({ ts: Date.now(), faculty: $('filter-faculty').value || '', quiz: state.quiz }));
+          markStudyDirty();
        } catch(e) {}
     };
     const loadQuizProgress = () => {
@@ -2964,7 +3183,7 @@ window.STUDY_RESOURCES = [];
           return o;
        } catch(e) { return null; }
     };
-    const clearQuizProgress = () => { try { localStorage.removeItem(quizSaveKey()); } catch(e) {} };
+    const clearQuizProgress = () => { try { localStorage.removeItem(quizSaveKey()); markStudyDirty(); } catch(e) {} };
     const syncResumeBtn = () => {
        const o = loadQuizProgress(), b = $('btn-resume-quiz');
        if (!b) return;
@@ -3222,6 +3441,7 @@ window.STUDY_RESOURCES = [];
        try {
           const served = new Set(list.map(quizKey));
           localStorage.setItem(quizSeenKey(), JSON.stringify(seen.filter(k => !served.has(k)).concat([...served]).slice(-3000)));
+          markStudyDirty();
        } catch(e) {}
        
        beginQuiz(list, { subject: f, set: l });
@@ -3328,6 +3548,7 @@ window.STUDY_RESOURCES = [];
        
        const tot = state.quiz.data.length;
        $('q-progress').style.width = `${((state.quiz.index+1)/tot)*100}%`;
+       $('q-progress-track').setAttribute('aria-valuemax', String(tot)); $('q-progress-track').setAttribute('aria-valuenow', String(state.quiz.index + 1));
        $('q-counter').innerText = `Question ${state.quiz.index + 1} of ${tot}`;
        $('q-answered').innerText = `${Object.keys(state.quiz.answers).length}/${tot} answered`;
        // no Next on the last question, so we
@@ -3354,7 +3575,7 @@ window.STUDY_RESOURCES = [];
     const finishQuiz = async (auto) => {
        const total = state.quiz.data.length;
        const answered = Object.keys(state.quiz.answers).length;
-       if(!auto && answered < total && !confirm(`You've answered ${answered} of ${total} questions. Finish anyway?`)) return;
+       if (!auto && !confirm(`You've answered ${answered} of ${total} questions. Submit this quiz?`)) return;
        stopQuizTimer();
        // v3.65: counted from the answers (exam mode scores only at the end)
        const score = state.quiz.data.reduce((n, q, i) => n + (q.answer && state.quiz.answers[i] === q.answer ? 1 : 0), 0);
@@ -3405,13 +3626,13 @@ window.STUDY_RESOURCES = [];
     };
     $('btn-q-finish').onclick = () => finishQuiz(false);
     // v3.70 (F-01): Exit keeps progress for "Resume quiz"
-    $('btn-q-exit').onclick = () => { stopQuizTimer(); saveQuizProgress(); initDashboard(); };
+    $('btn-q-exit').onclick = () => { if (!confirm('Leave this quiz? Your progress will be kept on this device.')) return; stopQuizTimer(); saveQuizProgress(); initDashboard(); };
     $('btn-review-toggle').onclick = () => $('res-review').classList.toggle('hidden');
 
     // v3.65 — My Study (bookmarks/mistakes kept on this device, per account)
     const stKey = (k) => 'mcq_' + k + '_' + (state.demo ? 'demo' : (state.email || 'anon'));
     const stGet = (k) => { try { const v = JSON.parse(localStorage.getItem(stKey(k)) || '[]'); return Array.isArray(v) ? v : []; } catch(e) { return []; } };
-    const stSet = (k, v) => { try { localStorage.setItem(stKey(k), JSON.stringify(v.slice(-300))); } catch(e) {} };
+    const stSet = (k, v) => { try { localStorage.setItem(stKey(k), JSON.stringify(v.slice(-300))); markStudyDirty(); } catch(e) {} };
     const isBookmarked = (q) => { const k = quizKey(q); return stGet('bm').some(x => quizKey(x) === k); };
     const toggleBookmark = (q) => {
        const k = quizKey(q), list = stGet('bm'), had = list.some(x => quizKey(x) === k);

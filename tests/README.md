@@ -3,6 +3,10 @@
 Run from the repo root (Node 18+):
 
 ```bash
+node tests/study-sync.test.cjs  # study sync authorization, conflict and storage
+node tests/study-sync.e2e.cjs   # cross-device state and conflict resolution
+node tests/sw-shell.test.cjs    # offline cache whitelist and sensitive request bypass
+node tests/mobile-menu.e2e.cjs  # mobile drawer open, close, navigation and responsive behavior
 node tests/notifications.test.cjs # notifications: authorization, privacy, expiry and read receipts
 node tests/backend.test.cjs      # Code.gs against an in-memory Sheets/Gmail mock (73 checks)
 node tests/worker.test.mjs       # Cloudflare Worker routing (assets, POST→302→GET, security headers, HTTPS redirect)
