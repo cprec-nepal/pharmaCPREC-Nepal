@@ -3,11 +3,10 @@
  * Add this file to the Apps Script project next to Code.gs (File → New → Script,
  * name it StudySets). getMCQs serves these to signed-in users only, so the
  * questions are no longer inside the public page. */
-var window = (typeof window !== 'undefined') ? window : {};
 /* CPREC Nepal — bundled study sets (Social Pharmacy, UV Spectroscopy, Final Hour Revision,
    Model Questions). Generated from the corresponding PDFs in /pdfs/. Answers: Social Pharmacy
    keys are explicit in the source; all other sets are inferred (verify before publishing). */
-window.STUDY_SETS = [
+var STUDY_SETS_DATA_ = [
 {"q":"What is the primary focus of social pharmacy?","options":["Drug formulation","Pharmacokinetics","Impact of medicines on society","Drug manufacturing"],"answer":"C","subject":"Pharmacy","college":"Social Pharmacy","qnumber":1,"explanation":""},
 {"q":"Which of the following best describes the concept of “rational drug use”?","options":["Use of the most expensive drug available","Use of drugs based on clinical evidence, patient needs, and cost-effectiveness","Use of alternative medicines only","Use of all drugs regardless of side effects"],"answer":"B","subject":"Pharmacy","college":"Social Pharmacy","qnumber":2,"explanation":""},
 {"q":"Pharmacoeconomics deals with:","options":["The economic impact of drug therapy","The chemical composition of drugs","The biological effects of drugs","The marketing of pharmaceutical products"],"answer":"A","subject":"Pharmacy","college":"Social Pharmacy","qnumber":3,"explanation":""},
@@ -558,7 +557,7 @@ window.STUDY_SETS = [
 
 /* Final Touch Ch.1 (Pharmacology basics) — 59 MCQs parsed from pdfs/pharmacy-final-touch-b-pharmacy.pdf
    (source has no answer key; answers inferred, concise explanations written per question). */
-window.STUDY_SETS.push(
+STUDY_SETS_DATA_.push(
 {"q":"What body does to drug means?","options":["Pharmacokinetics","Pharmacodynamics","Pharmacovigilance","None"],"answer":"A","subject":"Pharmacy","college":"Final Touch","qnumber":1,"explanation":"Pharmacokinetics = what the body does to the drug (ADME); pharmacodynamics = what the drug does to the body."},
 {"q":"Which of the following route of administration gives 100% Bioavailability?","options":["Oral","Intravenous (I/V)","Intramuscular","Rectal Route"],"answer":"B","subject":"Pharmacy","college":"Final Touch","qnumber":2,"explanation":"Intravenous administration delivers the drug directly into the bloodstream, so bioavailability is 100% by definition."},
 {"q":"Which route of administration shows hepatic first pass effect?","options":["Rectal","Oral","IV","Sublingual"],"answer":"B","subject":"Pharmacy","college":"Final Touch","qnumber":3,"explanation":"Orally absorbed drugs enter the portal circulation and undergo hepatic first-pass metabolism before reaching systemic circulation."},
@@ -619,5 +618,3 @@ window.STUDY_SETS.push(
 {"q":"Silversulfdiazine (Silver compounds) is used for the management of?","options":["Oral Infections","Cancer","Burning conditions","Diarrhoea"],"answer":"C","subject":"Pharmacy","college":"Final Touch","qnumber":59,"explanation":"Silver sulfadiazine is a topical antibacterial used in burn wound management."},
 {"q":"The Ratio of Sulphmethoxazole and Trimethoprim in Co-trimoxazole is?","options":["5:1","6:2","7:1","1:7"],"answer":"A","subject":"Pharmacy","college":"Final Touch","qnumber":60,"explanation":"Co-trimoxazole combines sulfamethoxazole and trimethoprim in the classic 5:1 ratio."}
 );
-
-var STUDY_SETS_DATA_ = window.STUDY_SETS || [];

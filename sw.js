@@ -17,6 +17,7 @@ const ROUTE = /^\/(login|dashboard|settings|history|study|materials|live|admin(\
 self.addEventListener('fetch', e => {
    const req = e.request, url = new URL(req.url);
    if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+   if (url.pathname.startsWith('/live/ws')) return; // live data is never cached
    const routeQuery = url.pathname === '/' && [...url.searchParams.keys()].length === 1 && url.searchParams.has('route');
    const appNav = req.mode === 'navigate' && (!url.search || routeQuery) && (url.pathname === '/' || url.pathname === '/index.html' || ROUTE.test(url.pathname));
    const shellAsset = !url.search && SHELL.includes(url.pathname);

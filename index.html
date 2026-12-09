@@ -101,7 +101,14 @@
     .mobile-menu-toggle, .mobile-menu-close, .menu-backdrop { display:none; }
     @media (max-width: 1023px) {
       #step-dashboard { padding-bottom:calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
-      #dashboard-content, #step-dashboard .glass-card { min-width:0; overflow-wrap:anywhere; }
+      #step-dashboard .dashboard-grid { grid-template-columns:minmax(0, 1fr); }
+      #step-dashboard .dashboard-grid > *, #dashboard-content, #step-dashboard .glass-card { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+      #panel-admin, #admin-stats, #admin-stats-wrap { min-width:0; max-width:100%; }
+      #panel-admin .st-row { min-width:0; max-width:100%; }
+      #panel-admin .st-row > .truncate { min-width:0; }
+      #panel-admin .admin-live-card { flex-direction:column; align-items:stretch; }
+      #panel-admin .admin-live-card > div { min-width:0; }
+      #panel-admin .admin-live-card > a { align-self:flex-start; }
       .mobile-bottom-nav { display:flex; position:fixed; z-index:70; left:0; right:0; bottom:0; background:#fff; border-top:1px solid #cbd5d1; padding:.25rem max(.5rem, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(.5rem, env(safe-area-inset-left, 0px)); }
       .mobile-bottom-nav button { flex:1; min-width:0; min-height:48px; color:#17473b; font-size:.85rem; font-weight:600; }
       #dashboard-sidebar { padding-top:max(1.25rem, env(safe-area-inset-top, 0px)); padding-bottom:max(1.25rem, env(safe-area-inset-bottom, 0px)); }
@@ -267,7 +274,10 @@
     /* v3.65: exam mode pick, study tools, stats */
     .option-card.selected { border-color: var(--accent); background: rgba(16, 185, 129, 0.12); }
     .option-card.selected .option-marker { background: var(--accent); color: #fff; }
-    .st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .6rem; }
+    .st-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap:.6rem; min-width:0; }
+    .stats-lists { display:grid; grid-template-columns:minmax(0, 1fr); gap:.75rem; margin-top:1rem; min-width:0; }
+    .stats-lists > div, .stats-lists .space-y-2 { min-width:0; }
+    @media (min-width:640px) { .stats-lists { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
     .st-tile { padding: .7rem .8rem; border-radius: 12px; border: 1px solid var(--card-border); background: rgba(255,255,255,.02); }
     .st-tile b { display: block; font-size: 1.35rem; color: var(--accent); line-height: 1.2; }
     .st-tile span { font-size: 11px; color: var(--fg-muted); }
@@ -410,7 +420,7 @@
       <nav class="mobile-bottom-nav" aria-label="Quick navigation"><button type="button" id="bottom-home">Home</button><button type="button" id="bottom-quiz">Quiz</button><button type="button" id="bottom-study">Study</button><button type="button" id="bottom-history">History</button></nav>
       <button id="mobile-menu-toggle" type="button" class="btn btn-secondary mobile-menu-toggle" aria-controls="dashboard-sidebar" aria-expanded="false" aria-label="Open menu"><span aria-hidden="true">☰</span> Menu</button>
       <div id="menu-backdrop" class="menu-backdrop" aria-hidden="true"></div>
-      <div class="grid lg:grid-cols-[280px_1fr] gap-6 items-start">
+      <div class="dashboard-grid grid lg:grid-cols-[280px_1fr] gap-6 items-start">
         
         <!-- Sidebar -->
         <aside id="dashboard-sidebar" class="glass-card p-5 lg:sticky lg:top-24 space-y-5" aria-label="Dashboard menu">
@@ -748,7 +758,7 @@
             </div>
 
             <!-- Live Quiz (v3.55) -->
-            <div data-sub="overview" class="mb-8 flex flex-wrap items-center gap-3 p-4 rounded-xl border border-[color:var(--card-border)]">
+            <div data-sub="overview" class="admin-live-card mb-8 flex flex-wrap items-center gap-3 p-4 rounded-xl border border-[color:var(--card-border)]">
               <div class="flex-1">
                 <h4 class="font-semibold text-sm mb-1">Live Quiz</h4>
                 <p class="text-xs text-[var(--fg-muted)]">Run a real-time quiz: upload questions (Excel/CSV), share a 6-letter room code, and students answer together with a live leaderboard.</p>
@@ -3716,7 +3726,7 @@ window.STUDY_RESOURCES = [];
          <div class="st-bars mt-3" aria-label="Quizzes per day, last 14 days">${(r.daily || []).map(d => `<div title="${esc(d.day)}: ${esc(d.quizzes)}" style="height:${Math.round(d.quizzes / max * 100)}%"></div>`).join('')}</div>
          <div class="flex justify-between st-muted"><span>${esc(((r.daily || [])[0] || {}).day || '')}</span><span>today</span></div>
          <p class="st-muted mt-4 mb-2">Access codes (sales) — ${c.enabled ? 'ON' : 'OFF'}</p><div class="st-grid">${t(c.codes, 'codes created')}${t(c.seats, 'seats sold')}${t(c.redeemed, 'seats redeemed')}${t(c.redeemed7, 'redeemed 7 days')}${t(c.redeemed30, 'redeemed 30 days')}${t(c.premiumStudents, 'students with premium now')}${t(c.created30, 'codes made 30 days')}${t(c.cancelled, 'cancelled')}</div>
-         <div class="grid sm:grid-cols-2 gap-3 mt-4"><div><p class="st-muted mb-2">Top sets (30 days)</p><div class="space-y-2">${list(r.topSets, x => `<div class="st-row"><span class="flex-1 min-w-0 truncate">${esc(x.name)}</span><span class="st-muted">avg ${esc(x.avg)}%</span><b>${esc(x.quizzes)}</b></div>`)}</div></div>
+         <div class="stats-lists"><div><p class="st-muted mb-2">Top sets (30 days)</p><div class="space-y-2">${list(r.topSets, x => `<div class="st-row"><span class="flex-1 min-w-0 truncate" title="${esc(x.name)}">${esc(x.name)}</span><span class="st-muted">avg ${esc(x.avg)}%</span><b>${esc(x.quizzes)}</b></div>`)}</div></div>
          <div><p class="st-muted mb-2">Most active students (7 days)</p><div class="space-y-2">${list(r.topStudents, x => `<div class="st-row"><span class="flex-1 min-w-0 truncate" title="${esc(x.email)}">${esc(x.name)}</span><b>${esc(x.quizzes)}</b></div>`)}</div></div></div>
          <p class="st-muted mt-3">Updated ${esc(new Date(r.generatedAt || Date.now()).toLocaleTimeString())}${r.cached ? ' · refreshes every 5 minutes (press Refresh for now)' : ''}</p>`;
     };

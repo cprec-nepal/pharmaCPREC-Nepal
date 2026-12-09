@@ -31,9 +31,11 @@ jobs:
       - name: index.html is in sync with the bundled data
         run: |
           python3 tools/inline-assets.py
-          git diff --exit-code -- index.html || { echo "::error::index.html is out of date — run: python3 tools/inline-assets.py and commit"; exit 1; }
+          git diff --exit-code -- index.html StudySets.gs || { echo "::error::generated assets are out of date — run: python3 tools/inline-assets.py and commit"; exit 1; }
       - name: Backend (Code.gs)
         run: node tests/backend.test.cjs
+      - name: Apps Script study sets
+        run: node tests/studysets-appsscript.test.cjs
       - name: Question quality regression
         run: node tests/question-quality.test.cjs
       - name: Study sync

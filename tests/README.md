@@ -3,6 +3,7 @@
 Run from the repo root (Node 18+):
 
 ```bash
+node tests/studysets-appsscript.test.cjs # server data loads without browser globals
 node tests/study-sync.test.cjs  # study sync authorization, conflict and storage
 node tests/study-sync.e2e.cjs   # cross-device state and conflict resolution
 node tests/sw-shell.test.cjs    # offline cache whitelist and sensitive request bypass
