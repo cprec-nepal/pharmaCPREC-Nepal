@@ -371,6 +371,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await w.eval('loadStats(false)'); await sleep(5);
   const stt = doc.getElementById('admin-stats');
   ok('stats rendered: tiles, 14 bars, top lists, no injection', /120/.test(stt.textContent) && /students with premium now/.test(stt.textContent) && stt.querySelectorAll('.st-bars div').length === 14 && stt.querySelectorAll('img').length === 0 && /refreshes every 5 minutes/.test(stt.textContent));
+  ok('mobile stats use shrinkable grid tracks and preserve the full set title', !!stt.querySelector('.stats-lists .st-row .truncate[title]') && /\.stats-lists\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css) && /#step-dashboard \.dashboard-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css));
   await doc.getElementById('btn-stats-refresh').onclick(); await sleep(5);
   ok('Refresh asks for fresh numbers', calls.some(c => c.p.type === 'getStats' && c.p.fresh === '1'));
   w.eval("state.email='other@cprecnepal.org.np'; updateUI();");
