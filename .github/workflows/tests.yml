@@ -38,6 +38,8 @@ jobs:
         run: node tests/studysets-appsscript.test.cjs
       - name: Question quality regression
         run: node tests/question-quality.test.cjs
+      - name: NPC model set review
+        run: node tests/npc-model.test.cjs
       - name: Study sync
         run: |
           node tests/study-sync.test.cjs
