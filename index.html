@@ -480,6 +480,7 @@
                    <svg class="select-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2l9 5-9 5-9-5 9-5z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l9 5 9-5"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17l9 5 9-5"/></svg>
                    <select id="filter-level" class="input-field text-sm disabled:opacity-50" disabled><option value="">Select faculty first</option></select>
                 </div>
+                <p id="npc-model-note" class="hidden px-1 text-xs text-[var(--fg-muted)]">NPC Model Set is a partial selection. Answers use a nonofficial study key, not an official NPC key. Uncertain or unmatched questions are omitted.</p>
              </div>
 
              <div class="space-y-1.5">
@@ -1362,7 +1363,8 @@ window.STUDY_RESOURCES = [];
     const setKeyOf = (q) => `${String(q.subject || '').trim()}|${String(q.college || q.level || '').trim()}`;
     const dropLocked = (list, locked) => {
        const ks = new Set((locked || []).map(setKeyOf));
-       return ks.size ? (list || []).filter(q => !ks.has(setKeyOf(q))) : (list || []);
+       // Discard older, unreviewed copies of this set, including stale device caches.
+       return (list || []).filter(q => !ks.has(setKeyOf(q)) && !(q.subject === 'Pharmacy' && q.college === 'Model Questions' && q.npcModelReviewed !== true));
     };
 
     // backend over bundled NPC set; dedupe subject|college|qnumber
@@ -2721,9 +2723,11 @@ window.STUDY_RESOURCES = [];
     // Derive faculty/set filters directly from the loaded questions.
     // CASCADE: the Set dropdown stays disabled until a Faculty is chosen,
     // then lists ONLY the sets that exist for that faculty (v3.24).
+    const setDisplayName = (name) => name === 'Model Questions' ? 'NPC Model Set' : name;
     const updateSetOptions = () => {
        const f = $('filter-faculty').value;
        const setSel = $('filter-level');
+       $('npc-model-note').classList.add('hidden');
        if (!f) {
           setSel.innerHTML = '<option value="">Select faculty first</option>';
           setSel.disabled = true;
@@ -2732,8 +2736,8 @@ window.STUDY_RESOURCES = [];
        setSel.disabled = false;
        const sets = [...new Set(state.mcqs.filter(q => q.subject === f).map(q => q.college || q.level).filter(Boolean))].sort();
        const locked = (state.lockedSets || []).filter(x => x.subject === f && x.college && !sets.includes(x.college));
-       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
-          + locked.map(x => `<option value="${LOCKED_SET}${esc(x.college)}">🔒 ${esc(x.college)} — premium (${Number(x.count) || 0} Q)</option>`).join('');
+       setSel.innerHTML = '<option value="">All Sets</option>' + sets.map(c => `<option value="${esc(c)}">${esc(setDisplayName(c))}</option>`).join('')
+          + locked.map(x => `<option value="${LOCKED_SET}${esc(x.college)}">🔒 ${esc(setDisplayName(x.college))} — premium (${Number(x.count) || 0} Q)</option>`).join('');
     };
     const LOCKED_SET = '__locked__:';
     const populateFilters = () => {
@@ -3499,6 +3503,7 @@ window.STUDY_RESOURCES = [];
     // v3.59: a locked set opens the Premium card
     $('filter-level').addEventListener('change', () => {
        const v = $('filter-level').value;
+       $('npc-model-note').classList.toggle('hidden', v !== 'Model Questions');
        if (v.indexOf(LOCKED_SET) === 0) { $('filter-level').value = ''; promptUnlock('“' + v.slice(LOCKED_SET.length) + '” is a premium set'); }
     });
     $('filter-level').addEventListener('change', syncResetBtn);

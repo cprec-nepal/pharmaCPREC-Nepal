@@ -1,0 +1,16 @@
+const fs = require('fs'), vm = require('vm'), assert = require('assert');
+const ctx = {window:{}};
+vm.runInNewContext(fs.readFileSync('study-sets-data.js','utf8'), ctx);
+const questions = ctx.window.STUDY_SETS.filter(q => q.college === 'Model Questions' && q.subject === 'Pharmacy');
+assert.equal(questions.length, 126);
+assert.equal(new Set(questions.map(q => q.qnumber)).size, questions.length);
+assert(questions.every(q => q.npcModelReviewed === true && /^[ABCD]$/.test(q.answer) && q.options.length === 4 && q.explanation.startsWith('Nonofficial study key:')));
+for (const n of [23, 33, 58, 97, 121, 240, 263]) assert(!questions.some(q => q.qnumber === n));
+for (const [n, answer] of [[155,'B'],[156,'B'],[157,'C'],[158,'C'],[174,'C'],[237,'B'],[262,'B']]) assert.equal(questions.find(q => q.qnumber === n).answer, answer);
+const generated = fs.readFileSync('StudySets.gs','utf8');
+for (const q of questions) assert(generated.includes(JSON.stringify(q)));
+const html=fs.readFileSync('index.html','utf8');
+assert(html.includes("q.npcModelReviewed !== true"));
+assert(html.includes("'NPC Model Set'"));
+assert(html.includes('Answers use a nonofficial study key'));
+console.log('NPC model selection, remapping, provenance, stale-cache guard, and generated bank: OK');
