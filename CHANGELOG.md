@@ -5,6 +5,15 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.86 — 2026-12-11 · Two Facebook posts a day (#N.1 and #N.2)
+
+- **The "Question of the Day" now posts twice a day** — morning **07:00 NPT** (`#N.1`) and evening **17:00 NPT** (`#N.2`) — instead of once. Both are run by the same *Daily Facebook post* workflow (two crons; the slot is chosen from the cron, or set with the **Slot** input on a manual run).
+- **Two different questions each day.** The pool is shared across both slots, so the morning and evening posts are never the same question.
+- **Continuous answer chain.** Each post comments the answer under the *previous* post: the morning post answers the previous evening's question, and the evening post answers that same morning's question. Every question is answered under the post right before it.
+- **`today.json` now holds both slots** (`1` and `2`), each with its own `q`, `fbPostId`, `postedAt`, `answeredPrev` and `postError`. Per-slot download files were added: `today-1.png`/`caption-1.txt` and `today-2.png`/`caption-2.txt` (the single `today.png`/`caption.txt` still hold the latest slot for the admin card). The answer comment targets the previous post's `fbPostId`.
+- Dedup is per slot and per date, so a re-run of a slot never posts twice, and a new day's slot 1 is not mistaken for a previous day's slot 1.
+- SOP updated (`docs/SOP-DAILY-FACEBOOK-POST.md` v1.3) and Facebook setup (`docs/FACEBOOK-AUTOPOST.md`). Tests extended to the two-slot model (`tests/daily-post.test.mjs`, 13 tests). Frontend tests: 116.
+
 ## v3.85 — 2026-12-06 · Google sign-in goes straight to "pending"
 
 - **New students: one press.** If someone taps **Continue with Google** with an email that has no account yet, the access request is now filed straight away and marked **pending**, just like the email Register flow. There is no extra step with the Terms box. The sign-in card shows the yellow "Registration pending approval" banner. Once an admin approves the request, the student signs in with the same Google button.

@@ -4,7 +4,7 @@
 
 **Who:** a person who is an **admin of the CPREC Nepal / Aushadhi Facebook Page** (full control) **and** an admin of the GitHub repository.
 **Time:** about 15–20 minutes, once.
-**Result:** every morning at 07:00 Nepal time the "Question of the Day" is posted to the Page automatically, and yesterday's answer is commented under yesterday's post.
+**Result:** twice a day — at 07:00 NPT (post #N.1) and 17:00 NPT (post #N.2) — the "Question of the Day" is posted to the Page automatically, and the previous post's answer is commented under that previous post.
 
 > Never send the token in chat, email or WhatsApp. Paste it **only** into GitHub (Part 6). Anyone holding it can post on your Page.
 
@@ -100,7 +100,7 @@ Posts from an app in *Development* mode can be visible only to the app's own adm
 4. Wait about 1 minute and refresh. A **green tick** means it worked. Open your Facebook Page — today's Question of the Day is there.
 5. To see details, click the run → **post** → the step *Make today's image and caption, post to Facebook*. It shows `Posted to Facebook: 1234…_5678…`.
 
-**From tomorrow it runs by itself at 07:00 Nepal time**: it posts the new question and comments the answer under the previous day's post. Nothing else to do.
+**From tomorrow it runs by itself at 07:00 and 17:00 Nepal time (two posts a day, #N.1 and #N.2)**: it posts each question and comments the answer under the previous post. Nothing else to do.
 
 ---
 
