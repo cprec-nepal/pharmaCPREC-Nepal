@@ -1,24 +1,27 @@
 #!/usr/bin/env node
-/* Aushadhi License Hub — daily Facebook "Question of the Day" (v3.66)
+/* Aushadhi License Hub — daily Facebook "Question of the Day" (v3.86)
  *
- * Makes one 1080×1350 image (Facebook portrait 4:5) with today's question,
- * the four options, "Comment the correct answer", the Aushadhi logo, the
- * website and the support email, plus a ready-to-paste caption that also
- * reveals YESTERDAY's answer with its explanation.
+ * Posts TWO questions every day, automatically:
+ *   - slot "1"  (morning, 07:00 NPT)  →  "Question of the Day #N.1"
+ *   - slot "2"  (evening, 17:00 NPT)  →  "Question of the Day #N.2"
+ * Each post is a different question from the public pool. Every post reveals
+ * the answer to the PREVIOUS post (Post 2 reveals Post 1; the next morning's
+ * Post 1 reveals the previous evening's Post 2) — a continuous chain.
  *
- *   node tools/daily-post.mjs                    # today (Nepal time) → daily-post/
- *   node tools/daily-post.mjs --date 2026-12-25  # any day (same question every time)
- *   node tools/daily-post.mjs --post             # …publish to the Facebook Page (once a day;
- *                                                #    --force posts again) and comment
- *                                                #    yesterday's answer under yesterday's post
+ *   node tools/daily-post.mjs                       # today, slot 1 (Nepal time)
+ *   node tools/daily-post.mjs --slot 2              # today, evening post
+ *   node tools/daily-post.mjs --date 2026-12-25 --slot 2
+ *   node tools/daily-post.mjs --slot 2 --post       # …publish to the Facebook Page
+ *                                                   #   (once per slot; --force reposts)
+ *                                                   #   and comment the previous post's answer
  *
- * Questions: the public NPC model set (mcqs-npc-data.js — already bundled in
- * the website), in a fixed seeded order, so the same date always gives the
- * same question and yesterday's answer is known; nothing repeats until the
- * whole set has been used. A question in social/daily-questions.json with a
- * "date" replaces the rotation on that day only (the rotation is not shifted).
- * With --prev <file> (yesterday's today.json) the caption reveals exactly what
- * was posted yesterday, even if it was a special-day question.
+ * Questions: the public NPC model set (mcqs-npc-data.js — already in the site),
+ * in a fixed seeded order, so the same (date, slot) always gives the same
+ * question and nothing repeats until the whole set has been used twice (two
+ * posts per day). A question in social/daily-questions.json with a "date" (and
+ * optionally a "slot") replaces the rotation on that day's slot only.
+ * With --prev <file> (yesterday/today's today.json) the caption reveals exactly
+ * what was posted in the previous slot, even if it was a special-day question.
  *
  * Publishing (--post) needs two environment variables (GitHub secrets):
  *   FB_PAGE_ID     the numeric Facebook Page id
@@ -39,6 +42,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'aushadhi.cprecnepal.org.np';
 export const EMAIL = 'support@aushadhi.cprecnepal.org.np';
 export const START = '2026-11-27'; // day #1 of the series
+export const SLOTS = ['1', '2'];
+export const SLOT_NPT = { '1': '07:00', '2': '17:00' }; // Nepal time, per slot
 const SEED = 20261201;
 
 // ---------- question pool ----------
@@ -54,9 +59,10 @@ export function loadPool(root = ROOT) {
     /^[ABCD]$/.test(String(q.answer || '').trim().toUpperCase());
   const clean = (q) => ({ q: q.q.trim().replace(/[.…]{4,}/g, '……'), options: Array.from(q.options, o => String(o).trim()),
     answer: String(q.answer).trim().toUpperCase(), explanation: String(q.explanation || '').trim(), subject: String(q.subject || 'Pharmacy'),
-    ...(/^\d{4}-\d{2}-\d{2}$/.test(String(q.date || '')) ? { date: q.date } : {}) });
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(String(q.date || '')) ? { date: q.date } : {}),
+    .../^[12]$/.test(String(q.slot || '')) ? { slot: String(q.slot) } : {} });
   // Only NPC questions with an explanation (their key was checked against it).
-  return { extra: extra.filter(q => ok(q) && /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || ''))).map(clean), npc: npc.filter(q => ok(q) && String(q.explanation || '').trim()).map(clean) };
+  return { extra: extra.filter(q => ok(q) && /^(\d{4}-\d{2}-\d{2})$/.test(String(q.date || ''))).map(clean), npc: npc.filter(q => ok(q) && String(q.explanation || '').trim()).map(clean) };
 }
 
 function mulberry32(a) {
@@ -65,7 +71,7 @@ function mulberry32(a) {
 export function order(pool) {
   const a = pool.npc.slice(), rnd = mulberry32(SEED);
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  a.special = pool.extra; // dated questions, used on their day only
+  a.special = pool.extra; // dated questions, used on their day/slot only
   return a;
 }
 export function nepalToday(now = new Date()) {
@@ -73,34 +79,72 @@ export function nepalToday(now = new Date()) {
 }
 export function dayNumber(date) { return Math.round((Date.parse(date + 'T00:00:00Z') - Date.parse(START + 'T00:00:00Z')) / 86400000) + 1; }
 const shift = (date, d) => new Date(Date.parse(date + 'T00:00:00Z') + d * 86400000).toISOString().slice(0, 10);
-export function pick(list, date, prev) {
-  const at = (d) => {
-    const sp = (list.special || []).find(x => x.date === d);
-    if (sp) return sp;
-    const n = dayNumber(d);
-    return list[((n - 1) % list.length + list.length) % list.length];
-  };
-  const yd = shift(date, -1);
-  const y = prev && prev.date === yd && prev.q && prev.q.options ? prev.q : at(yd);
-  return { n: dayNumber(date), q: at(date), y };
+
+// ---------- two-posts-per-day ordering ----------
+// Every day has two slots (1 = morning, 2 = evening). The whole series is a
+// single global post chain: post index k = 2*(day# - 1) + (slot==='2' ? 1 : 0).
+export function postIndex(date, slot) {
+  const n = dayNumber(date); // 1-based day number
+  return 2 * (n - 1) + (slot === '2' ? 1 : 0); // 0-based global post index
+}
+function dateOfIndex(k) { return shift(START, Math.floor(k / 2)); }
+function slotOfIndex(k) { return (k % 2 === 1) ? '2' : '1'; }
+
+// Question for global post index k, honouring dated (and optionally slot-ed) specials.
+export function questionAt(list, k) {
+  const date = dateOfIndex(k), slot = slotOfIndex(k);
+  const sp = (list.special || []).find(x => x.date === date && (x.slot ? String(x.slot) === slot : slot === '1'));
+  if (sp) return sp;
+  return list[((k % list.length) + list.length) % list.length];
+}
+
+// The previous post's stored record (from the loaded today.json), used to reveal
+// exactly what was posted and to comment on it. slot 2 → same-day slot 1;
+// slot 1 → previous day's slot 2.
+function previousPostRecord(rec, date, slot) {
+  if (slot === '2') return (rec && rec.date === date) ? rec['1'] : null;
+  const pd = shift(date, -1);
+  return (rec && rec.date === pd) ? rec['2'] : null;
+}
+
+// Pick the question + the previous post for a given (date, slot).
+export function pickSlot(list, date, slot, prevRec) {
+  const n = dayNumber(date);
+  const k = postIndex(date, slot);
+  const q = questionAt(list, k);
+  const prevK = k - 1;
+  let prev = null;
+  if (prevK >= 0) {
+    const stored = previousPostRecord(prevRec, date, slot);
+    if (stored && stored.q) {
+      prev = { date: stored.date || date, slot: stored.slot || (slot === '2' ? '1' : '2'), k: prevK, q: stored.q, fbPostId: stored.fbPostId };
+    } else {
+      const pd = dateOfIndex(prevK), ps = slotOfIndex(prevK);
+      prev = { date: pd, slot: ps, k: prevK, q: questionAt(list, prevK) };
+    }
+  }
+  return { n, slot, k, q, prev };
 }
 
 // ---------- caption ----------
-export function caption({ n, q, y }, date) {
+export function postLabel(n, slot) { return `#${n}.${slot}`; }
+export function caption({ n, slot, q, prev }, date) {
   const L = ['A', 'B', 'C', 'D'];
   const pretty = new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const lines = [
-    `🧠 Question of the Day${n > 0 ? ' #' + n : ''} · ${pretty}`,
+    `🧠 Question of the Day ${postLabel(n, slot)} · ${pretty}`,
     '',
     q.q,
     '',
     ...q.options.map((o, i) => `${L[i]}) ${o}`),
     '',
-    '👇 Comment the correct answer (A, B, C or D)! The answer comes with tomorrow\'s question.',
+    '👇 Comment the correct answer (A, B, C or D)! The answer comes with the next post.',
   ];
-  if (n > 1 && y) {
-    lines.push('', `✅ Yesterday's answer (#${n - 1}): ${y.answer}) ${y.options[L.indexOf(y.answer)]}`);
-    if (y.explanation) lines.push(`💡 ${y.explanation}`);
+  if (prev && prev.q) {
+    const prevN = dayNumber(prev.date);
+    const L2 = ['A', 'B', 'C', 'D'];
+    lines.push('', `✅ Previous answer ${postLabel(prevN, prev.slot)}: ${prev.q.answer}) ${prev.q.options[L2.indexOf(prev.q.answer)]}`);
+    if (prev.q.explanation) lines.push(`💡 ${prev.q.explanation}`);
   }
   lines.push('',
     `📚 Practise more B.Pharm / NPC license exam MCQs, mock tests and notes: https://${SITE}`,
@@ -114,9 +158,10 @@ export function caption({ n, q, y }, date) {
 const GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke="#079669" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>';
 const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="#079669" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M3 6l9 7 9-7"/></svg>';
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export function html({ n, q }, date, root = ROOT) {
+export function html({ n, slot, q }, date, root = ROOT) {
   const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'assets', 'logo-512.png')).toString('base64');
   const pretty = new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const s = slot || '1';
   const len = q.q.length + q.options.join('').length;
   const qSize = q.q.length > 170 ? 44 : q.q.length > 110 ? 50 : 56;
   const oSize = len > 380 ? 34 : len > 260 ? 37 : 40;
@@ -158,7 +203,7 @@ footer svg{width:30px;height:30px;flex:0 0 30px}
 <div class="wrap">
   <header><img src="${logo}" alt="">
     <div class="brand"><b>Aushadhi <span>License Hub</span></b><i>by CPREC Nepal<br>B.Pharm · NPC License Exam Prep</i></div>
-    <div class="tag"><div>QUESTION<br>OF THE DAY</div><small>${n > 0 ? '#' + n + ' · ' : ''}${esc(pretty)}</small></div></header>
+    <div class="tag"><div>QUESTION<br>OF THE DAY</div><small>${n > 0 ? postLabel(n, s) + ' · ' : ''}${esc(pretty)}</small></div></header>
   <div class="card">
     <div class="q">${esc(q.q)}</div>
     <div class="opts">${q.options.map((o, i) => `<div class="opt"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></div>`).join('')}</div>
@@ -253,11 +298,11 @@ export async function pageToken(env = process.env, fetchImpl = fetch, log = cons
   return hit.access_token;
 }
 
-// Answer for yesterday's post, as a comment under that post.
+// Answer for the previous post, as a comment under that post.
 export function answerComment(y) {
   const L = ['A', 'B', 'C', 'D'];
   return [`✅ Correct answer: ${y.answer}) ${y.options[L.indexOf(y.answer)]}`, y.explanation ? `💡 ${y.explanation}` : '',
-    `🧠 Today's Question of the Day is up on our page — try it!`, `📚 https://${SITE}`].filter(Boolean).join('\n\n');
+    `🧠 The next Question of the Day is up on our page — try it!`, `📚 https://${SITE}`].filter(Boolean).join('\n\n');
 }
 export async function commentOnPost(postId, message, env = process.env, fetchImpl = fetch) {
   const form = new FormData();
@@ -268,25 +313,28 @@ export async function commentOnPost(postId, message, env = process.env, fetchImp
   if (!r.ok || j.error) throw new Error(fbError(j, r));
   return j.id;
 }
-// Everything for one day on Facebook: today's photo post (once per day, never
-// twice), then the answer as a comment under yesterday's post. Returns the
-// record to keep in today.json.
-export async function publish({ img, cap, date, today, prev, env = process.env, fetchImpl = fetch, force = false, log = console.log }) {
-  const rec = { date, n: today.n, q: today.q };
-  if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId; // re-run the same day: keep the id
-  if (!fbCreds(env).id || !fbCreds(env).token) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
-  if (rec.fbPostId && !force) { // still check the token, so a renewed token can be confirmed without posting twice
+// Publish ONE slot (one post) of one day to Facebook: today's photo post (once
+// per slot, never twice), then the answer as a comment under the PREVIOUS post.
+// Returns the per-slot record to keep in today.json.
+export async function publish({ img, cap, date, slot, today, prevSlot, prevPost, env = process.env, fetchImpl = fetch, force = false, log = console.log }) {
+  const rec = { k: today.k, q: today.q };
+  const connected = !!(fbCreds(env).id && fbCreds(env).token);
+  // Re-run the same slot: keep the id (don't post twice), but still verify the token.
+  if (prevSlot && prevSlot.fbPostId && !force) {
+    if (!connected) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return { ...rec, fbPostId: prevSlot.fbPostId, postedAt: prevSlot.postedAt, answeredPrev: prevSlot.answeredPrev }; }
     await pageToken(env, fetchImpl, log);
-    log(`Already posted today (${rec.fbPostId}) — not posting twice. Facebook token OK.`); return rec;
+    log(`Already posted today (${prevSlot.fbPostId}) — not posting twice. Facebook token OK.`);
+    return { ...rec, fbPostId: prevSlot.fbPostId, postedAt: prevSlot.postedAt, answeredPrev: prevSlot.answeredPrev };
   }
+  if (!connected) { log('Facebook not connected (FB_PAGE_ID / FB_PAGE_TOKEN) — download today.png + caption.txt and post by hand.'); return rec; }
   env = { ...env, FB_PAGE_ID: fbCreds(env).id, FB_PAGE_TOKEN: await pageToken(env, fetchImpl, log) };
   const r = await postToFacebook(img, cap, env, fetchImpl);
   rec.fbPostId = r.id; rec.postedAt = new Date().toISOString();
   log(`Posted to Facebook: ${r.id}`);
-  const yd = new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-  if (prev && prev.date === yd && prev.fbPostId && prev.q) {
-    try { log('Answer commented on yesterday\'s post: ' + await commentOnPost(prev.fbPostId, answerComment(prev.q), env, fetchImpl)); rec.answeredPrev = true; }
-    catch (e) { log('::warning::Could not comment the answer on yesterday\'s post (needs pages_manage_engagement): ' + e.message); }
+  // Comment the answer under the previous post (the one just before this slot).
+  if (prevPost && prevPost.fbPostId && prevPost.q) {
+    try { log('Answer commented on previous post: ' + await commentOnPost(prevPost.fbPostId, answerComment(prevPost.q), env, fetchImpl)); rec.answeredPrev = true; }
+    catch (e) { log('::warning::Could not comment the answer on the previous post (needs pages_manage_engagement): ' + e.message); }
   }
   return rec;
 }
@@ -296,29 +344,37 @@ async function main() {
   const argv = process.argv.slice(2), get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ''; };
   const date = get('--date') || nepalToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--date must be YYYY-MM-DD');
+  const slot = get('--slot') || '1';
+  if (!/^[12]$/.test(slot)) throw new Error('--slot must be 1 (morning) or 2 (evening)');
   const out = path.resolve(get('--out') || path.join(ROOT, 'daily-post'));
   fs.mkdirSync(out, { recursive: true });
   const list = order(loadPool());
   if (!list.length) throw new Error('No questions found');
-  let prev = null;
+  let rec = null; // the loaded today.json (date-keyed record with both slots)
   const pf = get('--prev');
-  if (pf && fs.existsSync(pf)) { try { prev = JSON.parse(fs.readFileSync(pf, 'utf8')); } catch (e) { prev = null; } }
-  const today = pick(list, date, prev);
-  const img = path.join(out, `daily-post-${date}.png`), cap = caption(today, date);
+  if (pf && fs.existsSync(pf)) { try { rec = JSON.parse(fs.readFileSync(pf, 'utf8')); } catch (e) { rec = null; } }
+  const today = pickSlot(list, date, slot, rec);
+  const img = path.join(out, `daily-post-${date}-${slot}.png`), cap = caption(today, date);
   await render(html(today, date), img);
-  fs.writeFileSync(path.join(out, `caption-${date}.txt`), cap + '\n');
+  fs.writeFileSync(path.join(out, `caption-${date}-${slot}.txt`), cap + '\n');
+  // latest-slot copy for the admin card / release / TikTok video
   fs.copyFileSync(img, path.join(out, 'today.png'));
   fs.writeFileSync(path.join(out, 'caption.txt'), cap + '\n');
-  console.log(`Day #${today.n} (${date}) — pool ${list.length} questions\n${img}\n\n${cap}\n`);
-  let rec = { date, n: today.n, q: today.q };
-  if (prev && prev.date === date && prev.fbPostId) rec.fbPostId = prev.fbPostId;
+  console.log(`Day #${today.n} (${date}) slot ${slot} (${SLOT_NPT[slot]} NPT) — pool ${list.length} questions\n${img}\n\n${cap}\n`);
+
+  const outRec = (rec && rec.date === date) ? { ...rec } : { date, n: today.n };
+  outRec.date = date; outRec.n = today.n;
+  let slotRec = (rec && rec.date === date && rec[slot]) ? { ...rec[slot] } : null;
+  const prevPost = today.prev;
   let failed = null;
   if (argv.includes('--post')) {
-    try { rec = await publish({ img, cap, date, today, prev, force: argv.includes('--force') }); }
-    catch (e) { failed = e; rec.postError = String(e.message || e).slice(0, 300); } // still save today.json + the download files, then fail the run
+    try { slotRec = await publish({ img, cap, date, slot, today, prevSlot: slotRec, prevPost, force: argv.includes('--force') }); }
+    catch (e) { failed = e; slotRec = slotRec || { k: today.k, q: today.q }; slotRec.postError = String(e.message || e).slice(0, 300); } // still save today.json + the download files, then fail the run
   }
-  // today.json is written last, so it carries the Facebook post id for tomorrow's answer comment
-  fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify(rec, null, 1) + '\n');
+  // persist this slot under its key, keeping the other slot if it was already posted
+  outRec[slot] = slotRec || { k: today.k, q: today.q };
+  // today.json is written last, so it carries both post ids for the next slot's answer comment
+  fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify(outRec, null, 1) + '\n');
   if (failed) throw failed;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

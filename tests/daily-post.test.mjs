@@ -1,63 +1,106 @@
-// v3.66: daily Facebook "Question of the Day" (tools/daily-post.mjs)
+// v3.83: daily Facebook "Question of the Day" — TWO posts per day (tools/daily-post.mjs)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import os from 'os';
+import path from 'path';
 import * as dp from '../tools/daily-post.mjs';
 
 const list = dp.order(dp.loadPool());
 
+// stable (date, slot) → question, used by several tests
+const q = (date, slot = '1') => dp.pickSlot(list, date, slot);
+
 test('pool: public NPC questions with 4 options, a key and an explanation', () => {
   assert.ok(list.length >= 50, 'pool ' + list.length);
-  for (const q of list) {
-    assert.equal(q.options.length, 4);
-    assert.match(q.answer, /^[ABCD]$/);
-    assert.ok(q.explanation.length > 0);
+  for (const x of list) {
+    assert.equal(x.options.length, 4);
+    assert.match(x.answer, /^[ABCD]$/);
+    assert.ok(x.explanation.length > 0);
   }
 });
 
-test('same date → same question; no repeats inside one cycle', () => {
-  assert.deepEqual(dp.pick(list, '2027-03-01').q, dp.pick(dp.order(dp.loadPool()), '2027-03-01').q);
-  const seen = new Set();
+test('same (date, slot) → same question; the pool is covered exactly once per full cycle', () => {
+  assert.deepEqual(q('2027-03-01', '1').q, dp.pickSlot(dp.order(dp.loadPool()), '2027-03-01', '1').q);
+  assert.deepEqual(q('2027-03-01', '2').q, dp.pickSlot(dp.order(dp.loadPool()), '2027-03-01', '2').q);
+  // Over 2×pool posts (the full global chain) every question is used exactly twice
+  // (each question appears at post k and again at k+pool).
+  const count = new Map();
+  for (let k = 0; k < 2 * list.length; k++) {
+    const key = dp.questionAt(list, k).q;
+    count.set(key, (count.get(key) || 0) + 1);
+  }
+  assert.equal(count.size, list.length, 'every pool question appears in the cycle');
+  for (const n of count.values()) assert.equal(n, 2, 'each question appears exactly twice per full cycle');
+  // The two slots of a day are disjoint halves of the pool.
+  const s1 = new Set(), s2 = new Set();
   for (let d = 0; d < list.length; d++) {
     const date = new Date(Date.parse(dp.START + 'T00:00:00Z') + d * 86400000).toISOString().slice(0, 10);
-    seen.add(dp.pick(list, date).q.q);
+    s1.add(q(date, '1').q.q); s2.add(q(date, '2').q.q);
   }
-  assert.equal(seen.size, list.length);
+  assert.equal(s1.size, Math.ceil(list.length / 2));
+  assert.equal([...s1].filter(x => s2.has(x)).length, 0, 'slots never overlap');
 });
 
-test("yesterday's answer = what was posted yesterday", () => {
-  const y = dp.pick(list, '2027-01-09').q, t = dp.pick(list, '2027-01-10');
-  assert.deepEqual(t.y, y);
-  const special = { date: '2027-01-09', n: 44, q: { q: 'Special?', options: ['w', 'x', 'y', 'z'], answer: 'C', explanation: 'Because.' } };
-  assert.equal(dp.pick(list, '2027-01-10', special).y.q, 'Special?');
-  assert.notEqual(dp.pick(list, '2027-01-11', special).y.q, 'Special?', 'old --prev file ignored');
+test('two posts per day are DIFFERENT questions', () => {
+  assert.notDeepEqual(q('2026-12-11', '1').q, q('2026-12-11', '2').q);
 });
 
-test('dated questions replace the rotation on their day only', () => {
+test('chain: each post reveals the answer of the PREVIOUS post', () => {
+  // slot 1 of day D → previous is slot 2 of day D-1
+  const a = q('2026-12-11', '1'), b = q('2026-12-10', '2');
+  assert.deepEqual(a.prev.q, b.q);
+  assert.equal(a.prev.slot, '2');
+  assert.equal(a.prev.date, '2026-12-10');
+  // slot 2 of day D → previous is slot 1 of day D
+  const c = q('2026-12-11', '2'), d = q('2026-12-11', '1');
+  assert.deepEqual(c.prev.q, d.q);
+  assert.equal(c.prev.date, '2026-12-11');
+  assert.equal(c.prev.slot, '1');
+  // first post ever has no previous
+  assert.equal(q(dp.START, '1').prev, null);
+});
+
+test('previous post is taken from the stored record (exact posted question + post id)', () => {
+  const prevRec = { date: '2026-12-10', n: 14, '2': { date: '2026-12-10', slot: '2', k: 27, q: { q: 'PrevQ', options: ['w', 'x', 'y', 'z'], answer: 'C', explanation: 'Because.' }, fbPostId: '55_9' } };
+  const a = dp.pickSlot(list, '2026-12-11', '1', prevRec);
+  assert.equal(a.prev.fbPostId, '55_9');
+  assert.equal(a.prev.q.q, 'PrevQ');
+  // old --prev file (wrong day) is ignored
+  const old = { date: '2026-01-01', n: 1, '2': { q: { q: 'Stale', options: ['w', 'x', 'y', 'z'], answer: 'C' } } };
+  assert.notEqual(dp.pickSlot(list, '2026-12-11', '1', old).prev?.q.q, 'Stale');
+});
+
+test('dated questions replace the rotation on their slot only (rotation not shifted)', () => {
   const l2 = dp.order({ npc: dp.loadPool().npc, extra: [{ q: 'Festival question?', options: ['a', 'b', 'c', 'd'], answer: 'B', explanation: '', subject: 'X', date: '2027-02-02' }] });
-  assert.equal(dp.pick(l2, '2027-02-02').q.q, 'Festival question?');
-  assert.deepEqual(dp.pick(l2, '2027-02-03').q, dp.pick(list, '2027-02-03').q);
-  assert.equal(dp.pick(l2, '2027-02-03').y.q, 'Festival question?');
+  const l3 = dp.order({ npc: dp.loadPool().npc, extra: [] });
+  assert.equal(dp.pickSlot(l2, '2027-02-02', '1').q.q, 'Festival question?');
+  assert.notEqual(dp.pickSlot(l2, '2027-02-02', '2').q.q, 'Festival question?', 'special lands on slot 1 only');
+  assert.deepEqual(dp.pickSlot(l2, '2027-02-03', '1').q, dp.pickSlot(l3, '2027-02-03', '1').q, 'rotation not shifted');
+  // the post right after the festival reveals it (post 2 of the same day)
+  assert.equal(dp.pickSlot(l2, '2027-02-02', '2').prev.q.q, 'Festival question?');
 });
 
-test('caption: question, options, comment ask, answer reveal, website, email, hashtags', () => {
-  const p = dp.pick(list, '2027-01-10'), c = dp.caption(p, '2027-01-10');
+test('caption: question, options, comment ask, previous-answer reveal, website, email, hashtags', () => {
+  const p = q('2026-12-11', '1'), c = dp.caption(p, '2026-12-11');
   assert.ok(c.includes(p.q.q));
   for (const [i, o] of p.q.options.entries()) assert.ok(c.includes('ABCD'[i] + ') ' + o));
   assert.match(c, /Comment the correct answer/);
-  assert.ok(c.includes(`Yesterday's answer (#${p.n - 1}): ${p.y.answer})`));
+  assert.ok(c.includes(`Previous answer #14.2: ${p.prev.q.answer})`));
   assert.ok(c.includes('https://aushadhi.cprecnepal.org.np') && c.includes('support@aushadhi.cprecnepal.org.np'));
   assert.match(c, /#CPRECNepal/);
-  assert.doesNotMatch(dp.caption(dp.pick(list, dp.START), dp.START), /Yesterday/, 'day 1 has no reveal');
+  assert.doesNotMatch(dp.caption(q(dp.START, '1'), dp.START), /Previous answer/, 'day 1 has no reveal');
+  // slot 2 reveals this day's slot 1
+  const p2 = q('2026-12-11', '2'), c2 = dp.caption(p2, '2026-12-11');
+  assert.ok(c2.includes(`Previous answer #15.1: ${p2.prev.q.answer})`));
 });
 
-test('image html: logo embedded, text escaped, site + email shown', () => {
-  const h = dp.html({ n: 3, q: { q: '<img src=x onerror=alert(1)> dose?', options: ['a&b', 'c', 'd', 'e'], answer: 'A' } }, '2027-01-10');
+test('image html: logo embedded, text escaped, site + email + #N.slot shown', () => {
+  const h = dp.html({ n: 3, slot: '1', q: { q: '<img src=x onerror=alert(1)> dose?', options: ['a&b', 'c', 'd', 'e'], answer: 'A' } }, '2027-01-10');
   assert.match(h, /src="data:image\/png;base64,/);
   assert.ok(!h.includes('<img src=x') && h.includes('&lt;img src=x') && h.includes('a&amp;b'));
   assert.ok(h.includes('aushadhi.cprecnepal.org.np') && h.includes('support@aushadhi.cprecnepal.org.np') && h.includes('QUESTION<br>OF THE DAY'));
+  assert.ok(h.includes('#3.1'));
 });
 
 test('Nepal date is UTC+5:45', () => {
@@ -80,32 +123,36 @@ test('Facebook: skipped without secrets, photo upload with them, errors reported
   await assert.rejects(dp.postToFacebook(f, 'x', { FB_PAGE_ID: '1', FB_PAGE_TOKEN: 't' }, async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'Invalid OAuth access token' } }) })), /Invalid OAuth/);
 });
 
-test('publish: posts once a day, comments yesterday\'s answer, keeps the post id', async () => {
+test('publish: posts once per slot, comments the previous post, keeps the post id', async () => {
   const f = path.join(os.tmpdir(), 'dp-pub.png'); fs.writeFileSync(f, Buffer.from([137, 80, 78, 71]));
   const env = { FB_PAGE_ID: '55', FB_PAGE_TOKEN: 'tok' }, calls = [], logs = [];
-  const fake = async (url, init) => { if (!init) return { ok: true, json: async () => ({ id: '55', name: 'Page' }) }; calls.push({ url, msg: init.body.get('message') }); return { ok: true, json: async () => (/photos$/.test(url) ? { id: '1', post_id: '55_2' } : { id: 'c9' }) }; };
-  const today = dp.pick(list, '2027-01-10');
-  const prev = { date: '2027-01-09', n: 44, q: today.y, fbPostId: '55_1' };
-  const rec = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: fake, log: m => logs.push(m) });
+  const fake = async (url, init) => {
+    if (!init) return { ok: true, json: async () => ({ id: '55', name: 'Page' }) };
+    calls.push({ url, msg: init.body.get('message') });
+    return { ok: true, json: async () => (/photos$/.test(url) ? { id: '1', post_id: '55_2' } : { id: 'c9' }) };
+  };
+  const today = q('2027-01-10', '1');
+  const prevPost = { date: '2027-01-09', slot: '2', k: 2 * (dp.dayNumber('2027-01-09') - 1) + 1, q: list[0], fbPostId: '55_1' };
+  const rec = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', slot: '1', today, prevSlot: null, prevPost, env, fetchImpl: fake, log: m => logs.push(m) });
   assert.equal(rec.fbPostId, '55_2');
   assert.equal(rec.answeredPrev, true);
   assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/55/photos');
   assert.equal(calls[1].url, 'https://graph.facebook.com/v21.0/55_1/comments');
-  assert.ok(calls[1].msg.startsWith('✅ Correct answer: ' + today.y.answer + ') '));
-  // same day again → not posted twice, id kept
+  assert.ok(calls[1].msg.startsWith('✅ Correct answer: ' + prevPost.q.answer + ') '));
+  // same slot again → not posted twice, id kept
   calls.length = 0;
-  const again = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev: rec, env, fetchImpl: fake, log: m => logs.push(m) });
+  const again = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', slot: '1', today, prevSlot: rec, prevPost, env, fetchImpl: fake, log: m => logs.push(m) });
   assert.equal(calls.length, 0); assert.equal(again.fbPostId, '55_2'); assert.ok(logs.some(m => /not posting twice/.test(m)));
-  // --force posts again
-  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev: rec, env, fetchImpl: fake, force: true, log: () => {} });
-  assert.equal(calls.length, 1);
-  // a failing answer comment does not fail the day
+  // --force posts again (photo + re-comment the previous answer)
+  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', slot: '1', today, prevSlot: rec, prevPost, env, fetchImpl: fake, force: true, log: () => {} });
+  assert.equal(calls.length, 2);
+  // a failing answer comment does not fail the slot
   const half = async (url, init) => !init ? { ok: true, json: async () => ({ id: '55' }) } : /photos$/.test(url) ? { ok: true, json: async () => ({ post_id: '55_3' }) } : { ok: false, status: 403, json: async () => ({ error: { message: 'needs pages_manage_engagement' } }) };
-  const r3 = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env, fetchImpl: half, log: m => logs.push(m) });
+  const r3 = await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', slot: '1', today, prevSlot: null, prevPost, env, fetchImpl: half, log: m => logs.push(m) });
   assert.equal(r3.fbPostId, '55_3'); assert.ok(logs.some(m => /Could not comment/.test(m)));
   // not connected → nothing sent
   calls.length = 0;
-  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', today, prev, env: {}, fetchImpl: fake, log: () => {} });
+  await dp.publish({ img: f, cap: 'cap', date: '2027-01-10', slot: '1', today, prevSlot: null, prevPost, env: {}, fetchImpl: fake, log: () => {} });
   assert.equal(calls.length, 0);
 });
 

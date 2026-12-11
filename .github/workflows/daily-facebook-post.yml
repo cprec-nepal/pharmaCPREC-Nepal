@@ -1,12 +1,13 @@
-# Daily "Question of the Day" — Facebook (v3.66) + TikTok (v3.72)
-# Every day at 07:00 Nepal time this makes the post image + caption
-# (tools/daily-post.mjs) and:
+# Daily "Question of the Day" — Facebook (v3.83), TWO posts per day
+# Every day at 07:00 (slot 1) and 17:00 (slot 2) Nepal time this makes the post
+# image + caption for that slot (tools/daily-post.mjs) and:
 #   1. puts them on the "daily-post" release — permanent download links:
 #      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png
 #      https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt
+#      (per-slot copies today-1.png / caption-1.txt and today-2.png / caption-2.txt too)
 #   2. keeps a copy as a run artifact (Actions tab → run → "daily-post", 30 days)
-#   3. posts it to the Facebook Page (never twice a day) and comments
-#      yesterday's answer under yesterday's post — only if the repository
+#   3. posts it to the Facebook Page (never twice in the same slot) and comments
+#      the PREVIOUS post's answer under that previous post — only if the repo
 #      secrets FB_PAGE_ID and FB_PAGE_TOKEN are set (see SOP-27).
 #      Otherwise download and post by hand.
 #   4. (v3.72) turns the image into a 12-second 1080×1920 video (today.mp4 on the
@@ -20,13 +21,19 @@ name: Daily Facebook post (+ TikTok)
 
 on:
   schedule:
-    - cron: '15 1 * * *'   # 01:15 UTC = 07:00 Nepal time
+    - cron: '15 1 * * *'    # 01:15 UTC = 07:00 Nepal time  → slot 1 (morning)
+    - cron: '15 11 * * *'   # 11:15 UTC = 17:00 Nepal time  → slot 2 (evening)
   workflow_dispatch:
     inputs:
       date:
         description: 'Date (YYYY-MM-DD, empty = today in Nepal)'
         required: false
         default: ''
+      slot:
+        description: 'Which post of the day (1 = morning 07:00 NPT, 2 = evening 17:00 NPT)'
+        type: choice
+        options: ['1', '2']
+        default: '1'
       post:
         description: 'Also post (Facebook needs FB_PAGE_ID / FB_PAGE_TOKEN, TikTok needs TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET)'
         type: boolean
@@ -37,7 +44,7 @@ on:
         options: [facebook and tiktok, facebook, tiktok]
         default: facebook and tiktok
       force:
-        description: 'Post again even if today was already posted'
+        description: 'Post again even if this slot was already posted today'
         type: boolean
         default: false
 
@@ -64,15 +71,22 @@ jobs:
       - name: Make today's image and caption, post to Facebook
         env:
           POST_DATE: ${{ inputs.date }}
+          SLOT: ${{ inputs.slot }}
+          SCHEDULE: ${{ github.event.schedule }}
           DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'tiktok') }}
           FORCE: ${{ inputs.force && inputs.platforms != 'tiktok' }}
           GH_TOKEN: ${{ github.token }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: |
-          # yesterday's post: exact answer reveal + where to comment the answer
+          # Slot 1 at 07:00 NPT, slot 2 at 17:00 NPT. On a manual run the input wins;
+          # on a schedule we pick the slot from which cron fired.
+          if [ -n "$SLOT" ]; then SLOTARG="--slot $SLOT";
+          elif [ "$SCHEDULE" = "15 11 * * *" ]; then SLOTARG="--slot 2";
+          else SLOTARG="--slot 1"; fi
+          # yesterday/today's post: exact answer reveal + where to comment the answer
           gh release download daily-post -p today.json -D prev 2>/dev/null || true
-          ARGS=(--out daily-post --prev prev/today.json)
+          ARGS=(--out daily-post --prev prev/today.json $SLOTARG)
           if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
           if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
           if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
@@ -90,7 +104,7 @@ jobs:
           TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY }}
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
-          # the saved (encrypted) TikTok login from yesterday
+          # the saved (encrypted) TikTok login from the previous run
           gh release download daily-post -p tiktok-state.enc -D tt 2>/dev/null || true
           ARGS=(--dir daily-post --prev prev/today.json --state-in tt/tiktok-state.enc --state-out daily-post/tiktok-state.enc)
           if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
@@ -102,10 +116,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
-            --notes "Today's Question of the Day image and caption, replaced every morning at 07:00 Nepal time. Download today.png and caption.txt." --latest=false
-          FILES=(daily-post/today.png daily-post/caption.txt daily-post/today.json)
-          [ -f daily-post/today.mp4 ] && FILES+=(daily-post/today.mp4)
-          [ -f daily-post/tiktok-state.enc ] && FILES+=(daily-post/tiktok-state.enc)
+            --notes "Today's Question of the Day images and captions (two posts per day, 07:00 and 17:00 Nepal time). Download today.png / caption.txt for the latest post, or today-1.png / caption-1.txt and today-2.png / caption-2.txt for each post of the day." --latest=false
+          # add only the files that exist (slot 2's files appear only after the evening run)
+          FILES=()
+          for f in daily-post/today.png daily-post/caption.txt daily-post/today.json \
+                   daily-post/today-1.png daily-post/caption-1.txt \
+                   daily-post/today-2.png daily-post/caption-2.txt \
+                   daily-post/today.mp4 daily-post/tiktok-state.enc; do
+            [ -f "$f" ] && FILES+=("$f") || true
+          done
           gh release upload daily-post "${FILES[@]}" --clobber
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
