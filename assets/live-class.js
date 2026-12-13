@@ -213,6 +213,7 @@
     .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
     .then(function (j) {
       cfg = j;
+      $('class-student-link').href = cfg.livestreamOrigin + '/';
       var c = creds(), signedIn = !!(c.email && c.token);
       if (!signedIn && cfg.access !== 'everyone') $('class-intro').textContent = 'Sign in to Aushadhi to join the live class.';
       else if (!cfg.sso) $('class-intro').textContent = 'Live Class sign-in is not set up yet — you can still join by typing your name in the classroom.';

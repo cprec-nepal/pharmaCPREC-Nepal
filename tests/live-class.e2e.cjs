@@ -50,6 +50,10 @@ function open({ signedIn = true, access = 'everyone', sso = true, ticketStatus =
   let t = open(); await sleep(30);
   const listText = t.text('class-list');
   ok('v3.87: the scheduled classes are listed (title, room, Live now badge)', /NPC revision/.test(listText) && /room aushadhi-live/.test(listText) && /Live now class/.test(listText) && /● Live now/.test(listText) && t.text('class-list').includes('45 min'));
+  const adminLink = t.w.document.getElementById('class-admin-link');
+  ok('Live Class page links securely to the CPREC Nepal classroom admin', adminLink.href === 'https://livestream.cprecnepal.org.np/admin.html' && adminLink.target === '_blank' && adminLink.rel.includes('noopener') && adminLink.rel.includes('noreferrer'));
+  const studentLink = t.w.document.getElementById('class-student-link');
+  ok('Live Class page offers students the standalone livestream site', studentLink.href === ORIGIN + '/' && studentLink.target === '_blank' && studentLink.rel.includes('noopener'));
   ok('v3.87: nothing is framed before a class is chosen', !t.shown('class-stage') && t.shown('class-setup') && !t.frame.getAttribute('src'));
   const liveBtn = [...t.w.document.querySelectorAll('#class-list .cls')][1].querySelector('button');
   liveBtn.click(); await sleep(20);

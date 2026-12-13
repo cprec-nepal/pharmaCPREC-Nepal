@@ -7,7 +7,7 @@ const dom = new JSDOM(html, { url:'https://aushadhi.cprecnepal.org.np/', runScri
   w.fetch = async (url, init) => {
     const p = Object.fromEntries(new URLSearchParams(init && init.body ? String(init.body) : new URL(String(url)).search));
     calls.push({p, method:init?.method || 'GET'});
-    if (p.type === 'getNotifications') return {json:async()=>({success:true,messages:[{id:'1',kind:'inbox',title:'<img src=x onerror=alert(1)>',body:'<script>alert(1)</script>',createdAt:'2026-01-01T00:00:00Z',read:false}]})};
+    if (p.type === 'getNotifications') return {json:async()=>({success:true,messages:[{id:'1',kind:'inbox',title:'<img src=x onerror=alert(1)>',body:'Visit https://aushadhi.cprecnepal.org.np/class?room=room-one, or www.cprecnepal.org.np. Ignore <script>alert(1)</script> and javascript:alert(1)',createdAt:'2026-01-01T00:00:00Z',read:false}]})};
     return {json:async()=>({success:true})};
   };
 }});
@@ -17,7 +17,9 @@ const dom = new JSDOM(html, { url:'https://aushadhi.cprecnepal.org.np/', runScri
  w.eval("state.email='admin@example.com'; state.token='token'; state.isAdmin=true; state.demo=false");
  await w.eval('loadNotifications()');
  const box=d.getElementById('notifications-inbox');
+ const links = [...box.querySelectorAll('a')];
  if (box.querySelector('img,script') || !box.textContent.includes('<script>alert(1)</script>') || !d.getElementById('notifications-unread').textContent.includes('1')) throw Error('Inbox is unsafe or unread count missing');
+ if (links.length !== 2 || links[0].href !== 'https://aushadhi.cprecnepal.org.np/class?room=room-one' || links[0].textContent !== 'https://aushadhi.cprecnepal.org.np/class?room=room-one' || links[1].href !== 'https://www.cprecnepal.org.np/' || links.some(a => a.target !== '_blank' || !a.rel.includes('noopener') || !a.rel.includes('noreferrer')) || box.querySelector('a[href^="javascript:"]')) throw Error('Notification URLs were not safely linked');
  const popup=d.getElementById('message-popup');
  if (popup.classList.contains('hidden') || popup.querySelector('img') || !popup.textContent.includes('<img src=x')) throw Error('New message popup missing or unsafe');
  if (calls.some(x=>x.p.type==='readNotification')) throw Error('Popup must not mark messages as read');

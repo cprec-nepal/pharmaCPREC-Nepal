@@ -748,6 +748,7 @@
                 <label id="notification-recipient-wrap" class="hidden">Recipient email <input id="notification-recipient" type="email" maxlength="254" class="input w-full" /></label>
                 <label>Title <input id="notification-title" maxlength="120" required class="input w-full" /></label>
                 <label>Message <textarea id="notification-body" maxlength="4000" required rows="4" class="input w-full"></textarea></label>
+                <p class="text-xs text-[var(--fg-muted)]">Links beginning with https:// or www. are clickable in recipients’ notifications.</p>
                 <label id="notification-expiry-wrap">Expires after (hours, 1–8760) <input id="notification-expiry" type="number" min="1" max="8760" step="1" value="168" class="input w-full" /></label>
                 <button id="notification-send" type="submit" class="btn btn-primary">Send message</button>
                 <p id="notification-send-status" class="text-sm" role="status"></p>
@@ -2497,7 +2498,27 @@ window.STUDY_RESOURCES = [];
     setInterval(() => { if (!document.hidden && state.token && !state.demo) loadNotifications(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && state.token && !state.demo) loadNotifications(); });
 
-    // In-app notifications: render all author-supplied content as text, never HTML.
+    // In-app notifications render as text; only validated HTTP(S) URLs become links.
+    const appendNotificationBody = (container, value) => {
+       const text = String(value || ''), urlPattern = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/gi;
+       let cursor = 0, match;
+       while ((match = urlPattern.exec(text))) {
+          container.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+          const raw = match[0], label = raw.replace(/[.,!?;:)\]}]+$/, ''), suffix = raw.slice(label.length);
+          let href = '';
+          try {
+             const url = new URL(/^www\./i.test(label) ? 'https://' + label : label);
+             if ((url.protocol === 'https:' || url.protocol === 'http:') && url.hostname) href = url.href;
+          } catch (e) {}
+          if (href) {
+             const link = document.createElement('a'); link.href = href; link.textContent = label;
+             link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'underline break-all';
+             container.appendChild(link); container.appendChild(document.createTextNode(suffix));
+          } else container.appendChild(document.createTextNode(raw));
+          cursor = match.index + raw.length;
+       }
+       container.appendChild(document.createTextNode(text.slice(cursor)));
+    };
     const loadNotifications = async () => {
        if (state.demo || !state.email || !state.token) return;
        const email = state.email, token = state.token;
@@ -2517,7 +2538,7 @@ window.STUDY_RESOURCES = [];
           for (const m of rows) {
              const item = document.createElement('article'); item.className = 'mt-2 p-3 rounded-xl border border-[color:var(--card-border)]' + (kind === 'inbox' && !m.read ? ' message-new' : '');
              const title = document.createElement('strong'); title.textContent = m.title + (kind === 'inbox' && !m.read ? ' • Unread' : ''); item.appendChild(title);
-             const body = document.createElement('p'); body.className = 'text-sm mt-1'; body.style.whiteSpace = 'pre-wrap'; body.textContent = m.body; item.appendChild(body);
+             const body = document.createElement('p'); body.className = 'text-sm mt-1'; body.style.whiteSpace = 'pre-wrap'; appendNotificationBody(body, m.body); item.appendChild(body);
              const meta = document.createElement('p'); meta.className = 'text-xs text-[var(--fg-muted)] mt-1';
              meta.textContent = 'Sent ' + new Date(m.createdAt).toLocaleString() + (m.expiresAt ? ' · Expires ' + new Date(m.expiresAt).toLocaleString() : ''); item.appendChild(meta);
              if (kind === 'inbox' && !m.read) {
