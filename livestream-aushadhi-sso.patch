@@ -1,0 +1,1167 @@
+diff --git a/.env.example b/.env.example
+index 02d8436..5107664 100644
+--- a/.env.example
++++ b/.env.example
+@@ -55,3 +55,17 @@ CORS_ORIGIN=*
+ MAX_PARTICIPANTS_PER_ROOM=50
+ TAB_HIDDEN_ALERT_THRESHOLD_MS=10000
+ SNAPSHOT_INTERVAL_MS=30000
++
++# --- Aushadhi License Hub integration (v1.8) ---
++# Origins allowed to frame the classroom and to hand it a join ticket
++# (comma-separated https origins). Leave empty to keep the classroom
++# same-origin only. The Aushadhi Live Class page needs this.
++AUSHADHI_ORIGINS=https://aushadhi.cprecnepal.org.np
++# Shared secret for the tickets the Aushadhi Worker mints (HMAC-SHA256).
++# Must equal LIVESTREAM_TICKET_SECRET in the Aushadhi Worker.
++# Generate one with: openssl rand -hex 32
++AUSHADHI_TICKET_SECRET=
++# true = students can join only with an Aushadhi ticket (no typed names).
++REQUIRE_AUSHADHI_TICKET=false
++# Ticket joins per minute per IP (a whole class often joins at once).
++AUSHADHI_TOKEN_RATE_LIMIT_PER_MIN=120
+diff --git a/README.md b/README.md
+index 67edbf7..2a45a84 100644
+--- a/README.md
++++ b/README.md
+@@ -17,6 +17,7 @@ Built for **CPREC Nepal**.
+ - **Scheduled classes & shareable links** — schedule classes (title, date/time, duration) from the dashboard; every class gets a shareable student link (`/?room=…`) that shows a class card with a **Confirm attendance** button; instructors copy an invite link for live rooms with one click. Schedules persist in `data/classes.json` (gitignored)
+ - **Accessible & polished** — zoom allowed on mobile, `role="alert"` announcements, visible keyboard focus, WebRTC-unsupported messaging, reconnect banner, preconnect to the signaling host, pinned CSP `connect-src`, 1-year HSTS
+ - **Code-gated instructor role** — joining as host requires the unique `INSTRUCTOR_CODE` (server-validated with a constant-time comparison); without it configured, instructor joining is disabled (fail closed)
++- **Aushadhi License Hub integration (v1.8)** — the classroom can be embedded in `aushadhi.cprecnepal.org.np`; signed-in students join with a short-lived signed ticket under their own name (nothing to type), guests keep the normal form
+ - **Pinned shared screen** — pin any video tile (screen share or camera) as the big stage with a filmstrip below; ⛶ true fullscreen; Esc to unpin. Available to **every participant** — pinning only changes your own view
+ - **Room chat** — real-time text chat relayed by the server over Socket.io, rate-limited and length-capped, fully visible in the admin monitor
+ - **Mobile-first graceful degradation** — auto-detects mobile devices and applies lower video constraints (640×480 @ 15fps), defaults to audio-only, and enables `adaptiveStream: true`
+@@ -124,9 +125,13 @@ cp .env.example .env
+ | `MAX_PARTICIPANTS_PER_ROOM`  | Hard cap before token issuance is refused               | `50`                                 |
+ | `TAB_HIDDEN_ALERT_THRESHOLD_MS` | Time a tab can stay hidden before an elevated alert | `10000`                              |
+ | `SNAPSHOT_INTERVAL_MS`       | Canvas snapshot-hash cadence (exposed via `/api/config`) | `30000`                              |
+-| `ADMIN_PASSWORD_HASH`        | SHA-256 hex digest of the admin password (v1.2)          | `unset`                              |
++| `ADMIN_PASSWORD_HASH`        | SHA-256 hex digest of the admin password (v1.2)          | `unset`                                |
+ | `ADMIN_JWT_SECRET`           | Secret used to sign the `admin_session` JWT cookie (≥ 32 chars in prod) | `change-me-in-production` |
+ | `ADMIN_COOKIE_TTL_HOURS`     | Admin session cookie TTL in hours                         | `8`                                  |
++| `AUSHADHI_ORIGINS`           | Origins allowed to frame the classroom and hand over a join ticket (v1.8) | *(empty — same-origin only)* |
++| `AUSHADHI_TICKET_SECRET`     | Shared secret for Aushadhi join tickets (same value as the Aushadhi Worker) | *(empty — ticket sign-in off)* |
++| `REQUIRE_AUSHADHI_TICKET`    | Students may join only with an Aushadhi ticket            | `false`                              |
++| `AUSHADHI_TOKEN_RATE_LIMIT_PER_MIN` | Ticket joins per minute per IP                     | `120`                                |
+ 
+ ### 4. Run
+ 
+@@ -260,6 +265,44 @@ The single-password approach is appropriate for a single admin or a small team t
+ 
+ ---
+ 
++## 🎓 Aushadhi License Hub integration (v1.8)
++
++The Aushadhi License Hub (`aushadhi.cprecnepal.org.np`) has a **Live Class** page that embeds this classroom and signs students in automatically. Two sides have to agree:
++
++| Side            | Setting                    | Value                                                                 |
++| --------------- | -------------------------- | --------------------------------------------------------------------- |
++| This server     | `AUSHADHI_ORIGINS`         | `https://aushadhi.cprecnepal.org.np` — who may frame the classroom and hand over a ticket |
++| This server     | `AUSHADHI_TICKET_SECRET`   | the shared secret (≥ 32 chars)                                        |
++| Aushadhi Worker | `LIVESTREAM_TICKET_SECRET` | the **same** secret (`wrangler secret put LIVESTREAM_TICKET_SECRET`)   |
++
++### How a student joins
++
++1. Aushadhi checks the student's own session, then mints a ticket: `base64url(payload) + "." + base64url(HMAC-SHA256(secret, payload))` with `payload = { iss: 'aushadhi', aud: 'livestream', sub, name, room, iat, exp, jti }`.
++2. The classroom page (framed by Aushadhi, `?embed=aushadhi&room=…`) asks its parent for the ticket over `postMessage`; Aushadhi answers `ticket`, `guest` or `ticket-error`. Nothing is put in the URL.
++3. The page posts the ticket to `POST /api/token/aushadhi`. This server verifies the signature (constant-time), the issuer and audience, the lifetime (≤ 10 min, 30 s clock tolerance) and that the ticket has not been used before. The room always comes from the ticket, never from the request body.
++4. The same gates as `/api/token` apply (instructor-started session, capacity). The ticket is only consumed once a token has actually been minted, so a student waiting for the instructor can retry.
++
++### What this server learns
++
++Only the display name and a pseudonym (`sub`, a hash of the Aushadhi email). No email, phone number or college is sent. The pseudonym never leaves the server; it is used only to tell two students with the same display name apart (`Aarav Sharma`, `Aarav Sharma (2)`).
++
++### Options
++
++| Variable                           | Default   | Effect                                                                                                   |
++| ---------------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
++| `AUSHADHI_ORIGINS`                 | *(empty)* | Comma-separated https origins allowed to frame the classroom. Empty = same-origin only (X-Frame-Options stays). |
++| `AUSHADHI_TICKET_SECRET`           | *(empty)* | Shared secret for tickets. Empty = ticket sign-in off (503).                                             |
++| `REQUIRE_AUSHADHI_TICKET`          | `false`   | `true` = students can no longer type a name; only Aushadhi tickets join (instructors keep the instructor code). |
++| `AUSHADHI_TOKEN_RATE_LIMIT_PER_MIN` | `120`    | Ticket joins per minute per IP — a class often joins at once from one campus IP.                         |
++
++### Notes
++
++- Instructors host from the classroom site as before; the embedded page hides the host controls.
++- State is in memory: run one instance. After a restart, a student who is still in the LiveKit room can lose the plain display name to a newcomer with the same name.
++- `GET /api/classes/upcoming` (public, counts only) is what the Aushadhi page lists.
++
++---
++
+ ## 🛰️ Deployment
+ 
+ Use a persistent Node.js host with WebSocket support, plus LiveKit Cloud or a separate LiveKit server. Static-only hosting is not sufficient.
+@@ -273,7 +316,7 @@ The included `render.yaml` provides a Render blueprint with reproducible install
+ 
+ See the complete **[deployment guide](docs/DEPLOYMENT.md)**, **[domain setup](docs/DOMAIN-SETUP.md)**, **[self-hosting via Cloudflare Tunnel](docs/SELF-HOST-CLOUDFLARE.md)**, and **[release checklist](docs/RELEASE_CHECKLIST.md)**.
+ 
+-> **Before real classes or assessments:** add student authentication or signed invitations and server-side room authorization. Start with one application instance because room counts and telemetry are stored in memory. Review privacy and consent requirements before enabling proctoring telemetry.
++> **Before real classes or assessments:** add student authentication or signed invitations and server-side room authorization. Start with one application instance because room counts and telemetry are stored in memory. Review privacy and consent requirements before enabling proctoring telemetry. The Aushadhi ticket flow above is the signed-invitation option for CPREC Nepal students.
+ 
+ ---
+ 
+@@ -287,8 +330,10 @@ See the complete **[deployment guide](docs/DEPLOYMENT.md)**, **[domain setup](do
+ | `POST` | `/admin/logout`   | Clear cookie, redirect to `/admin/login`              |
+ | `GET`  | `/admin.html`     | Admin dashboard UI (requires valid cookie)            |
+ | `GET`  | `/health`         | Liveness probe — returns `{ ok: true, rooms, uptime }` |
+-| `GET`  | `/api/config`     | Public client config (`snapshotIntervalMs`, thresholds) |
++| `GET`  | `/api/config`     | Public client config (`snapshotIntervalMs`, thresholds, Aushadhi embed origins) |
++| `GET`  | `/api/classes/upcoming` | Scheduled classes that have not ended (public, counts only) |
+ | `POST` | `/api/token`      | Mint a LiveKit access token (rate-limited + capacity check) |
++| `POST` | `/api/token/aushadhi` | Mint a token from an Aushadhi ticket (student only; see the integration section) |
+ 
+ ### `POST /api/token`
+ 
+diff --git a/package.json b/package.json
+index 32da8c7..95a19ba 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "livestream-proctor",
+-  "version": "1.7.1",
++  "version": "1.8.0",
+   "description": "Mobile-optimized WebRTC (LiveKit) online session platform with lightweight proctoring telemetry",
+   "main": "server.js",
+   "scripts": {
+diff --git a/public/index.html b/public/index.html
+index 5101a19..52c7105 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -595,6 +595,12 @@
+        controls to students.) */
+     [hidden] { display: none !important; }
+ 
++    /* v1.8: embedded in the Aushadhi License Hub (?embed=aushadhi) —
++       the Aushadhi page supplies the header and the status line. */
++    .embed .topbar { display: none; }
++    .embed .app { padding-top: 12px; }
++    .embed .join-card { margin-top: 12px; }
++
+     /* Hidden canvas used for snapshot hashing */
+     #snapshot-canvas { display: none; }
+   </style>
+diff --git a/public/js/student.js b/public/js/student.js
+index 142f6d6..9e1f99c 100644
+--- a/public/js/student.js
++++ b/public/js/student.js
+@@ -68,6 +68,64 @@
+       linkBtn:        $('linkBtn'),
+     };
+ 
++    // --------------------------------------------------------------
++    // Aushadhi embed (v1.8) — ?embed=aushadhi
++    // The classroom runs inside the Aushadhi License Hub page. Aushadhi
++    // hands over a short-lived signed ticket (postMessage) so a signed-in
++    // student joins with their own name and nothing to type; guests keep
++    // the normal form. Messages are namespaced 'aushadhi-live' and are
++    // only exchanged with the origins the server allows (AUSHADHI_ORIGINS).
++    // --------------------------------------------------------------
++    const EMBED = {
++      active: /[?&]embed=aushadhi\b/.test(window.location.search),
++      origins: [],     // allowed parent origins (from /api/config)
++      origin: null,    // the parent origin, pinned on the first valid reply
++      pending: new Map(),
++      seq: 0,
++      retryTimer: null,
++    };
++
++    function postToParent(type, data) {
++      if (!EMBED.active || !window.parent || window.parent === window) return;
++      // Before the parent has answered we do not know which allowed origin
++      // it is; 'ready' carries no secrets, so it goes to each of them.
++      const targets = EMBED.origin ? [EMBED.origin] : EMBED.origins;
++      for (const target of targets) {
++        try { window.parent.postMessage(Object.assign({ ns: 'aushadhi-live', type }, data || {}), target); } catch (e) { /* parent went away */ }
++      }
++    }
++
++    // Ask Aushadhi for a ticket for `room`.
++    // Resolves with { ticket, room } | { guest: true, noParent? } | { error }.
++    function requestTicket(room) {
++      if (!EMBED.active) return Promise.resolve({ guest: true });
++      return new Promise((resolve) => {
++        const id = ++EMBED.seq;
++        const timer = setTimeout(() => {
++          EMBED.pending.delete(id);
++          // No answer: the student can still join by typing a name.
++          resolve({ guest: true, noParent: true });
++        }, 30000);
++        EMBED.pending.set(id, { resolve, timer });
++        postToParent('ready', { id, room: room || '' });
++      });
++    }
++
++    window.addEventListener('message', (event) => {
++      if (!EMBED.active || event.source !== window.parent || !EMBED.origins.includes(event.origin)) return;
++      const msg = event.data;
++      if (!msg || msg.ns !== 'aushadhi-live') return;
++      EMBED.origin = event.origin;   // from here on, messages go to this origin only
++      if (msg.type !== 'ticket' && msg.type !== 'guest' && msg.type !== 'ticket-error') return;
++      const waiter = EMBED.pending.get(msg.id);
++      if (!waiter) return;
++      EMBED.pending.delete(msg.id);
++      clearTimeout(waiter.timer);
++      if (msg.type === 'ticket') waiter.resolve({ ticket: String(msg.ticket || ''), room: String(msg.room || '') });
++      else if (msg.type === 'guest') waiter.resolve({ guest: true });
++      else waiter.resolve({ error: String(msg.message || 'Aushadhi could not sign you in.') });
++    });
++
+     // --------------------------------------------------------------
+     // Device detection — drives the video profile
+     // --------------------------------------------------------------
+@@ -266,8 +324,41 @@
+       const roomName = els.room.value.trim();
+       els.joinError.classList.remove('show');
+ 
+-      if (!identity) { return showJoinError('Please enter your name.'); }
++      if (!EMBED.active && !identity) { return showJoinError('Please enter your name.'); }
+       if (!roomName) { return showJoinError('Please enter a room name.'); }
++      const role = els.instructorRole && els.instructorRole.checked ? 'instructor' : 'student';
++
++      if (EMBED.active) {
++        // Embedded: Aushadhi decides — a ticket for a signed-in student
++        // (their own name, nothing to type), or the typed name for a guest.
++        els.joinBtn.disabled = true;
++        els.joinBtn.classList.add('loading');
++        els.joinBtn.textContent = 'Checking…';
++        const reply = await requestTicket(roomName);
++        if (reply.ticket) return startJoin({ ticket: reply.ticket });
++        if (reply.error) { resetJoinButton(); return showJoinError(reply.error); }
++        if (!identity) { resetJoinButton(); return showJoinError('Please enter your name.'); }
++      }
++      return startJoin({
++        roomName,
++        identity,
++        role,
++        code: els.instructorCode ? els.instructorCode.value.trim() : '',
++      });
++    }
++
++    function resetJoinButton() {
++      els.joinBtn.disabled = false;
++      els.joinBtn.classList.remove('loading');
++      els.joinBtn.textContent = 'Join session';
++    }
++
++    // One join path for the typed form and for an Aushadhi ticket (v1.8):
++    //   { ticket }                          → Aushadhi student; the name comes from the ticket
++    //   { roomName, identity, role, code }  → typed form
++    async function startJoin(request) {
++      els.joinError.classList.remove('show');
++      clearTimeout(EMBED.retryTimer);
+       if (typeof LiveKit === 'undefined') {
+         return showJoinError('LiveKit SDK failed to load. Check your network connection.');
+       }
+@@ -276,23 +367,40 @@
+       els.joinBtn.classList.add('loading');
+       els.joinBtn.textContent = 'Joining…';
+       setStatus('warn', 'Requesting token');
+-      myRole = els.instructorRole && els.instructorRole.checked ? 'instructor' : 'student';
++      myRole = request.ticket ? 'student' : (request.role || 'student');
++      if (!socket.connected) socket.connect();   // "Leave" closes the socket; a later re-join needs it back
+ 
+       try {
+-        const payload = { roomName, identity, role: myRole };
+-        if (myRole === 'instructor') {
+-          payload.code = els.instructorCode ? els.instructorCode.value.trim() : '';
++        let res;
++        if (request.ticket) {
++          res = await fetch('/api/token/aushadhi', {
++            method: 'POST',
++            headers: { 'Content-Type': 'application/json' },
++            body: JSON.stringify({ ticket: request.ticket }),
++          });
++        } else {
++          const payload = { roomName: request.roomName, identity: request.identity, role: myRole };
++          if (myRole === 'instructor') payload.code = request.code || '';
++          res = await fetch('/api/token', {
++            method: 'POST',
++            headers: { 'Content-Type': 'application/json' },
++            body: JSON.stringify(payload),
++          });
+         }
+-        const res = await fetch('/api/token', {
+-          method: 'POST',
+-          headers: { 'Content-Type': 'application/json' },
+-          body: JSON.stringify(payload),
+-        });
+         const data = await res.json();
+         if (!res.ok) {
+           // Specific, user-friendly messaging per failure type
+           if (data.code === 'SESSION_NOT_STARTED') {
+-            throw new Error('The session has not started yet — please wait for your instructor to join.');
++            const waiting = new Error('The session has not started yet — please wait for your instructor to join.');
++            waiting.waiting = true;
++            waiting.room = data.roomName || request.roomName || '';
++            throw waiting;
++          }
++          if (res.status === 429) {
++            const busy = new Error(data.error || 'Too many students are joining right now.');
++            busy.retry = true;
++            busy.room = request.roomName || '';
++            throw busy;
+           }
+           if (/instructor code/i.test(data.error || '')) {
+             throw new Error('Invalid instructor code. Please check the code and try again.');
+@@ -301,19 +409,48 @@
+         }
+         setStatus('warn', 'Connecting to LiveKit');
+         await connectLiveKit(data);
++        postToParent('status', { state: 'joined', room: data.roomName, identity: data.identity });
+       } catch (err) {
+         console.error('[join] failed', err);
+         setStatus('err', 'Failed');
+         const networkFail = err instanceof TypeError; // fetch() itself failed
+-        showJoinError(networkFail
++        const message = networkFail
+           ? 'Connection failed. Please check your internet and try again.'
+-          : (err.message || 'Could not join the session.'));
+-        els.joinBtn.disabled = false;
+-        els.joinBtn.classList.remove('loading');
+-        els.joinBtn.textContent = 'Join session';
++          : (err.message || 'Could not join the session.');
++        if ((err.waiting || err.retry) && request.ticket && EMBED.active) {
++          // Auto-join keeps trying (instructor not started / room busy), with a fresh ticket each time.
++          showJoinError(message + ' Retrying automatically…');
++          postToParent('status', { state: 'waiting', room: err.room, message });
++          scheduleTicketRetry(err.room);
++          return;
++        }
++        showJoinError(message);
++        postToParent('status', { state: 'error', room: err.room || request.roomName || '', message });
++        resetJoinButton();
+       }
+     }
+ 
++    // Auto-join: while the instructor has not started the session, ask
++    // Aushadhi for a fresh ticket every 30 s (only while the tab is visible).
++    function scheduleTicketRetry(roomName) {
++      clearTimeout(EMBED.retryTimer);
++      EMBED.retryTimer = setTimeout(() => {
++        if (document.visibilityState === 'hidden') return scheduleTicketRetry(roomName);
++        requestTicket(roomName).then((reply) => {
++          if (reply.ticket) return startJoin({ ticket: reply.ticket });
++          resetJoinButton();
++          if (reply.error) {
++            showJoinError(reply.error);
++            postToParent('status', { state: 'error', room: roomName, message: reply.error });
++          } else if (reply.noParent) {
++            showJoinError('Aushadhi did not answer — enter your name to join.');
++          } else {
++            showJoinError('Sign in to Aushadhi to join automatically, or reload to join as a guest.');
++          }
++        });
++      }, 30000);
++    }
++
+     function showJoinError(msg) {
+       els.joinError.textContent = msg;
+       els.joinError.classList.add('show');
+@@ -1058,6 +1195,7 @@
+         try { room.disconnect(); } catch (e) { /* already gone */ }
+       }
+       els.endedOverlay.hidden = false;
++      postToParent('status', { state: 'ended', room: event.roomName });
+     });
+ 
+     els.endedBackBtn.addEventListener('click', () => {
+@@ -1237,6 +1375,8 @@
+     });
+ 
+     els.leaveBtn.addEventListener('click', () => {
++      clearTimeout(EMBED.retryTimer);
++      postToParent('status', { state: 'left', room: currentRoom || '' });
+       if (room) room.disconnect();
+       socket.disconnect();
+       els.classroom.classList.remove('active');
+@@ -1423,6 +1563,37 @@
+     const presetName = params.get('name');
+     if (presetName) els.name.value = presetName;
+ 
++    // --------------------------------------------------------------
++    // Aushadhi embed (v1.8): no host controls inside the Aushadhi page;
++    // with a room in the link, ask Aushadhi for a ticket and join.
++    // --------------------------------------------------------------
++    if (EMBED.active) {
++      document.documentElement.classList.add('embed');
++      const instructorRow = els.instructorRole && els.instructorRole.closest('.role-row');
++      if (instructorRow) instructorRow.hidden = true;   // instructors host on the classroom site
++      els.instructorRole.checked = false;
++      els.instructorRole.disabled = true;
++      fetch('/api/config')
++        .then((r) => r.json())
++        .then((cfg) => {
++          EMBED.origins = (cfg && cfg.aushadhi && cfg.aushadhi.origins) || [];
++          if (!EMBED.origins.length || window.parent === window) {
++            return showJoinError('This classroom is not open for embedding — open it directly in a new tab.');
++          }
++          if (!presetRoom) return;   // no room in the link: the student types it, then Aushadhi is asked
++          els.joinBtn.disabled = true;
++          els.joinBtn.classList.add('loading');
++          els.joinBtn.textContent = 'Signing in with Aushadhi…';
++          requestTicket(presetRoom).then((reply) => {
++            if (reply.ticket) return startJoin({ ticket: reply.ticket });
++            resetJoinButton();
++            if (reply.error) showJoinError(reply.error);
++            else if (reply.noParent) showJoinError('Aushadhi did not answer — enter your name to join.');
++          });
++        })
++        .catch(() => showJoinError('Could not load the classroom settings. Please reload the page.'));
++    }
++
+     // --------------------------------------------------------------
+     // Scheduled-class card: when arriving via a class link
+     // (?room=...), show schedule info + attendance confirmation.
+diff --git a/server.js b/server.js
+index 6493609..3cf02d8 100644
+--- a/server.js
++++ b/server.js
+@@ -20,6 +20,9 @@
+  *   - In-memory session bookkeeping keyed by socket.id (good enough
+  *     for a lightweight proctor; swap for Redis if you need to share
+  *     state across multiple app-server instances)
++ *   - v1.8: Aushadhi License Hub integration — the classroom can be framed
++ *     by aushadhi.cprecnepal.org.np and joined with a short-lived signed
++ *     ticket (POST /api/token/aushadhi) instead of a typed name
+  * ------------------------------------------------------------------
+  */
+ 
+@@ -130,6 +133,38 @@ const CORS_ORIGINS = CORS_ORIGIN_RAW === '*'
+ 
+ const TOKEN_TTL_MINUTES = 120; // 2 hours
+ 
++// ------------------------------------------------------------------
++// Aushadhi License Hub integration (v1.8)
++//
++// aushadhi.cprecnepal.org.np embeds this classroom (?embed=aushadhi) and
++// hands the page a short-lived ticket instead of letting the student type
++// a name. The ticket is minted by the Aushadhi Cloudflare Worker after it
++// has checked the student's Aushadhi session:
++//
++//   ticket  = base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, payload))
++//   payload = { iss:'aushadhi', aud:'livestream', sub, name, room, iat, exp, jti }
++//
++// `sub` is a pseudonym (hash of the Aushadhi email), `name` the display
++// name — no email, phone or college ever reaches this server. Tickets are
++// bound to one room and can be used once. See README "Aushadhi integration".
++// ------------------------------------------------------------------
++const AUSHADHI_ORIGINS = Array.from(new Set((process.env.AUSHADHI_ORIGINS || '')
++  .split(',').map((s) => s.trim()).filter(Boolean)
++  .map((s) => {
++    try { return new URL(s).origin; } catch (e) {
++      console.warn(`[WARN] AUSHADHI_ORIGINS: ignoring "${s}" (not a URL)`);
++      return null;
++    }
++  })
++  .filter(Boolean)));
++const AUSHADHI_TICKET_SECRET = (process.env.AUSHADHI_TICKET_SECRET || '').trim();
++// When true, students can no longer join by typing a name — only with an
++// Aushadhi ticket (instructors keep using the instructor code).
++const REQUIRE_AUSHADHI_TICKET = (process.env.REQUIRE_AUSHADHI_TICKET || 'false').toLowerCase() === 'true';
++const TICKET_CLOCK_SKEW_S = 30;        // tolerance between the two servers' clocks
++const TICKET_MAX_LIFETIME_S = 600;     // refuse tickets valid for longer than this
++const usedTicketIds = new Map();       // jti -> expiry (ms); single-use tickets
++
+ // ------------------------------------------------------------------
+ // Scheduled classes (file-backed so schedules survive restarts on the
+ // self-hosted machine). Stored in data/classes.json — gitignored.
+@@ -234,6 +269,19 @@ if (NODE_ENV === 'production') {
+     console.error('        Generate one with: openssl rand -hex 32');
+     process.exit(1);
+   }
++  if (REQUIRE_AUSHADHI_TICKET && !AUSHADHI_TICKET_SECRET) {
++    console.error('[FATAL] REQUIRE_AUSHADHI_TICKET=true needs AUSHADHI_TICKET_SECRET (the secret shared with the Aushadhi Worker).');
++    process.exit(1);
++  }
++  if (AUSHADHI_ORIGINS.some((o) => !o.startsWith('https://'))) {
++    console.error('[FATAL] AUSHADHI_ORIGINS must be https origins in production: ' + AUSHADHI_ORIGINS.join(', '));
++    process.exit(1);
++  }
++  if (AUSHADHI_TICKET_SECRET && AUSHADHI_TICKET_SECRET.length < 32) {
++    console.error('[FATAL] AUSHADHI_TICKET_SECRET is shorter than 32 characters.');
++    console.error('        Generate one with: openssl rand -hex 32');
++    process.exit(1);
++  }
+ }
+ 
+ // ------------------------------------------------------------------
+@@ -425,6 +473,10 @@ app.use(helmet({
+   // Balanced referrer policy: origin sent cross-origin, full URL only
+   // same-origin (no-referrer broke legitimate deep-link flows).
+   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
++  // v1.8: Aushadhi embeds the classroom. frame-ancestors is the control
++  // that matters; X-Frame-Options cannot express a cross-origin allowlist,
++  // so it is dropped as soon as an embed origin is configured.
++  frameguard: AUSHADHI_ORIGINS.length ? false : { action: 'SAMEORIGIN' },
+   contentSecurityPolicy: {
+     directives: {
+       defaultSrc: ["'self'"],
+@@ -457,6 +509,8 @@ app.use(helmet({
+       fontSrc: ["'self'", 'data:'],
+       // LiveKit client workers (blob-based); no 'unsafe-eval' anywhere.
+       workerSrc: ["'self'", 'blob:'],
++      // v1.8: who may frame the classroom (Aushadhi License Hub).
++      frameAncestors: ["'self'", ...AUSHADHI_ORIGINS],
+     },
+   },
+ }));
+@@ -488,6 +542,81 @@ function passwordMatches(submitted) {
+   return crypto.timingSafeEqual(submittedDigest, ADMIN_PASSWORD_HASH);
+ }
+ 
++// ------------------------------------------------------------------
++// Aushadhi ticket verification (v1.8)
++// Returns { ok:true, payload:{ sub, name, room, jti, exp } } or
++// { ok:false, status, error }. The ticket is NOT consumed here — the
++// caller consumes it once a token has actually been minted, so a student
++// waiting for the instructor to start can retry with the same ticket.
++// ------------------------------------------------------------------
++function verifyAushadhiTicket(ticket) {
++  const bad = (status, error) => ({ ok: false, status, error });
++  if (!AUSHADHI_TICKET_SECRET) return bad(503, 'Aushadhi sign-in is not configured on this server');
++  if (typeof ticket !== 'string' || !ticket || ticket.length > 2048) return bad(400, 'ticket is required');
++  const dot = ticket.indexOf('.');
++  if (dot < 1 || ticket.indexOf('.', dot + 1) !== -1) return bad(400, 'Malformed ticket');
++  const body = ticket.slice(0, dot);
++  const signature = Buffer.from(ticket.slice(dot + 1), 'base64url');
++  const expected = crypto.createHmac('sha256', AUSHADHI_TICKET_SECRET).update(body).digest();
++  if (signature.length !== expected.length || !crypto.timingSafeEqual(signature, expected)) {
++    return bad(401, 'Invalid ticket signature');
++  }
++  let p;
++  try { p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch (e) { return bad(400, 'Malformed ticket'); }
++  if (!p || typeof p !== 'object' || p.iss !== 'aushadhi' || p.aud !== 'livestream') return bad(401, 'Ticket is not for this classroom');
++  const now = Math.floor(Date.now() / 1000);
++  if (!Number.isFinite(p.iat) || !Number.isFinite(p.exp) || p.exp - p.iat > TICKET_MAX_LIFETIME_S) return bad(401, 'Invalid ticket lifetime');
++  if (p.iat > now + TICKET_CLOCK_SKEW_S || p.exp < now - TICKET_CLOCK_SKEW_S) return bad(401, 'Ticket has expired');
++  if (typeof p.jti !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(p.jti)) return bad(401, 'Invalid ticket id');
++  if (typeof p.sub !== 'string' || !/^[a-f0-9]{16,64}$/.test(p.sub)) return bad(401, 'Invalid ticket subject');
++  if (typeof p.room !== 'string' || !p.room.trim() || p.room.length > 128) return bad(401, 'Invalid ticket room');
++  const name = String(p.name || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64);
++  if (!name) return bad(401, 'Ticket has no display name');
++  const nowMs = Date.now();
++  for (const [id, exp] of usedTicketIds) if (exp < nowMs) usedTicketIds.delete(id);
++  if (usedTicketIds.has(p.jti)) return bad(401, 'Ticket was already used');
++  return { ok: true, payload: { sub: p.sub, name, room: p.room.trim(), jti: p.jti, exp: p.exp } };
++}
++
++function consumeAushadhiTicket(jti, expSeconds) {
++  usedTicketIds.set(jti, expSeconds * 1000);
++}
++
++// Two students can share a name. Keep the plain name when it is free in the
++// room; a different student with the same name gets " (2)", " (3)"… The same
++// student coming back keeps the name, so LiveKit replaces the old connection
++// instead of creating a second participant.
++// A name is held from the moment its token is minted (a short reservation),
++// not only once the student is connected — a whole class joins at once.
++// (In-memory: after a server restart, a student who is still in the LiveKit
++// room can lose the plain name to a newcomer with the same name.)
++const identityReservations = new Map();   // JSON [room, identity] -> { sub, expiresAt }
++const IDENTITY_RESERVATION_MS = 90 * 1000;
++
++function identityForTicket(roomName, name, sub) {
++  const now = Date.now();
++  const taken = new Map();   // identity -> sub
++  for (const s of socketToSession.values()) {
++    if (s.roomName === roomName) taken.set(s.identity, s.sub || null);
++  }
++  for (const [key, reservation] of identityReservations) {
++    if (reservation.expiresAt < now) { identityReservations.delete(key); continue; }
++    const [reservedRoom, reservedIdentity] = JSON.parse(key);
++    if (reservedRoom === roomName && !taken.has(reservedIdentity)) taken.set(reservedIdentity, reservation.sub);
++  }
++  let identity = name;
++  if (taken.has(name) && taken.get(name) !== sub) {
++    identity = '';
++    for (let n = 2; n <= 99 && !identity; n++) {
++      const candidate = `${name} (${n})`;
++      if (!taken.has(candidate)) identity = candidate;
++    }
++    if (!identity) identity = `${name} (${crypto.randomBytes(2).toString('hex')})`;
++  }
++  identityReservations.set(JSON.stringify([roomName, identity]), { sub, expiresAt: now + IDENTITY_RESERVATION_MS });
++  return identity;
++}
++
+ function requireAdmin(req, res, next) {
+   const token = req.cookies && req.cookies.admin_session;
+   if (!token) return res.redirect('/admin/login');
+@@ -638,6 +767,17 @@ const tokenLimiter = rateLimit({
+   message: { error: 'Too many token requests, please slow down.' },
+ });
+ 
++// v1.8: Aushadhi ticket joins get their own, larger budget — a whole class
++// often joins at the same moment from one campus IP. Every ticket still
++// needs a valid Aushadhi session and a room seat.
++const aushadhiTokenLimiter = rateLimit({
++  windowMs: 60 * 1000,
++  max: parseInt(process.env.AUSHADHI_TOKEN_RATE_LIMIT_PER_MIN || '120', 10),
++  standardHeaders: true,
++  legacyHeaders: false,
++  message: { error: 'Too many token requests, please slow down.', code: 'RATE_LIMITED' },
++});
++
+ // ------------------------------------------------------------------
+ // Health check
+ // ------------------------------------------------------------------
+@@ -755,6 +895,16 @@ app.get('/api/classes/public', (req, res) => {
+   return res.json({ class: publicClass(rec) });
+ });
+ 
++// Public: every class that has not ended, soonest first (v1.8). The
++// Aushadhi Live Class page lists them; counts only, no personal data.
++app.get('/api/classes/upcoming', (_req, res) => {
++  const list = Array.from(scheduledClasses.values())
++    .filter((c) => classStatus(c) !== 'ended')
++    .sort((a, b) => new Date(a.startAt) - new Date(b.startAt))
++    .map(publicClass);
++  return res.json({ classes: list });
++});
++
+ // Public: confirm attendance for an upcoming/live class
+ app.post('/api/classes/:id/confirm', confirmLimiter, (req, res) => {
+   const rec = scheduledClasses.get(req.params.id);
+@@ -791,6 +941,12 @@ app.get('/api/config', (req, res) => {
+     // Public info (also sent in every token response) — the client uses
+     // it to preconnect to the signaling host.
+     livekitUrl: LIVEKIT_URL,
++    // v1.8: the embed handshake only talks to these origins.
++    aushadhi: {
++      enabled: Boolean(AUSHADHI_TICKET_SECRET),
++      origins: AUSHADHI_ORIGINS,
++      required: REQUIRE_AUSHADHI_TICKET,
++    },
+   });
+ });
+ 
+@@ -798,6 +954,77 @@ app.get('/api/config', (req, res) => {
+ // Token issuance
+ //   Body: { roomName: string, identity: string, role?: 'student'|'instructor' }
+ // ------------------------------------------------------------------
++
++// Student gate shared by /api/token and /api/token/aushadhi.
++// Returns null when the student may enter, or { status, body } to send.
++function checkStudentGate(safeRoom) {
++  // Join gate: students can enter only after the instructor has
++  // started the session (v1.5). Disable with REQUIRE_INSTRUCTOR_START=false.
++  if (REQUIRE_INSTRUCTOR_START) {
++    const started = rooms.get(safeRoom);
++    if (!started || !started.hasInstructor) {
++      return {
++        status: 403,
++        body: {
++          error: 'The session has not started yet — please wait for your instructor to join.',
++          code: 'SESSION_NOT_STARTED',
++          roomName: safeRoom,
++        },
++      };
++    }
++  }
++  const room = ensureRoom(safeRoom);
++  if (room.participantCount >= MAX_PARTICIPANTS_PER_ROOM) {
++    return {
++      status: 503,
++      body: {
++        error: 'Room is at capacity',
++        roomName: safeRoom,
++        current: room.participantCount,
++        max: MAX_PARTICIPANTS_PER_ROOM,
++      },
++    };
++  }
++  return null;
++}
++
++// Build the LiveKit access token server-side.
++// In livekit-server-sdk v2, VideoGrant is just a plain object passed
++// to addGrant() — there's no separate grant class.
++async function mintLiveKitToken(safeRoom, safeIdentity, safeRole, extraMetadata) {
++  const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
++    identity: safeIdentity,
++    ttl: TOKEN_TTL_MINUTES * 60,
++    metadata: JSON.stringify({
++      role: safeRole,
++      issuedAt: Date.now(),
++      issuedBy: 'livestream-proctor',
++      ...(extraMetadata || {}),
++    }),
++  });
++
++  at.addGrant({
++    room: safeRoom,
++    roomJoin: true,
++    canPublish: true,
++    canSubscribe: true,
++    canPublishData: true,
++    // Host-managed screen sharing: instructors always can; students
++    // only when a host has granted them in this room.
++    canPublishSources: publishSourcesFor(safeRole, safeRoom, safeIdentity),
++  });
++
++  const token = await at.toJwt();
++  return {
++    token,
++    url: LIVEKIT_URL,
++    roomName: safeRoom,
++    identity: safeIdentity,
++    role: safeRole,
++    expiresIn: TOKEN_TTL_MINUTES * 60,
++  };
++}
++
+ app.post('/api/token', tokenLimiter, async (req, res) => {
+   try {
+     const { roomName, identity, role } = req.body || {};
+@@ -831,75 +1058,58 @@ app.post('/api/token', tokenLimiter, async (req, res) => {
+       }
+     }
+ 
++    // v1.8: with REQUIRE_AUSHADHI_TICKET=true students join only through
++    // the Aushadhi License Hub (signed ticket), so nobody can type someone
++    // else's name. Instructors keep using the instructor code.
++    if (safeRole === 'student' && REQUIRE_AUSHADHI_TICKET && AUSHADHI_TICKET_SECRET) {
++      return res.status(403).json({
++        error: 'Join this class from the Aushadhi License Hub.',
++        code: 'AUSHADHI_ONLY',
++      });
++    }
++
+     // Capacity check — only students count against the cap, instructors
+     // are always allowed in (they need to start the session).
+     if (safeRole === 'student') {
+-      // Join gate: students can enter only after the instructor has
+-      // started the session (v1.5). Disable with REQUIRE_INSTRUCTOR_START=false.
+-      if (REQUIRE_INSTRUCTOR_START) {
+-        const room = rooms.get(safeRoom);
+-        if (!room || !room.hasInstructor) {
+-          return res.status(403).json({
+-            error: 'The session has not started yet — please wait for your instructor to join.',
+-            code: 'SESSION_NOT_STARTED',
+-            roomName: safeRoom,
+-          });
+-        }
+-      }
+-      const room = ensureRoom(safeRoom);
+-      if (room.participantCount >= MAX_PARTICIPANTS_PER_ROOM) {
+-        return res.status(503).json({
+-          error: 'Room is at capacity',
+-          roomName: safeRoom,
+-          current: room.participantCount,
+-          max: MAX_PARTICIPANTS_PER_ROOM,
+-        });
+-      }
++      const gate = checkStudentGate(safeRoom);
++      if (gate) return res.status(gate.status).json(gate.body);
+     }
+ 
+-    // Build the LiveKit access token server-side.
+-    // In livekit-server-sdk v2, VideoGrant is just a plain object passed
+-    // to addGrant() — there's no separate grant class.
+-    const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+-      identity: safeIdentity,
+-      ttl: TOKEN_TTL_MINUTES * 60,
+-      metadata: JSON.stringify({
+-        role: safeRole,
+-        issuedAt: Date.now(),
+-        issuedBy: 'livestream-proctor',
+-      }),
+-    });
+-
+-    at.addGrant({
+-      room: safeRoom,
+-      roomJoin: true,
+-      canPublish: true,
+-      canSubscribe: true,
+-      canPublishData: true,
+-      // Host-managed screen sharing: instructors always can; students
+-      // only when a host has granted them in this room.
+-      canPublishSources: publishSourcesFor(safeRole, safeRoom, safeIdentity),
+-    });
+-
+-    const token = await at.toJwt();
+-
+     // NOTE: we do NOT increment the count here — the real participant
+     // count is driven by socket.io session:join / disconnect. This
+     // avoids drift when a client gets a token but never connects.
+-    return res.json({
+-      token,
+-      url: LIVEKIT_URL,
+-      roomName: safeRoom,
+-      identity: safeIdentity,
+-      role: safeRole,
+-      expiresIn: TOKEN_TTL_MINUTES * 60,
+-    });
++    return res.json(await mintLiveKitToken(safeRoom, safeIdentity, safeRole));
+   } catch (err) {
+     console.error('[token] generation failed:', err);
+     return res.status(500).json({ error: 'Failed to generate LiveKit token' });
+   }
+ });
+ 
++// ------------------------------------------------------------------
++// Aushadhi single sign-on (v1.8)
++//   Body: { ticket: string } — minted by the Aushadhi Worker for one room.
++//   Always a student; the display name comes from the ticket, never the
++//   request. Same gate and capacity checks as /api/token.
++// ------------------------------------------------------------------
++app.post('/api/token/aushadhi', aushadhiTokenLimiter, async (req, res) => {
++  try {
++    const verified = verifyAushadhiTicket(req.body && req.body.ticket);
++    if (!verified.ok) {
++      return res.status(verified.status).json({ error: verified.error, code: 'AUSHADHI_TICKET' });
++    }
++    const { sub, name, room, jti, exp } = verified.payload;
++    const gate = checkStudentGate(room);
++    if (gate) return res.status(gate.status).json(gate.body);   // ticket stays usable for a retry
++    const identity = identityForTicket(room, name, sub);
++    const out = await mintLiveKitToken(room, identity, 'student', { sub, source: 'aushadhi' });
++    consumeAushadhiTicket(jti, exp);
++    return res.json(out);
++  } catch (err) {
++    console.error('[token/aushadhi] generation failed:', err);
++    return res.status(500).json({ error: 'Failed to generate LiveKit token' });
++  }
++});
++
+ // ------------------------------------------------------------------
+ // HTTP + Socket.io server
+ // ------------------------------------------------------------------
+@@ -957,11 +1167,13 @@ io.on('connection', (socket) => {
+     if (!payload || typeof payload !== 'object') return;
+     const { roomName, identity, isMobile } = payload;
+     if (!roomName || !identity || socketToSession.has(socket.id)) return;
+-    let role;
++    let role, sub = null;
+     try {
+       const claims = await new TokenVerifier(LIVEKIT_API_KEY, LIVEKIT_API_SECRET).verify(payload.token);
+       if (claims.sub !== identity || claims.video?.room !== roomName || !claims.video?.roomJoin) return;
+-      role = JSON.parse(claims.metadata || '{}').role;
++      const meta = JSON.parse(claims.metadata || '{}');
++      role = meta.role;
++      sub = typeof meta.sub === 'string' ? meta.sub : null;   // v1.8: Aushadhi pseudonym, when joined with a ticket
+     } catch { return; }
+     if (!socket.connected || socketToSession.has(socket.id)) return;
+ 
+@@ -972,8 +1184,12 @@ io.on('connection', (socket) => {
+       isMobile: Boolean(isMobile),
+       joinedAt: Date.now(),
+       hiddenSince: null,
++      sub,
+     };
+     socketToSession.set(socket.id, session);
++    // The pseudonym never leaves the server — it only tells two students
++    // with the same display name apart (identityForTicket).
++    const { sub: _sub, ...publicSession } = session;
+ 
+     socket.join(roomName);
+     incrementRoomCount(roomName);
+@@ -992,12 +1208,12 @@ io.on('connection', (socket) => {
+ 
+     io.to(ADMIN_ROOM).emit('session:join', {
+       socketId: socket.id,
+-      ...session,
++      ...publicSession,
+     });
+     // Keep the instructor's in-class strip up to date too.
+     emitTelemetry(roomName, 'session:join', {
+       socketId: socket.id,
+-      ...session,
++      ...publicSession,
+     });
+   });
+ 
+@@ -1476,6 +1692,7 @@ if (require.main === module) {
+     console.log(`  Instructor code: ${instructorCodeDigest ? 'required (set)' : 'NOT SET — instructor joining disabled'}`);
+     console.log(`  CORS origin:    ${CORS_ORIGINS === '*' ? '*' : CORS_ORIGINS.join(', ')}`);
+     console.log(`  Admin auth:     ${ADMIN_AUTH_SOURCE === 'none' ? 'DISABLED (set ADMIN_PASSWORD_HASH)' : 'enabled (' + ADMIN_AUTH_SOURCE + ')'}`);
++    console.log(`  Aushadhi embed: ${AUSHADHI_TICKET_SECRET ? (AUSHADHI_ORIGINS.length ? 'on — framed by ' + AUSHADHI_ORIGINS.join(', ') : 'ticket secret set, no AUSHADHI_ORIGINS (not embeddable)') : 'off'}${REQUIRE_AUSHADHI_TICKET && AUSHADHI_TICKET_SECRET ? ' · students must join with an Aushadhi ticket' : ''}`);
+     if (!useTls) {
+       console.log('  TLS:            off (set TLS_CERT + TLS_KEY for https)');
+     }
+diff --git a/test.sh b/test.sh
+index 3448478..4bd2eed 100755
+--- a/test.sh
++++ b/test.sh
+@@ -12,6 +12,7 @@ PORT="${1:-3100}"
+ BASE="http://localhost:${PORT}"
+ ADMIN_PASSWORD="test-admin-password-123"
+ ADMIN_HASH="$(printf '%s' "$ADMIN_PASSWORD" | sha256sum | awk '{print $1}')"
++TICKET_SECRET="test-aushadhi-ticket-secret-32-chars"
+ 
+ PASS=0
+ FAIL=0
+@@ -27,6 +28,8 @@ ADMIN_JWT_SECRET="test-jwt-secret-at-least-32-chars-long" \
+ INSTRUCTOR_CODE="test-instructor-code" \
+ REQUIRE_INSTRUCTOR_START="false" \
+ CORS_ORIGIN="*" \
++AUSHADHI_ORIGINS="https://aushadhi.cprecnepal.org.np" \
++AUSHADHI_TICKET_SECRET="${TICKET_SECRET}" \
+ NODE_ENV="development" \
+ PORT="${PORT}" \
+ node server.js > /tmp/livestream-test.log 2>&1 &
+@@ -257,6 +260,16 @@ else
+   bad "Socket flow suite failed (see output above)"
+ fi
+ 
++# 16b. Without AUSHADHI_ORIGINS the classroom stays same-origin only
++GATE_XFO="$(curl -s -I "${GATE_BASE}/" | grep -i '^x-frame-options' || true)"
++GATE_CSP="$(curl -s -I "${GATE_BASE}/" | grep -i 'content-security-policy' || true)"
++if printf '%s' "${GATE_XFO}" | grep -qi 'sameorigin' \
++   && printf '%s' "${GATE_CSP}" | grep -q "frame-ancestors 'self';"; then
++  ok "No AUSHADHI_ORIGINS → X-Frame-Options SAMEORIGIN + frame-ancestors 'self'"
++else
++  bad "Default framing headers unexpected — xfo[${GATE_XFO}] csp[${GATE_CSP}]"
++fi
++
+ kill "${GATE_PID}" 2>/dev/null || true
+ wait "${GATE_PID}" 2>/dev/null || true
+ 
+@@ -271,6 +284,82 @@ else
+   bad "Cache-Control missing — js[${CC_JS}] html[${CC_HTML}]"
+ fi
+ 
++# 18. Aushadhi embed: frame-ancestors allows the hub, X-Frame-Options is gone
++EMBED_CSP="$(curl -s -I "${BASE}/" | grep -i 'content-security-policy' || true)"
++EMBED_XFO="$(curl -s -I "${BASE}/" | grep -i '^x-frame-options' || true)"
++if printf '%s' "${EMBED_CSP}" | grep -q "frame-ancestors 'self' https://aushadhi.cprecnepal.org.np" \
++   && [ -z "${EMBED_XFO}" ]; then
++  ok "Aushadhi may frame the classroom (frame-ancestors), no X-Frame-Options"
++else
++  bad "Embed headers unexpected — xfo[${EMBED_XFO}] csp[${EMBED_CSP}]"
++fi
++
++# 19. /api/config lists the embed origin; the student UI ships the handshake
++CFG2="$(curl -s "${BASE}/api/config")"
++STUDENT_JS2="$(curl -s "${BASE}/js/student.js")"
++if printf '%s' "${CFG2}" | grep -q '"origins":\["https://aushadhi.cprecnepal.org.np"\]' \
++   && printf '%s' "${STUDENT_JS2}" | grep -q "aushadhi-live" \
++   && printf '%s' "${STUDENT_JS2}" | grep -q "/api/token/aushadhi"; then
++  ok "/api/config lists the Aushadhi origin; student UI has the ticket handshake"
++else
++  bad "Embed config/UI missing — ${CFG2}"
++fi
++
++# 20. Upcoming classes list (public, counts only)
++UPCOMING="$(curl -s "${BASE}/api/classes/upcoming")"
++if printf '%s' "${UPCOMING}" | grep -q '"room":"smoke-test-class"' \
++   && printf '%s' "${UPCOMING}" | grep -q '"status":"upcoming"'; then
++  ok "GET /api/classes/upcoming → scheduled classes, soonest first"
++else
++  bad "Upcoming classes unexpected — ${UPCOMING}"
++fi
++
++# 21. Ticket joins: validation, single use, same-name students
++if PORT="${PORT}" AUSHADHI_TICKET_SECRET="${TICKET_SECRET}" node tests/aushadhi-ticket.js; then
++  ok "Aushadhi ticket suite (validation, single use, same-name students)"
++else
++  bad "Aushadhi ticket suite failed (see output above)"
++fi
++
++# 22. REQUIRE_AUSHADHI_TICKET=true: typed student joins are refused;
++#     tickets and instructors still work
++AUSH_PORT=$((PORT + 2))
++AUSH_BASE="http://localhost:${AUSH_PORT}"
++REQUIRE_AUSHADHI_TICKET="true" \
++AUSHADHI_TICKET_SECRET="${TICKET_SECRET}" \
++INSTRUCTOR_CODE="test-instructor-code" \
++REQUIRE_INSTRUCTOR_START="false" \
++LIVEKIT_URL="wss://test.livekit.cloud" \
++LIVEKIT_API_KEY="test-key" \
++LIVEKIT_API_SECRET="test-secret" \
++ADMIN_PASSWORD_HASH="${ADMIN_HASH}" \
++ADMIN_JWT_SECRET="test-jwt-secret-at-least-32-chars-long" \
++CORS_ORIGIN="*" \
++NODE_ENV="development" \
++PORT="${AUSH_PORT}" \
++node server.js > /tmp/livestream-aushadhi-test.log 2>&1 &
++AUSH_PID=$!
++for i in $(seq 1 20); do
++  if curl -s -o /dev/null "${AUSH_BASE}/health"; then break; fi
++  sleep 0.5
++done
++
++A_ONLY="$(curl -s -X POST -H 'Content-Type: application/json' \
++  -d '{"roomName":"aush-room","identity":"stu","role":"student"}' "${AUSH_BASE}/api/token")"
++A_INST="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
++  -d '{"roomName":"aush-room","identity":"teach","role":"instructor","code":"test-instructor-code"}' "${AUSH_BASE}/api/token")"
++A_TICKET="$(node tests/mint-ticket.js "${TICKET_SECRET}" bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb "Sita Gurung" aush-room)"
++A_TICKET_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
++  -d "{\"ticket\":\"${A_TICKET}\"}" "${AUSH_BASE}/api/token/aushadhi")"
++if printf '%s' "${A_ONLY}" | grep -q '"code":"AUSHADHI_ONLY"' \
++   && [ "${A_INST}" = "200" ] && [ "${A_TICKET_CODE}" = "200" ]; then
++  ok "REQUIRE_AUSHADHI_TICKET: typed student → 403, instructor → 200, ticket → 200"
++else
++  bad "Aushadhi-only mode unexpected — typed[${A_ONLY}] instructor=${A_INST} ticket=${A_TICKET_CODE}"
++fi
++kill "${AUSH_PID}" 2>/dev/null || true
++wait "${AUSH_PID}" 2>/dev/null || true
++
+ echo ""
+ if node tests/popups.js; then
+   ok "Personal notification popup controller"
+diff --git a/tests/aushadhi-ticket.js b/tests/aushadhi-ticket.js
+new file mode 100644
+index 0000000..df2546b
+--- /dev/null
++++ b/tests/aushadhi-ticket.js
+@@ -0,0 +1,126 @@
++/**
++ * Aushadhi ticket joins — several students with the same display name.
++ *
++ * Run: node tests/aushadhi-ticket.js
++ * (server must be on PORT, default 3100, started with AUSHADHI_TICKET_SECRET
++ * set and REQUIRE_INSTRUCTOR_START=false — test.sh does this)
++ *
++ * Exits 0 when all assertions pass, 1 otherwise.
++ */
++'use strict';
++
++const path = require('path');
++const crypto = require('crypto');
++const { io } = require(path.join(__dirname, '..', 'node_modules', 'socket.io-client'));
++
++const PORT = process.env.PORT || 3100;
++const BASE = `http://localhost:${PORT}`;
++const SECRET = process.env.AUSHADHI_TICKET_SECRET || 'test-aushadhi-ticket-secret-32-chars';
++
++const results = [];
++const check = (name, cond) => results.push([name, !!cond]);
++const waitFor = (ms) => new Promise((r) => setTimeout(r, ms));
++
++function mint(sub, name, room, ttl = 120) {
++  const now = Math.floor(Date.now() / 1000);
++  const payload = { iss: 'aushadhi', aud: 'livestream', sub, name, room, iat: now, exp: now + ttl, jti: crypto.randomBytes(12).toString('hex') };
++  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
++  return `${body}.${crypto.createHmac('sha256', SECRET).update(body).digest('base64url')}`;
++}
++
++async function joinWithTicket(ticket, extra = {}) {
++  const res = await fetch(BASE + '/api/token/aushadhi', {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify({ ticket, ...extra }),
++  });
++  return { status: res.status, data: await res.json().catch(() => ({})) };
++}
++
++async function openSession(session) {
++  const socket = io(BASE, { transports: ['websocket'] });
++  await new Promise((resolve, reject) => {
++    socket.on('connect', resolve);
++    socket.on('connect_error', reject);
++  });
++  socket.emit('session:join', {
++    roomName: session.roomName,
++    identity: session.identity,
++    isMobile: false,
++    token: session.token,
++  });
++  await waitFor(250);
++  return socket;
++}
++
++async function main() {
++  const room = 'aushadhi-room-' + Date.now();
++  const NAME = 'Aarav Sharma';
++
++  const none = await joinWithTicket('');
++  check('no ticket → 400', none.status === 400);
++  const malformed = await joinWithTicket('not-a-ticket');
++  check('malformed ticket → 400', malformed.status === 400);
++  const wrongSecret = await (async () => {
++    const now = Math.floor(Date.now() / 1000);
++    const payload = { iss: 'aushadhi', aud: 'livestream', sub: 'a'.repeat(32), name: NAME, room, iat: now, exp: now + 120, jti: crypto.randomBytes(12).toString('hex') };
++    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
++    return joinWithTicket(`${body}.${crypto.createHmac('sha256', 'the-wrong-secret').update(body).digest('base64url')}`);
++  })();
++  check('a ticket signed with another secret → 401', wrongSecret.status === 401);
++
++  const ticketA = mint('a'.repeat(32), NAME, room);
++  const a = await joinWithTicket(ticketA);
++  check('ticket join → 200, student, name and room from the ticket',
++    a.status === 200 && a.data.identity === NAME && a.data.role === 'student' && a.data.roomName === room && !!a.data.token);
++
++  const replay = await joinWithTicket(ticketA);
++  check('a ticket can be used once (replay → 401)', replay.status === 401);
++
++  const wrongRoom = await joinWithTicket(mint('a'.repeat(32), NAME, room), { roomName: 'somewhere-else' });
++  check('the room comes from the ticket, not the request body', wrongRoom.status === 200 && wrongRoom.data.roomName === room);
++
++  const b = await joinWithTicket(mint('b'.repeat(32), NAME, room));
++  check('a second student with the same name gets " (2)" (held from token time)', b.status === 200 && b.data.identity === NAME + ' (2)');
++
++  // Register both in the room the way the classroom does, then add more.
++  const sockets = [await openSession(a.data), await openSession(b.data)];
++
++  const c = await joinWithTicket(mint('c'.repeat(32), NAME, room));
++  check('a third student with the same name gets " (3)"', c.status === 200 && c.data.identity === NAME + ' (3)');
++
++  const aAgain = await joinWithTicket(mint('a'.repeat(32), NAME, room));
++  check('the same student coming back keeps the plain name', aAgain.status === 200 && aAgain.data.identity === NAME);
++
++  const other = await joinWithTicket(mint('d'.repeat(32), 'Sita Gurung', room));
++  check('a different name is left alone', other.status === 200 && other.data.identity === 'Sita Gurung');
++
++  const tamperedTicket = mint('e'.repeat(32), 'Someone Else', room);
++  const cut = tamperedTicket.indexOf('.') + 11;
++  const tampered = tamperedTicket.slice(0, cut) + (tamperedTicket[cut] === 'A' ? 'B' : 'A') + tamperedTicket.slice(cut + 1);
++  const tamperedRes = await joinWithTicket(tampered);
++  check('a tampered ticket → 401', tamperedRes.status === 401);
++
++  const expired = await joinWithTicket(mint('f'.repeat(32), NAME, room, -120));
++  check('an expired ticket → 401', expired.status === 401);
++
++  const wrongAudience = await (async () => {
++    const now = Math.floor(Date.now() / 1000);
++    const payload = { iss: 'aushadhi', aud: 'somewhere-else', sub: 'a'.repeat(32), name: NAME, room, iat: now, exp: now + 120, jti: crypto.randomBytes(12).toString('hex') };
++    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
++    return joinWithTicket(`${body}.${crypto.createHmac('sha256', SECRET).update(body).digest('base64url')}`);
++  })();
++  check('a ticket for another audience → 401', wrongAudience.status === 401);
++
++  sockets.forEach((s) => s.disconnect());
++
++  const failed = results.filter(([, ok]) => !ok);
++  results.forEach(([name, ok]) => console.log(`  ${ok ? '✓' : '✗'} ${name}`));
++  console.log(`\nAushadhi ticket tests: ${results.length - failed.length} passed, ${failed.length} failed`);
++  process.exit(failed.length ? 1 : 0);
++}
++
++main().catch((err) => {
++  console.error(err);
++  process.exit(1);
++});
+diff --git a/tests/mint-ticket.js b/tests/mint-ticket.js
+new file mode 100644
+index 0000000..5f9ca18
+--- /dev/null
++++ b/tests/mint-ticket.js
+@@ -0,0 +1,25 @@
++#!/usr/bin/env node
++/**
++ * Mint an Aushadhi-style ticket for the smoke test.
++ *
++ * Same format as the Aushadhi Cloudflare Worker:
++ *   base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, payload))
++ *
++ * Usage:
++ *   node tests/mint-ticket.js <secret> <sub> <name> <room> [ttlSeconds] [jti]
++ */
++'use strict';
++
++const crypto = require('crypto');
++
++const [secret, sub, name, room, ttl = '120', jti = crypto.randomBytes(12).toString('hex')] = process.argv.slice(2);
++if (!secret || !sub || !name || !room) {
++  console.error('usage: node tests/mint-ticket.js <secret> <sub> <name> <room> [ttlSeconds] [jti]');
++  process.exit(2);
++}
++
++const now = Math.floor(Date.now() / 1000);
++const payload = { iss: 'aushadhi', aud: 'livestream', sub, name, room, iat: now, exp: now + Number(ttl), jti };
++const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
++const signature = crypto.createHmac('sha256', secret).update(body).digest('base64url');
++process.stdout.write(`${body}.${signature}`);

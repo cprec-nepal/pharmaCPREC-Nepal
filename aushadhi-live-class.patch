@@ -1,0 +1,1112 @@
+diff --git a/.dev.vars.example b/.dev.vars.example
+index 34cc2ba..e9efecb 100644
+--- a/.dev.vars.example
++++ b/.dev.vars.example
+@@ -9,3 +9,12 @@
+ # Leave it unset to use the built-in FALLBACK_UPSTREAM in worker/worker.js.
+ 
+ UPSTREAM_URL=https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec
++
++# ── Live Class (v3.87) ────────────────────────────────────────────────────
++# Shared secret for the join tickets the Worker mints for the classroom at
++# livestream.cprecnepal.org.np. The classroom verifies them with the same
++# value in its own AUSHADHI_TICKET_SECRET. Generate one with:
++#   openssl rand -hex 32
++# Without it, /class still works as a guest page (CLASS_ACCESS=everyone) but
++# students are not signed in automatically.
++LIVESTREAM_TICKET_SECRET=
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index c02c599..29ee659 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -62,6 +62,8 @@ jobs:
+         run: node tests/live-client.e2e.cjs
+       - name: Google sign-in (v3.83)
+         run: node tests/google-login.e2e.cjs
++      - name: Live Class page (v3.87)
++        run: node tests/live-class.e2e.cjs
+       - name: Authenticator QR
+         run: node tests/qr.test.cjs
+       - name: Cloudflare Worker
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2c6860e..3ec841c 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
+ Full engineering detail for every release lives in the change log table at the
+ end of [`SOP.md`](SOP.md).
+ 
++## v3.87 — 2026-12-13 · Live Class
++
++- **New page: Live Class (`/class`, menu → Live Class).** The CPREC Nepal classroom at `livestream.cprecnepal.org.np` now opens inside Aushadhi. Students see the scheduled classes, press **Join now**, and are in — signed-in students join with their own Aushadhi name and nothing to type.
++- **Room codes.** A student can also type the room code an instructor gave them, and `/class?room=<code>` opens a room directly.
++- **Waiting for the instructor.** If the class has not started, the page says so and keeps trying every 30 seconds.
++- **Who may join** is one setting (`CLASS_ACCESS` in `wrangler.toml`): `everyone` (default — visitors can join by typing a name), `signedin`, or `premium` (the same access code as Live Quiz).
++- **Private by design.** Only the display name and a pseudonym (a hash of the email) are sent to the classroom — never the email, phone number or college. The join ticket lasts 2 minutes, works for one room, and can be used once.
++- **Not set up yet?** Until the shared secret is set on both sides, `/class` still works: students type their name in the classroom as before. Setup steps are in SOP-28 and `CLOUDFLARE-DEPLOY.md`.
++- Instructors host from the classroom site as before.
++
+ ## v3.86 — 2026-12-11 · Two Facebook posts a day (#N.1 and #N.2)
+ 
+ - **The "Question of the Day" now posts twice a day** — morning **07:00 NPT** (`#N.1`) and evening **17:00 NPT** (`#N.2`) — instead of once. Both are run by the same *Daily Facebook post* workflow (two crons; the slot is chosen from the cron, or set with the **Slot** input on a manual run).
+diff --git a/CLOUDFLARE-DEPLOY.md b/CLOUDFLARE-DEPLOY.md
+index 44ea347..1d76067 100644
+--- a/CLOUDFLARE-DEPLOY.md
++++ b/CLOUDFLARE-DEPLOY.md
+@@ -10,6 +10,7 @@ What the Worker does (see `worker/worker.js`):
+ | Request | Handled by |
+ | --- | --- |
+ | `/live/*` | LiveRoom Durable Object (real-time quiz) |
++| `/class/config`, `/class/classes`, `/class/ticket` | Live Class (v3.87): settings, scheduled classes, join tickets for the classroom at livestream.cprecnepal.org.np |
+ | Static files (css/js/images, `live-quiz.html`, legal/stub pages, `manifest`, `sw.js`, `vendor/*`, `assets/*`, `*.xlsx`) | bundled **Static Assets** (served by the Worker) |
+ | `/`, app routes like `/login`, and `/index.html` | bundled app shell |
+ | `/api` | proxied to the Apps Script web app |
+@@ -46,6 +47,19 @@ If you skip this, `worker/worker.js` uses its built-in `FALLBACK_UPSTREAM`.
+ wrangler deploy
+ ```
+ 
++## 2b. Live Class (v3.87) — one-time secret
++
++`/class` embeds the CPREC Nepal classroom (`livestream.cprecnepal.org.np`) and signs students in with a short-lived ticket. Both sides must share one secret:
++
++```bash
++openssl rand -hex 32                           # copy the output
++wrangler secret put LIVESTREAM_TICKET_SECRET   # paste it here
++```
++
++Put the **same** value in the classroom server's `.env` as `AUSHADHI_TICKET_SECRET`, next to `AUSHADHI_ORIGINS=https://aushadhi.cprecnepal.org.np`, and restart it (classroom repo `cprec-nepal/livestream`, v1.8+; see its README, "Aushadhi License Hub integration"). Without the secret, `/class` still works as a guest page — students type their name in the classroom.
++
++Non-secret settings live in `wrangler.toml` under `[vars]`: `LIVESTREAM_ORIGIN`, `CLASS_ACCESS` (`everyone` | `signedin` | `premium`) and `CLASS_DEFAULT_ROOM`.
++
+ `wrangler.toml` declares:
+ 
+ - `[assets]` → uploads the repo (minus `.assetsignore`) as Static Assets.
+@@ -70,6 +84,7 @@ wrangler deploy
+ - `https://aushadhi.cprecnepal.org.np/` loads the app; sign-in works
+   (the same-origin `/api` proxy works correctly).
+ - `https://aushadhi.cprecnepal.org.np/live-quiz` loads the standalone quiz SPA.
++- `https://aushadhi.cprecnepal.org.np/class` lists the scheduled classes; a signed-in student joins with their own name.
+ - Create a live quiz → `wss://aushadhi.cprecnepal.org.np/live/ws` connects.
+ - `https://aushadhi.cprecnepal.org.np/robots.txt` and `…/sitemap.xml` serve.
+ - Dev sanity check locally: `wrangler dev` (uses `.dev.vars` if present).
+diff --git a/SOP.md b/SOP.md
+index 035a368..ba36f01 100644
+--- a/SOP.md
++++ b/SOP.md
+@@ -622,6 +622,36 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs`
+ - For a special day, add a dated question to `social/daily-questions.json` (`social/README.md`). It is public, so never put premium questions there.
+ - Preview a day locally: `npm i --no-save puppeteer-core && node tools/daily-post.mjs --date 2026-12-25` (needs Chrome; output goes to `daily-post/`).
+ 
++### SOP-28 — Live Class (CPREC Nepal classroom, v3.87)
++
++**What it is:** `/class` on Aushadhi embeds the CPREC Nepal classroom (`livestream.cprecnepal.org.np`, repo `cprec-nepal/livestream`) and signs students in automatically. The menu item **Live Class** opens it; `/class?room=<room>` opens a room directly.
++
++**Student:**
++1. Sign in to Aushadhi → menu → **Live Class** (or open `/class`).
++2. Pick a scheduled class (**Join now** / **Open**) or type the room code your instructor gave you.
++3. The classroom opens inside the page and joins you with your Aushadhi name — nothing to type. If the instructor has not started yet, it says so and keeps trying every 30 seconds.
++4. **Leave** returns to the class list. **Open in new tab** opens the classroom site itself (instructors host there).
++
++**Who may join** (`CLASS_ACCESS` in `wrangler.toml`):
++
++| Value | Who |
++|---|---|
++| `everyone` (default) | Signed-in students join with their own name; visitors who are not signed in type a name in the classroom |
++| `signedin` | An Aushadhi account is required |
++| `premium` | An account with Live Quiz access (access code) is required |
++
++**One-time setup (owner):**
++1. Generate a secret: `openssl rand -hex 32`.
++2. Aushadhi Worker: `wrangler secret put LIVESTREAM_TICKET_SECRET` (paste it) → `wrangler deploy`.
++3. Classroom server (`.env`): `AUSHADHI_ORIGINS=https://aushadhi.cprecnepal.org.np` and `AUSHADHI_TICKET_SECRET=<the same secret>` → restart. Add `REQUIRE_AUSHADHI_TICKET=true` to stop students typing names at all.
++4. Check: `/class` lists the scheduled classes, and a signed-in student joins with their own name.
++
++Until steps 2–3 are done, `/class` still works as a guest page (the name is typed in the classroom).
++
++**What is shared:** the student's display name and a pseudonym (a hash of the email) — never the email, phone number or college. The ticket lasts 2 minutes, is for one room, and can be used once.
++
++**Instructors:** host from the classroom site as before (instructor code); the embedded page hides the host controls.
++
+ ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
+ 
+ > **v3.65:**
+@@ -844,3 +874,4 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs`
+ | 3.84 | 2026-12-06 | CPREC Nepal | **Google sign-in on.** OAuth Web client `941488690765-qdp6f6uf1gc5tbpr15lciao1vgsp6kt2.apps.googleusercontent.com` set in `assets/google-login.js` (`GOOGLE_CLIENT_ID`) and `Code.gs` (`GOOGLE_CLIENT_ID_`). Version bump (asset `?v=3.84`, so cached copies without the ID are not served). Tests: backend reads the ID from Code.gs; google-login +1 (17). **Owner:** redeploy Apps Script and authorise `script.external_request`. |
+ | 3.86 | 2026-12-11 | CPREC Nepal | **Daily Facebook post — twice a day (#N.1 + #N.2).** `tools/daily-post.mjs`: two slots per day (morning 07:00 NPT, evening 17:00 NPT), each a different question from the shared NPC pool, labelled `#N.1`/`#N.2`; a continuous answer chain where each post comments the *previous* post's answer. The workflow fires on two crons (or a **Slot** input) and passes `--slot`. `today.json` now holds both slots (`1`/`2`), each with its `q`, `fbPostId`, `postedAt`, `answeredPrev` and `postError`; per-slot downloads `today-1.*`/`today-2.*` added (the latest slot still mirrors to `today.png`/`caption.txt`). Dedup is per slot and per date. SOP-27 updated (v1.3); `docs/SOP-DAILY-FACEBOOK-POST.md`, `docs/FACEBOOK-AUTOPOST.md`, `social/README.md` updated. Tests: `tests/daily-post.test.mjs` (13). |
+ | 3.85 | 2026-12-06 | CPREC Nepal | **Google sign-in → pending (user: "while logging in using google account, it should continue to other flow as pending").** `Code.gs` `googleSignIn`: an unknown email no longer returns `notRegistered`; it files the `PendingRequests` row at once (Location "Google sign-in (email verified by Google)", TermsAccepted `Yes · v… · ISO · continued with Google|ticked box`, referral kept) and returns `requested`. A UrlFetch failure returns `detail`, and a missing permission says the owner must run `authorizeGoogleSignIn`. Also adds the `authorizeGoogleSignIn()` editor helper. `assets/google-login.js`: always sends `register=1` + `termsVersion` (+ `acceptTerms` when ticked on the Register form, + referral), no Terms-box gate, hint under the button, pending shown as info and back to the sign-in form; `notRegistered` is still handled for older backends. Tests: backend 276, google-login 20. |
++| 3.87 | 2026-12-13 | CPREC Nepal | **Live Class — the CPREC Nepal classroom embedded on `/class`; signed-in students auto-join.** `worker/worker.js`: `GET /class/config` (public settings), `GET /class/classes` (server-side read of the classroom's `/api/classes/upcoming`, 30 s edge cache), `POST /class/ticket` (Apps Script session → HMAC-SHA256 ticket: display name + pseudonym `pidOf_`, one room, 2 min, single use; `CLASS_ACCESS` everyone/signedin/premium; 503 until `LIVESTREAM_TICKET_SECRET` is set); the `/class` page gets its own CSP (`frame-src` = classroom) and delegates camera/microphone to that frame only — the app shell keeps them off. New `class.html` + `assets/live-class.js?v=3.87` (class list, room code, iframe, `postMessage` handshake `aushadhi-live`: ready → ticket / guest / ticket-error; status joined / waiting / error / left / ended). `index.html`: menu item **Live Class**; APP_VERSION 3.87 (`?v=` on every asset). Classroom side (`cprec-nepal/livestream` v1.8): `AUSHADHI_ORIGINS` frame-ancestors, `POST /api/token/aushadhi`, `GET /api/classes/upcoming`, embed handshake, same-name students get " (2)". Tests: worker +21, new `tests/live-class.e2e.cjs` (27). **Owner:** set the shared secret on both sides (SOP-28). No Apps Script change. |
+diff --git a/assets/live-class.js b/assets/live-class.js
+new file mode 100644
+index 0000000..4ca392e
+--- /dev/null
++++ b/assets/live-class.js
+@@ -0,0 +1,230 @@
++/* v3.87: Live Class — the CPREC Nepal classroom (livestream.cprecnepal.org.np)
++ * embedded on /class.
++ * Signed-in students get a short-lived ticket from POST /class/ticket and the
++ * classroom joins them with their own name; visitors (CLASS_ACCESS=everyone)
++ * get the classroom's own join form. The ticket never appears in a URL: the
++ * framed classroom asks for it with postMessage and gets it back the same way.
++ * Kept out of index.html (size budget); only runs on our own domain. */
++(function () {
++  if (!/^(aushadhi\.cprecnepal\.org\.np|localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
++  var NS = 'aushadhi-live';
++  var ROOM_RE = /^[^\u0000-\u001f\u007f]{1,128}$/;   // what the classroom itself accepts
++  var $ = function (id) { return document.getElementById(id); };
++  var cfg = null, room = '', heard = false, watchdog = null;
++
++  function creds() {
++    try { return { email: localStorage.getItem('mcq_email') || '', token: localStorage.getItem('mcq_token') || '' }; }
++    catch (e) { return { email: '', token: '' }; }
++  }
++  function setStatus(text, kind) {
++    var p = $('class-status');
++    p.textContent = text;
++    p.className = 'pill' + (kind ? ' ' + kind : '');
++  }
++  function showError(msg) {
++    ['class-error', 'class-stage-error'].forEach(function (id) {
++      var e = $(id);
++      if (!e) return;
++      e.textContent = msg || '';
++      e.hidden = !msg;
++    });
++  }
++  function when(iso) {
++    try { return new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
++    catch (e) { return String(iso); }
++  }
++  function classroomUrl(name, embed) {
++    return cfg.livestreamOrigin + '/?' + (embed ? 'embed=aushadhi&' : '') + 'room=' + encodeURIComponent(name);
++  }
++
++  // ── Classes ──────────────────────────────────────────────────────────────
++  function renderClasses(list, unavailable) {
++    var box = $('class-list');
++    box.textContent = '';
++    var rows = list.slice();
++    if (cfg.defaultRoom && !rows.some(function (c) { return c.room === cfg.defaultRoom; })) {
++      rows.unshift({ title: 'Live class room', room: cfg.defaultRoom, status: 'upcoming', startAt: '', durationMin: 0 });
++    }
++    if (!rows.length) {
++      var p = document.createElement('p');
++      p.className = 'muted';
++      p.textContent = unavailable
++        ? 'The classroom could not be reached right now. You can still open a room code below.'
++        : 'No classes are scheduled right now. If your instructor gave you a room code, enter it below.';
++      box.appendChild(p);
++      return;
++    }
++    rows.forEach(function (c) {
++      var row = document.createElement('div');
++      row.className = 'cls' + (c.status === 'live' ? ' live' : '');
++      var info = document.createElement('div');
++      info.className = 'cls-info';
++      var title = document.createElement('div');
++      title.className = 'cls-title';
++      title.textContent = c.title;
++      var badge = document.createElement('span');
++      badge.className = 'badge' + (c.status === 'live' ? ' live' : '');
++      badge.textContent = c.status === 'live' ? '● Live now' : 'Upcoming';
++      title.appendChild(badge);
++      var meta = document.createElement('div');
++      meta.className = 'muted';
++      meta.textContent = (c.startAt ? 'Starts ' + when(c.startAt) + (c.durationMin ? ' · ' + c.durationMin + ' min' : '') + ' · ' : '') + 'room ' + c.room;
++      info.appendChild(title);
++      info.appendChild(meta);
++      var btn = document.createElement('button');
++      btn.type = 'button';
++      btn.className = 'btn' + (c.status === 'live' ? ' primary' : '');
++      btn.textContent = c.status === 'live' ? 'Join now' : 'Open';
++      btn.addEventListener('click', function () { openRoom(c.room); });
++      row.appendChild(info);
++      row.appendChild(btn);
++      box.appendChild(row);
++    });
++  }
++  function loadClasses() {
++    return fetch('/class/classes', { cache: 'no-store' })
++      .then(function (r) { return r.ok ? r.json() : { classes: [], unavailable: true }; })
++      .then(function (j) { renderClasses(Array.isArray(j.classes) ? j.classes : [], !!j.unavailable); })
++      .catch(function () { renderClasses([], true); });
++  }
++
++  // ── Ticket ───────────────────────────────────────────────────────────────
++  // Resolves with { ticket, room, name } | { guest: true } | { error }.
++  function getTicket(want) {
++    if (!cfg.sso) return Promise.resolve({ guest: cfg.access === 'everyone' });
++    var c = creds();
++    if (!c.email || !c.token) {
++      return Promise.resolve(cfg.access === 'everyone'
++        ? { guest: true }
++        : { error: 'Sign in to Aushadhi to join the live class.', code: 'SIGN_IN' });
++    }
++    return fetch('/class/ticket', {
++      method: 'POST',
++      headers: { 'content-type': 'text/plain' },   // text/plain: no CORS preflight, same as /live/ws/manage
++      body: JSON.stringify({ email: c.email, token: c.token, room: want }),
++    })
++      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
++      .then(function (res) {
++        if (res.status === 200 && res.j.ticket) return { ticket: res.j.ticket, room: res.j.room, name: res.j.name };
++        if (res.status === 401) {
++          return cfg.access === 'everyone'
++            ? { guest: true, signedOut: true }
++            : { error: res.j.sessionExpired ? 'Your session has expired — sign in again to join.' : (res.j.error || 'Sign in to Aushadhi to join the live class.'), code: 'SIGN_IN' };
++        }
++        return { error: res.j.error || 'Could not get a class ticket.', code: res.j.code };
++      })
++      .catch(function () { return { error: 'Could not reach Aushadhi — please try again.' }; });
++  }
++  function replyTo(want, id, reply) {
++    var out = { ns: NS, id: id, room: want };
++    if (reply.ticket) { out.type = 'ticket'; out.ticket = reply.ticket; }
++    else if (reply.guest) {
++      out.type = 'guest';
++      setStatus(reply.signedOut ? 'Not signed in — enter your name to join' : 'Enter your name to join', 'warn');
++    } else {
++      // Nothing to join with: back to the class list with the reason.
++      leave();
++      setStatus('Cannot join', 'err');
++      showError(reply.error);
++      return;
++    }
++    try { $('class-frame').contentWindow.postMessage(out, cfg.livestreamOrigin); } catch (e) {}
++  }
++
++  // ── Classroom frame ──────────────────────────────────────────────────────
++  function openRoom(name) {
++    if (!cfg) return;
++    if (!ROOM_RE.test(name)) { showError('Enter a room code of up to 128 characters.'); return; }
++    var c = creds();
++    if ((!c.email || !c.token) && cfg.access !== 'everyone') { showError('Sign in to Aushadhi to join the live class.'); return; }
++    showError('');
++    room = name;
++    $('class-setup').hidden = true;
++    $('class-stage').hidden = false;
++    document.body.classList.add('in-class');
++    $('class-room-name').textContent = name;
++    $('class-identity').textContent = '';
++    $('class-open-tab').href = classroomUrl(name, false);
++    setStatus('Opening ' + name + '…', 'warn');
++    $('class-frame').src = classroomUrl(name, true);
++    // The classroom answers within a moment; if it never does, say so.
++    heard = false;
++    clearTimeout(watchdog);
++    watchdog = setTimeout(function () {
++      if (heard || !room) return;
++      setStatus('The classroom did not answer', 'err');
++      showError('The classroom did not load. Check the Live Class address, or use "Open in new tab".');
++    }, 20000);
++    try { history.replaceState(null, '', '/class?room=' + encodeURIComponent(name)); } catch (e) {}
++  }
++  function leave() {
++    clearTimeout(watchdog);
++    try { $('class-frame').src = 'about:blank'; } catch (e) {}
++    room = '';
++    showError('');
++    document.body.classList.remove('in-class');
++    $('class-stage').hidden = true;
++    $('class-setup').hidden = false;
++    $('class-identity').textContent = '';
++    setStatus('Choose a class', '');
++    try { history.replaceState(null, '', '/class'); } catch (e) {}
++    loadClasses();
++  }
++  function onMessage(ev) {
++    if (!cfg || ev.origin !== cfg.livestreamOrigin) return;
++    var frame = $('class-frame');
++    if (!frame || ev.source !== frame.contentWindow) return;
++    var m = ev.data;
++    if (!m || m.ns !== NS) return;
++    heard = true;
++    clearTimeout(watchdog);
++    if (m.type === 'ready') {
++      // The classroom asks for a ticket for the room it is about to join
++      // (the room in the link, or one the student typed).
++      var want = String(m.room || room || '').trim();
++      if (ROOM_RE.test(want) && want !== room) {
++        room = want;
++        $('class-room-name').textContent = want;
++        $('class-open-tab').href = classroomUrl(want, false);
++        try { history.replaceState(null, '', '/class?room=' + encodeURIComponent(want)); } catch (e) {}
++      }
++      getTicket(want || room).then(function (reply) { replyTo(want || room, m.id, reply); });
++      return;
++    }
++    if (m.type !== 'status') return;
++    if (m.state === 'joined') {
++      setStatus('Live', 'live');
++      $('class-identity').textContent = m.identity ? 'as ' + m.identity : '';
++    } else if (m.state === 'waiting') setStatus('Waiting for the instructor to start…', 'warn');
++    else if (m.state === 'error') { setStatus('Could not join', 'err'); showError(m.message || 'Could not join the class.'); }
++    else if (m.state === 'left') setStatus('Left the class', '');
++    else if (m.state === 'ended') leave();
++  }
++
++  // ── Init ─────────────────────────────────────────────────────────────────
++  $('class-room-form').addEventListener('submit', function (e) {
++    e.preventDefault();
++    openRoom($('class-room').value.trim());
++  });
++  $('class-leave').addEventListener('click', leave);
++  window.addEventListener('message', onMessage);
++
++  fetch('/class/config', { cache: 'no-store' })
++    .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
++    .then(function (j) {
++      cfg = j;
++      var c = creds(), signedIn = !!(c.email && c.token);
++      if (!signedIn && cfg.access !== 'everyone') $('class-intro').textContent = 'Sign in to Aushadhi to join the live class.';
++      else if (!cfg.sso) $('class-intro').textContent = 'Live Class sign-in is not set up yet — you can still join by typing your name in the classroom.';
++      else if (!signedIn) $('class-intro').textContent = 'You are not signed in — join by typing your name, or sign in to join with your own name automatically.';
++      return loadClasses().then(function () {
++        var deep = new URLSearchParams(location.search).get('room');
++        if (deep && ROOM_RE.test(deep.trim())) openRoom(deep.trim());
++      });
++    })
++    .catch(function () {
++      $('class-list').textContent = '';
++      setStatus('Unavailable', 'err');
++      showError('Could not load the live class settings. Please reload the page.');
++    });
++})();
+diff --git a/class.html b/class.html
+new file mode 100644
+index 0000000..3ac0afc
+--- /dev/null
++++ b/class.html
+@@ -0,0 +1,142 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="UTF-8" />
++<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
++<meta name="referrer" content="strict-origin-when-cross-origin" />
++<!-- v3.87: Live Class. The security policy is sent by the Cloudflare Worker
++     (frame-src = the classroom origin, camera/microphone delegated to it). -->
++<meta name="robots" content="noindex" />
++<meta name="description" content="Join the CPREC Nepal live class from Aushadhi License Hub." />
++<title>Live Class | Aushadhi License Hub — CPREC Nepal</title>
++<link rel="icon" href="/favicon.ico" />
++<style>
++  :root {
++    --bg: #f8fafc; --card: #ffffff; --fg: #0f172a; --muted: #475569;
++    --accent: #047857; --accent-strong: #065f46; --border: rgba(15, 23, 42, 0.1);
++    --error: #b91c1c; --warn: #92400e; --live: #b91c1c;
++  }
++  * { box-sizing: border-box; }
++  html, body { height: 100%; }
++  body {
++    margin: 0; min-height: 100dvh; display: flex; flex-direction: column;
++    font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
++    color: var(--fg); line-height: 1.5;
++    background:
++      radial-gradient(60rem 30rem at 0% 0%, rgba(7, 155, 115, 0.10), transparent 60%),
++      radial-gradient(50rem 30rem at 100% 0%, rgba(21, 88, 166, 0.10), transparent 60%),
++      var(--bg);
++  }
++  a { color: var(--accent); }
++  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
++  [hidden] { display: none !important; }
++
++  .top {
++    display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem;
++    background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5;
++  }
++  .brand { display: flex; align-items: center; gap: .5rem; text-decoration: none; color: inherit; font-weight: 700; }
++  .brand img { width: 32px; height: 32px; border-radius: 8px; }
++  .top .title { font-weight: 600; color: var(--muted); }
++  .top .spacer { flex: 1; }
++  .back { font-size: .85rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
++  .pill {
++    display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .2rem .7rem;
++    font-size: .78rem; font-weight: 700; background: #e2e8f0; color: #334155; white-space: nowrap;
++  }
++  .pill.live { background: #fee2e2; color: var(--live); }
++  .pill.live::before { content: ''; width: .5rem; height: .5rem; border-radius: 999px; background: currentColor; }
++  .pill.warn { background: #fef3c7; color: var(--warn); }
++  .pill.err { background: #fee2e2; color: var(--error); }
++
++  main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 72rem; margin: 0 auto; padding: 1rem; min-height: 0; }
++  .card {
++    background: var(--card); border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem;
++    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
++  }
++  h1 { font-size: 1.35rem; margin: 0 0 .35rem; }
++  .muted { color: var(--muted); font-size: .9rem; }
++  .list { display: grid; gap: .6rem; margin: 1rem 0; }
++  .cls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .8rem .9rem; border: 1px solid var(--border); border-radius: .85rem; }
++  .cls.live { border-color: #fca5a5; background: #fef2f2; }
++  .cls-info { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
++  .cls-title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
++  .badge { font-size: .7rem; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; background: #e0f2fe; color: #075985; }
++  .badge.live { background: #fee2e2; color: var(--live); }
++  .btn {
++    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1rem;
++    border: 1px solid #cbd5e1; border-radius: .75rem; background: #fff; color: var(--fg);
++    font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
++  }
++  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
++  .btn.primary:hover { background: var(--accent-strong); }
++  .btn:disabled { opacity: .6; cursor: default; }
++  .room-form label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .35rem; }
++  .row { display: flex; gap: .5rem; flex-wrap: wrap; }
++  input[type="text"] {
++    flex: 1 1 12rem; min-height: 44px; padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: .75rem;
++    font: inherit; background: #fff; color: inherit;
++  }
++  input[type="text"]:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
++  .error { color: var(--error); background: #fef2f2; border: 1px solid #fecaca; border-radius: .75rem; padding: .6rem .8rem; margin-top: .75rem; font-size: .9rem; }
++
++  .stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
++  .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
++  .stage-bar .who { min-width: 0; overflow-wrap: anywhere; }
++  #class-frame { flex: 1; width: 100%; min-height: 70dvh; border: 1px solid var(--border); border-radius: .85rem; background: #070a12; }
++  body.in-class main { padding: .5rem; max-width: none; }
++
++  footer { padding: .75rem 1rem; text-align: center; color: var(--muted); font-size: .78rem; }
++  @media (max-width: 640px) {
++    .top .title { display: none; }
++    .brand span { font-size: .9rem; white-space: nowrap; }
++    main { padding: .75rem; }
++    .card { padding: 1rem; }
++  }
++  @media (max-width: 480px) {
++    .brand span { display: none; }   /* logo only — the status and Dashboard link need the room */
++  }
++</style>
++</head>
++<body>
++<!--email_off-->
++  <header class="top">
++    <a class="brand" href="/dashboard" aria-label="Aushadhi License Hub"><img src="/assets/logo-512.png" alt="" /><span>Aushadhi License Hub</span></a>
++    <span class="title">Live Class</span>
++    <span class="spacer"></span>
++    <span id="class-status" class="pill" role="status" aria-live="polite">Choose a class</span>
++    <a class="back" href="/dashboard">← Dashboard</a>
++  </header>
++
++  <main>
++    <section id="class-setup" class="card" aria-labelledby="class-heading">
++      <h1 id="class-heading">Live Class</h1>
++      <p id="class-intro" class="muted">Live sessions with CPREC Nepal. Signed-in students join with their own name — nothing to type.</p>
++      <div id="class-list" class="list" aria-live="polite"><p class="muted">Loading classes…</p></div>
++      <form id="class-room-form" class="room-form" autocomplete="off" novalidate>
++        <label for="class-room">Have a room code?</label>
++        <div class="row">
++          <input id="class-room" name="room" type="text" maxlength="128" autocapitalize="none" spellcheck="false" placeholder="e.g. aushadhi-live" />
++          <button class="btn" type="submit">Open room</button>
++        </div>
++      </form>
++      <p id="class-error" class="error" role="alert" hidden></p>
++    </section>
++
++    <section id="class-stage" class="stage" hidden aria-label="Live classroom">
++      <div class="stage-bar">
++        <div class="who"><strong id="class-room-name"></strong> <span id="class-identity" class="muted"></span></div>
++        <div class="row">
++          <a id="class-open-tab" class="btn" target="_blank" rel="noopener">Open in new tab</a>
++          <button id="class-leave" class="btn" type="button">Leave</button>
++        </div>
++      </div>
++      <iframe id="class-frame" title="Live classroom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>
++    </section>
++  </main>
++
++  <footer>Live Class is hosted by CPREC Nepal. Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np">support@aushadhi.cprecnepal.org.np</a></footer>
++<!--/email_off-->
++  <script src="/assets/live-class.js?v=3.87" defer></script>
++</body>
++</html>
+diff --git a/index.html b/index.html
+index 082869a..53492e1 100644
+--- a/index.html
++++ b/index.html
+@@ -452,6 +452,11 @@
+               Live Quiz
+               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
+             </a>
++            <!-- v3.87: live class (the CPREC Nepal classroom, embedded on /class) -->
++            <a id="btn-nav-class" href="/class" class="nav-btn">
++              <svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
++              Live Class
++            </a>
+             <button id="btn-nav-admin" onclick="showAdminSub('overview')" class="hidden nav-btn">
+               <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+               Admin
+@@ -1227,7 +1232,7 @@ window.STUDY_RESOURCES = [];
+ 
+     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
+     // in Code.gs and the newest CHANGELOG.md entry.
+-    const APP_VERSION = '3.85';
++    const APP_VERSION = '3.87';
+     // Public contact details for the footer (QA F-12). Fill in what CPREC
+     // Nepal wants published; empty fields are simply not shown.
+     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
+@@ -2769,6 +2774,7 @@ window.STUDY_RESOURCES = [];
+        // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
+        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
+        $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
++       $('btn-nav-class').href = ROUTED ? '/class' : 'https://aushadhi.cprecnepal.org.np/class'; // v3.87
+        $('btn-admin-live').href = (ROUTED ? '/live' : liveBase) + '#host';
+        $('btn-admin-live').onclick = (ev) => { if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); loadLive('#host'); } };
+        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
+@@ -3887,7 +3893,7 @@ window.STUDY_RESOURCES = [];
+     }
+   </script>
+ <!--/email_off-->
+-<script src="assets/live-now.js?v=3.85" defer></script>
+-<script src="assets/google-login.js?v=3.85" defer></script>
++<script src="assets/live-now.js?v=3.87" defer></script>
++<script src="assets/google-login.js?v=3.87" defer></script>
+ </body>
+ </html>
+diff --git a/live-quiz.html b/live-quiz.html
+index 4e5c9af..2cbdf4a 100644
+--- a/live-quiz.html
++++ b/live-quiz.html
+@@ -15,7 +15,7 @@
+ <meta name="robots" content="noindex" />
+ <title>Aushadhi Live Quiz</title>
+ <link rel="icon" href="favicon.ico" />
+-<link rel="stylesheet" href="live-quiz.css?v=3.85" />
++<link rel="stylesheet" href="live-quiz.css?v=3.87" />
+ <style>
+   body { font-family: 'Segoe UI', system-ui, sans-serif; }
+   .brand { background: linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); }
+@@ -143,18 +143,18 @@
+      cached old stylesheet (GitHub Pages lets browsers keep files for 10 min).
+      JSZip (already vendored for the PPTX viewer) unzips .xlsx; xlsx-rows.js reads the sheet;
+      quiz-parser.js turns rows into questions. The host's file never leaves the device. -->
+-<script src="assets/clean-url.js?v=3.85"></script>
+-<script src="assets/live-embed.js?v=3.85"></script>
++<script src="assets/clean-url.js?v=3.87"></script>
++<script src="assets/live-embed.js?v=3.87"></script>
+ <style>/* v3.74 embed mode: inside the dashboard */
+ .embed body{background:transparent!important;min-height:0!important}
+ .embed body>div{max-width:none;margin:0;padding:0 0 4px;min-height:0!important}
+ .embed header img,.embed header .shrink-0>a,.embed footer{display:none!important}
+ .embed header>a{pointer-events:none}
+ </style>
+-<script src="vendor/jszip.min.js?v=3.85" defer></script>
+-<script src="xlsx-rows.js?v=3.85" defer></script>
+-<script src="quiz-parser.js?v=3.85" defer></script>
+-<script src="live-quiz.js?v=3.85" defer></script>
++<script src="vendor/jszip.min.js?v=3.87" defer></script>
++<script src="xlsx-rows.js?v=3.87" defer></script>
++<script src="quiz-parser.js?v=3.87" defer></script>
++<script src="live-quiz.js?v=3.87" defer></script>
+ </head>
+ <body class="page-bg text-slate-800 min-h-screen">
+ <div class="max-w-3xl mx-auto p-4 sm:p-6 min-h-screen flex flex-col">
+diff --git a/tests/README.md b/tests/README.md
+index c344461..48c581e 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -15,6 +15,7 @@ npm i --no-save jsdom && node tests/frontend.e2e.cjs   # index.html: XSS escapin
+ node tests/live-client.e2e.cjs   # live quiz connection (own domain first, workers.dev fallback) + game screens, private board (v3.78), share links, scheduling, upcoming list (v3.79), guest join form + host CSV (v3.80), admins' manage list (v3.81), live/open on the list + dashboard card and menu badge (v3.82)
+ node tests/routes.e2e.cjs   # clean addresses: /login, /dashboard, /history …, admin sub-pages, route pages, service worker, live quiz
+ node tests/google-login.e2e.cjs  # "Continue with Google" (v3.83): button, POST credential, register + Terms, admin second factor, off without a client ID
++node tests/live-class.e2e.cjs   # Live Class page (v3.87): class list, ticket handshake with the framed classroom, guest fallback, access modes
+ node --test tests/daily-post.test.mjs   # daily Facebook post: question rotation, caption, escaping, Graph API upload (mocked)
+ node --test tests/tiktok-post.test.mjs   # TikTok: encrypted login, connect/renew, inbox + direct upload (mocked), never twice a day, 1080×1920 video (needs ffmpeg)
+ ```
+diff --git a/tests/frontend.e2e.cjs b/tests/frontend.e2e.cjs
+index c502209..c1c4fce 100644
+--- a/tests/frontend.e2e.cjs
++++ b/tests/frontend.e2e.cjs
+@@ -57,7 +57,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
+   ok('CSP meta applied on own domain (F-09)', csp && /default-src 'self'/.test(csp.content) && /object-src 'none'/.test(csp.content));
+   ok('referrer policy meta', doc.querySelector('meta[name="referrer"]').content === 'strict-origin-when-cross-origin');
+   const foot = doc.getElementById('site-footer');
+-  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.85') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
++  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.87') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
+   ok('v3.78: footer links our Facebook and TikTok pages (new tab)', !!foot.querySelector('a[href="https://www.facebook.com/share/1ZGyZuxVMQ/"][target="_blank"][rel~="noopener"]') && !!foot.querySelector('a[href="https://www.tiktok.com/@aushadhi_license_hub"][target="_blank"][rel~="noopener"]'));
+   ok('v3.78: structured data lists the social profiles', /"sameAs": \["https:\/\/www\.facebook\.com\/share\/1ZGyZuxVMQ\/", "https:\/\/www\.tiktok\.com\/@aushadhi_license_hub"\]/.test(doc.querySelector('script[type="application/ld+json"]').textContent));
+   ok('storage notice shown then dismissed (F-03)', doc.getElementById('storage-notice').style.display === 'block' && (doc.getElementById('btn-storage-ok').click(), doc.getElementById('storage-notice').style.display === 'none') && w.localStorage.getItem('mcq_notice_ok') === '1');
+@@ -80,7 +80,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
+   doc.getElementById('auth-accept-terms').checked = true;
+   doc.getElementById('btn-auth-action').click(); await sleep(30);
+   const reg = calls.find(c => c.p.type === 'registerUser');
+-  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.85');
++  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.87');
+   ok('referral disclosure shown on register form (F-13)', /credited with your sign-up/.test(doc.getElementById('referral-input-group').textContent));
+   ok('back to login after request: referral + terms block hidden', doc.getElementById('referral-input-group').classList.contains('hidden'));
+   w.eval("state.mode='login'; state.method='password';");
+diff --git a/tests/live-class.e2e.cjs b/tests/live-class.e2e.cjs
+new file mode 100644
+index 0000000..f6e0ab6
+--- /dev/null
++++ b/tests/live-class.e2e.cjs
+@@ -0,0 +1,142 @@
++// v3.87: Live Class page — class list, ticket handshake with the framed
++// classroom (livestream.cprecnepal.org.np), guest fallback, access modes.
++const fs = require('fs');
++const { JSDOM } = require('jsdom');
++const html = fs.readFileSync(__dirname + '/../class.html', 'utf8');
++const script = fs.readFileSync(__dirname + '/../assets/live-class.js', 'utf8');
++const ORIGIN = 'https://livestream.cprecnepal.org.np';
++let n = 0, f = 0;
++const ok = (name, c) => { if (c) { n++; console.log('ok', name); } else { f++; console.log('FAIL', name); } };
++const sleep = ms => new Promise(r => setTimeout(r, ms));
++const CLASSES = [
++  { id: 'c1', title: 'NPC revision', room: 'aushadhi-live', startAt: new Date(Date.now() + 3600000).toISOString(), durationMin: 60, status: 'upcoming' },
++  { id: 'c2', title: 'Live now class', room: 'room-two', startAt: new Date().toISOString(), durationMin: 45, status: 'live' },
++];
++
++function open({ signedIn = true, access = 'everyone', sso = true, ticketStatus = 200, classes = CLASSES, url = 'https://aushadhi.cprecnepal.org.np/class' } = {}) {
++  const calls = [], sent = [];
++  const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
++  const w = dom.window;
++  if (signedIn) { w.localStorage.setItem('mcq_email', 'stu@x.org'); w.localStorage.setItem('mcq_token', 'tok'); }
++  w.fetch = async (u, init) => {
++    calls.push({ u: String(u), init });
++    if (String(u) === '/class/config') return { ok: true, json: async () => ({ enabled: true, access, defaultRoom: '', livestreamOrigin: ORIGIN, sso }) };
++    if (String(u) === '/class/classes') return { ok: true, json: async () => ({ classes }) };
++    if (String(u) === '/class/ticket') {
++      return { status: ticketStatus, json: async () => (ticketStatus === 200
++        ? { ticket: 'TICKET', room: 'aushadhi-live', name: 'Aarav Sharma' }
++        : ticketStatus === 401
++          ? { error: 'Sign-in failed.', code: 'SIGN_IN', sessionExpired: true }
++          : { error: 'Live Class is part of premium access — redeem an access code on your dashboard.', code: 'PREMIUM_REQUIRED' }) };
++    }
++    throw new Error('unexpected fetch ' + u);
++  };
++  const frame = w.document.getElementById('class-frame');
++  w.eval(script);
++  // The classroom's messages; its window is re-stubbed each time because
++  // setting the frame's src gives it a new document (and window) in jsdom.
++  const fromClassroom = (data, origin = ORIGIN) => {
++    const cw = frame.contentWindow;
++    Object.defineProperty(cw, 'postMessage', { value: (msg, target) => sent.push({ msg, target }), configurable: true, writable: true });
++    w.dispatchEvent(new w.MessageEvent('message', { data: Object.assign({ ns: 'aushadhi-live' }, data), origin, source: cw }));
++  };
++  const shown = (id) => !w.document.getElementById(id).hidden;
++  const text = (id) => w.document.getElementById(id).textContent;
++  return { w, calls, sent, frame, fromClassroom, shown, text, dom };
++}
++
++(async () => {
++  // ── signed-in student ────────────────────────────────────────────────────
++  let t = open(); await sleep(30);
++  const listText = t.text('class-list');
++  ok('v3.87: the scheduled classes are listed (title, room, Live now badge)', /NPC revision/.test(listText) && /room aushadhi-live/.test(listText) && /Live now class/.test(listText) && /● Live now/.test(listText) && t.text('class-list').includes('45 min'));
++  ok('v3.87: nothing is framed before a class is chosen', !t.shown('class-stage') && t.shown('class-setup') && !t.frame.getAttribute('src'));
++  const liveBtn = [...t.w.document.querySelectorAll('#class-list .cls')][1].querySelector('button');
++  liveBtn.click(); await sleep(20);
++  ok('v3.87: "Join now" frames the classroom for that room', t.shown('class-stage') && !t.shown('class-setup') && t.frame.getAttribute('src') === ORIGIN + '/?embed=aushadhi&room=room-two' && t.w.location.pathname + t.w.location.search === '/class?room=room-two');
++  ok('v3.87: the frame may use camera, microphone, fullscreen and screen sharing', /camera/.test(t.frame.getAttribute('allow')) && /microphone/.test(t.frame.getAttribute('allow')) && /display-capture/.test(t.frame.getAttribute('allow')));
++  ok('v3.87: "Open in new tab" points at the classroom, not the embed', t.w.document.getElementById('class-open-tab').href === ORIGIN + '/?room=room-two');
++
++  t.fromClassroom({ type: 'ready', id: 7, room: 'room-two' }); await sleep(30);
++  const ticketCall = t.calls.find(c => c.u === '/class/ticket');
++  ok('v3.87: the classroom asks for a ticket → POST /class/ticket with the session and room', !!ticketCall && ticketCall.init.method === 'POST' && ticketCall.init.headers['content-type'] === 'text/plain' && JSON.parse(ticketCall.init.body).email === 'stu@x.org' && JSON.parse(ticketCall.init.body).token === 'tok' && JSON.parse(ticketCall.init.body).room === 'room-two');
++  ok('v3.87: the ticket goes back by postMessage to the classroom origin only', t.sent.length === 1 && t.sent[0].target === ORIGIN && t.sent[0].msg.ns === 'aushadhi-live' && t.sent[0].msg.type === 'ticket' && t.sent[0].msg.ticket === 'TICKET' && t.sent[0].msg.id === 7 && t.sent[0].msg.room === 'room-two');
++
++  t.fromClassroom({ type: 'status', state: 'waiting', room: 'room-two', message: 'not started' }); await sleep(10);
++  ok('v3.87: waiting for the instructor is shown', /Waiting for the instructor/.test(t.text('class-status')));
++  t.fromClassroom({ type: 'status', state: 'joined', room: 'room-two', identity: 'Aarav Sharma' }); await sleep(10);
++  ok('v3.87: joined → Live + the name used in class', t.text('class-status') === 'Live' && t.text('class-identity') === 'as Aarav Sharma');
++
++  const before = t.calls.length;
++  t.fromClassroom({ type: 'ready', id: 8, room: 'room-two' }, 'https://evil.example'); await sleep(20);
++  ok('v3.87: a message from another origin is ignored', t.calls.length === before && t.sent.length === 1);
++  t.w.dispatchEvent(new t.w.MessageEvent('message', { data: { ns: 'aushadhi-live', type: 'ready', id: 9, room: 'room-two' }, origin: ORIGIN, source: t.w }));
++  await sleep(20);
++  ok('v3.87: a message that is not from the frame is ignored', t.calls.length === before && t.sent.length === 1);
++
++  t.w.document.getElementById('class-leave').click(); await sleep(20);
++  ok('v3.87: Leave unloads the classroom and returns to the list', !t.shown('class-stage') && t.shown('class-setup') && t.frame.src === 'about:blank' && t.w.location.pathname === '/class' && t.w.location.search === '');
++
++  // ── room code form ───────────────────────────────────────────────────────
++  const form = t.w.document.getElementById('class-room-form');
++  t.w.document.getElementById('class-room').value = 'x'.repeat(129);
++  form.dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(10);
++  ok('v3.87: an invalid room code is refused', !t.shown('class-stage') && /up to 128 characters/.test(t.text('class-error')) && !t.w.document.getElementById('class-error').hidden);
++  t.w.document.getElementById('class-room').value = 'aushadhi-live';
++  form.dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(10);
++  ok('v3.87: a typed room code opens that room', t.shown('class-stage') && t.frame.getAttribute('src') === ORIGIN + '/?embed=aushadhi&room=aushadhi-live' && t.w.document.getElementById('class-error').hidden);
++
++  // the student types another room inside the classroom → the ticket follows it
++  t.fromClassroom({ type: 'ready', id: 10, room: 'other-room' }); await sleep(30);
++  ok('v3.87: a room typed in the classroom is used for the ticket and shown', JSON.parse(t.calls.at(-1).init.body).room === 'other-room' && t.text('class-room-name') === 'other-room' && t.w.document.getElementById('class-open-tab').href === ORIGIN + '/?room=other-room');
++
++  // ── guest, access = everyone ─────────────────────────────────────────────
++  t = open({ signedIn: false }); await sleep(30);
++  ok('v3.87: a visitor is told they can join by typing a name', /not signed in/.test(t.text('class-intro')));
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  t.fromClassroom({ type: 'ready', id: 1, room: 'aushadhi-live' }); await sleep(20);
++  ok('v3.87: a visitor gets "guest" (no ticket request)', !t.calls.some(c => c.u === '/class/ticket') && t.sent.length === 1 && t.sent[0].msg.type === 'guest' && /name to join/.test(t.text('class-status')));
++
++  // ── guest, access = signedin ─────────────────────────────────────────────
++  t = open({ signedIn: false, access: 'signedin' }); await sleep(30);
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  ok('v3.87: signedin mode — a visitor is asked to sign in, nothing is framed', !t.shown('class-stage') && /Sign in to Aushadhi/.test(t.text('class-error')) && !t.frame.getAttribute('src'));
++
++  // ── premium required ─────────────────────────────────────────────────────
++  t = open({ access: 'premium', ticketStatus: 403 }); await sleep(30);
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  t.fromClassroom({ type: 'ready', id: 1, room: 'aushadhi-live' }); await sleep(30);
++  ok('v3.87: a refused ticket returns to the list with the reason', !t.shown('class-stage') && t.shown('class-setup') && /premium access/.test(t.text('class-error')) && t.frame.src === 'about:blank' && t.sent.length === 0);
++
++  // ── session expired while signed in (access = signedin) ──────────────────
++  t = open({ access: 'signedin', ticketStatus: 401 }); await sleep(30);
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  t.fromClassroom({ type: 'ready', id: 1, room: 'aushadhi-live' }); await sleep(30);
++  ok('v3.87: an expired session is not downgraded to a guest', !t.shown('class-stage') && t.shown('class-setup') && /session has expired/.test(t.text('class-error')) && t.sent.length === 0);
++
++  // ── secret not set up yet ────────────────────────────────────────────────
++  t = open({ sso: false }); await sleep(30);
++  ok('v3.87: without the ticket secret the page says so', /not set up yet/.test(t.text('class-intro')));
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  t.fromClassroom({ type: 'ready', id: 1, room: 'aushadhi-live' }); await sleep(20);
++  ok('v3.87: …and signed-in students fall back to the guest form', !t.calls.some(c => c.u === '/class/ticket') && t.sent[0].msg.type === 'guest');
++
++  // ── instructor ends the class ────────────────────────────────────────────
++  t = open(); await sleep(30);
++  t.w.document.querySelector('#class-list .cls button').click(); await sleep(20);
++  t.fromClassroom({ type: 'status', state: 'ended', room: 'aushadhi-live' }); await sleep(20);
++  ok('v3.87: when the instructor ends the class the student returns to the list', !t.shown('class-stage') && t.shown('class-setup') && t.frame.src === 'about:blank');
++
++  // ── deep link + default room ─────────────────────────────────────────────
++  t = open({ url: 'https://aushadhi.cprecnepal.org.np/class?room=room-two' }); await sleep(40);
++  ok('v3.87: /class?room=… opens that room straight away', t.shown('class-stage') && t.frame.getAttribute('src') === ORIGIN + '/?embed=aushadhi&room=room-two');
++  t = open({ classes: [] }); await sleep(30);
++  ok('v3.87: no classes → the page says so and keeps the room code form', /No classes are scheduled/.test(t.text('class-list')) && t.shown('class-room-form'));
++
++  // ── page safety ──────────────────────────────────────────────────────────
++  ok('v3.87: the page is noindex and carries no inline script', /<meta name="robots" content="noindex"/.test(html) && !/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(html));
++  ok('v3.87: index.html links to the Live Class page from the menu', /<a id="btn-nav-class" href="\/class" class="nav-btn">/.test(fs.readFileSync(__dirname + '/../index.html', 'utf8')));
++
++  console.log(`\n${n} passed, ${f} failed`);
++  process.exit(f ? 1 : 0);
++})().catch(e => { console.error(e); process.exit(1); });
+diff --git a/tests/worker.test.mjs b/tests/worker.test.mjs
+index fe1a904..85fc3fa 100644
+--- a/tests/worker.test.mjs
++++ b/tests/worker.test.mjs
+@@ -1,4 +1,5 @@
+ import { readFileSync } from 'node:fs';
++import { createHmac } from 'node:crypto';
+ 
+ const calls = [];
+ globalThis.fetch = async (u, init) => {
+@@ -24,12 +25,15 @@ const assetFiles = new Map([
+   ['/sw.js', 'sw.js'],
+   ['/manifest.webmanifest', 'manifest.webmanifest'],
+   ['/live-quiz.css', 'live-quiz.css'],
++  ['/class.html', 'class.html'],
++  ['/assets/live-class.js', 'assets/live-class.js'],
+ ]);
+ const htmlAliases = new Map([
+   ['/', '/index.html'],
+   ['/privacy', '/privacy.html'],
+   ['/terms', '/terms.html'],
+   ['/live-quiz', '/live-quiz.html'],
++  ['/class', '/class.html'],
+ ]);
+ const mimeTypes = new Map([
+   ['.html', 'text/html; charset=utf-8'],
+@@ -167,5 +171,77 @@ ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.he
+   const asset = assetCalls.at(-1);
+   ok('Worker passes the release query to the bundled asset', r2.status === 200 && asset.requestPath === '/live-quiz.css?v=' + ver && asset.file === 'live-quiz.css');
+ }
++// v3.87: Live Class — the CPREC Nepal classroom (livestream.cprecnepal.org.np)
++{
++  const SECRET = 'test-ticket-secret-at-least-32-chars';
++  const classEnv = { LIVESTREAM_TICKET_SECRET: SECRET, CLASS_ACCESS: 'everyone', __verifyForTests: async (e, t) => (t !== 'tok-' + e ? { ok: false, message: 'Unauthorized' } : { ok: true, name: 'Aarav  Sharma', liveLocked: e.startsWith('locked') }) };
++  const cf = (path, init, env = classEnv) => workerFetch(new Request('https://aushadhi.cprecnepal.org.np' + path, init), env);
++  let r2 = await cf('/class/config');
++  const cfgj = await r2.json();
++  ok('v3.87 /class/config: public settings, no-store', r2.status === 200 && cfgj.access === 'everyone' && cfgj.livestreamOrigin === 'https://livestream.cprecnepal.org.np' && cfgj.sso === true && r2.headers.get('cache-control') === 'no-store');
++  r2 = await cf('/class/config', undefined, { CLASS_ACCESS: 'nonsense' });
++  ok('v3.87 /class/config: unknown access mode falls back to everyone', (await r2.json()).access === 'everyone');
++
++  const tk = (body, env = classEnv) => cf('/class/ticket', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body) }, env);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' });
++  const tj = await r2.json();
++  const [b64, sig] = String(tj.ticket || '').split('.');
++  const payload = b64 ? JSON.parse(Buffer.from(b64, 'base64url').toString()) : {};
++  ok('v3.87 /class/ticket: signed ticket for the signed-in student (name, pseudonym, room, 2 min)',
++    r2.status === 200 && sig === createHmac('sha256', SECRET).update(b64).digest('base64url') && payload.iss === 'aushadhi' && payload.aud === 'livestream'
++    && payload.room === 'aushadhi-live' && payload.name === 'Aarav Sharma' && /^[a-f0-9]{32}$/.test(payload.sub) && payload.exp - payload.iat === 120
++    && /^[A-Za-z0-9_-]{8,64}$/.test(payload.jti) && !/stu@x\.org/.test(JSON.stringify(payload)) && tj.name === 'Aarav Sharma' && r2.headers.get('cache-control') === 'no-store');
++  const subOf = (j) => JSON.parse(Buffer.from(String(j.ticket).split('.')[0], 'base64url').toString()).sub;
++  const again = await (await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' })).json();
++  const otherStu = await (await tk({ email: 'other@x.org', token: 'tok-other@x.org', room: 'aushadhi-live' })).json();
++  ok('v3.87 /class/ticket: the pseudonym is stable per account and differs between accounts', subOf(again) === payload.sub && subOf(otherStu) !== payload.sub);
++  r2 = await tk({ email: 'stu@x.org', token: 'wrong', room: 'aushadhi-live' });
++  ok('v3.87 /class/ticket: bad session → 401', r2.status === 401);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'bad\u0000room' });
++  ok('v3.87 /class/ticket: control characters in the room → 400', r2.status === 400);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'x'.repeat(129) });
++  ok('v3.87 /class/ticket: a room longer than 128 characters → 400', r2.status === 400);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'NPC revision — set 2' });
++  ok('v3.87 /class/ticket: a room name with spaces and dashes is accepted', r2.status === 200 && (await r2.json()).room === 'NPC revision — set 2');
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org' });
++  ok('v3.87 /class/ticket: no room and no default → 400', r2.status === 400);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org' }, { ...classEnv, CLASS_DEFAULT_ROOM: 'aushadhi-live' });
++  ok('v3.87 /class/ticket: CLASS_DEFAULT_ROOM is used when no room is sent', r2.status === 200 && (await r2.json()).room === 'aushadhi-live');
++  r2 = await tk({ email: 'locked@x.org', token: 'tok-locked@x.org', room: 'aushadhi-live' }, { ...classEnv, CLASS_ACCESS: 'premium' });
++  ok('v3.87 /class/ticket: premium mode refuses a locked account (403)', r2.status === 403 && (await r2.json()).code === 'PREMIUM_REQUIRED');
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' }, { ...classEnv, CLASS_ACCESS: 'premium' });
++  ok('v3.87 /class/ticket: premium mode allows an unlocked account', r2.status === 200);
++  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' }, { LIVESTREAM_TICKET_SECRET: '' });
++  ok('v3.87 /class/ticket: no secret configured → 503', r2.status === 503);
++  r2 = await cf('/class/ticket');
++  ok('v3.87 /class/ticket: GET is not served', r2.status === 405);
++
++  // /class/classes reads the classroom server-side
++  const realFetch = globalThis.fetch;
++  globalThis.fetch = async (u, init) => String(u).startsWith('https://livestream.cprecnepal.org.np/')
++    ? new Response(JSON.stringify({ classes: [
++        { id: 'c1', title: 'NPC revision', room: 'aushadhi-live', startAt: new Date(Date.now() + 3600000).toISOString(), durationMin: 60, status: 'upcoming' },
++        { id: 'c2', title: 'Live now', room: 'room-two', startAt: new Date().toISOString(), durationMin: 45, status: 'live' },
++        { id: 'bad', title: 'x', room: 'room-three', startAt: 'not a date' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
++    : realFetch(u, init);
++  r2 = await cf('/class/classes');
++  const cj = await r2.json();
++  globalThis.fetch = realFetch;
++  ok('v3.87 /class/classes: only well-formed classes, 30 s edge cache', cj.classes.length === 2 && cj.classes[0].room === 'aushadhi-live' && cj.classes[1].status === 'live' && r2.headers.get('cache-control') === 'public, max-age=30');
++  r2 = await cf('/class/classes');
++  ok('v3.87 /class/classes: classroom unreachable → empty list, no-store', (await r2.json()).unavailable === true && r2.headers.get('cache-control') === 'no-store');
++
++  // the page itself
++  r2 = await cf('/class');
++  const classCsp = r2.headers.get('content-security-policy') || '', classPp = r2.headers.get('permissions-policy') || '';
++  ok('v3.87 /class serves class.html with a CSP that frames only the classroom', r2.status === 200 && assetCalls.at(-1).file === 'class.html' && /script-src 'self'/.test(classCsp) && /frame-src https:\/\/livestream\.cprecnepal\.org\.np/.test(classCsp) && /frame-ancestors 'none'/.test(classCsp));
++  ok('v3.87 /class delegates camera + microphone to the classroom only', /camera=\(self "https:\/\/livestream\.cprecnepal\.org\.np"\)/.test(classPp) && /microphone=\(self "https:\/\/livestream\.cprecnepal\.org\.np"\)/.test(classPp));
++  r2 = await cf('/assets/live-class.js');
++  ok('v3.87 the Live Class script is served as JavaScript', r2.status === 200 && /text\/javascript/.test(r2.headers.get('content-type')) && assetCalls.at(-1).file === 'assets/live-class.js');
++  r2 = await cf('/');
++  ok('v3.87 the app shell still has camera and microphone off', r2.status === 200 && /camera=\(\)/.test(r2.headers.get('permissions-policy') || ''));
++  r2 = await cf('/class?room=aushadhi-live');
++  ok('v3.87 /class?room=… is still the page (deep link)', r2.status === 200 && assetCalls.at(-1).file === 'class.html');
++}
+ ok('static files are not fetched from public GitHub', !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
+ process.exit(f ? 1 : 0);
+diff --git a/worker/worker.js b/worker/worker.js
+index 44e4d09..f898aae 100644
+--- a/worker/worker.js
++++ b/worker/worker.js
+@@ -1,5 +1,5 @@
+ /**
+- * Aushadhi License Hub — Cloudflare Worker (v3.36 → v3.86).
++ * Aushadhi License Hub — Cloudflare Worker (v3.36 → v3.87).
+  *
+  * SINGLE ORIGIN FOR THE WHOLE SITE (v3.86)
+  * ─────────────────────────────────────────
+@@ -7,6 +7,8 @@
+  * no GitHub Pages / Cloudflare Pages behind it. Every request is handled here:
+  *
+  *   1. /live/*  → LiveRoom Durable Object (real-time multiplayer quiz).
++ *   1b. /class/config|classes|ticket → Live Class (the CPREC Nepal classroom
++ *      at livestream.cprecnepal.org.np, v3.87); /class is the page itself.
+  *   2. Static assets (css, js, images, the live-quiz / legal / stub pages,
+  *      manifest, sw.js, vendor scripts, xlsx template, …) are served from the
+  *      ASSETS binding. Those files are UPLOADED WITH THE DEPLOYMENT (see the
+@@ -25,7 +27,7 @@
+  * carry Cache-Control: no-store so tokens / personal data are never cached.
+  */
+ 
+-import { LiveRoom, INDEX_NAME, verifySession_ } from './liveroom.mjs';
++import { LiveRoom, INDEX_NAME, verifySession_, pidOf_ } from './liveroom.mjs';
+ // Re-export so wrangler can bind the Durable Object class declared in wrangler.toml.
+ export { LiveRoom };
+ 
+@@ -40,11 +42,11 @@ const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsaf
+ // The service worker's own fetches (network-first, same-origin) are governed by its response CSP.
+ const SW_CSP = "default-src 'none'; connect-src 'self'; script-src 'self'";
+ 
+-function securityHeaders_(headers, csp) {
++function securityHeaders_(headers, csp, permissionsPolicy) {
+   headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
+   headers.set("x-content-type-options", "nosniff");
+   headers.set("referrer-policy", "strict-origin-when-cross-origin");
+-  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
++  headers.set("permissions-policy", permissionsPolicy || "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+   headers.set("x-frame-options", "SAMEORIGIN");
+   headers.set("content-security-policy", csp || APP_CSP);
+   return headers;
+@@ -140,6 +142,120 @@ async function handleLive_(request, env, url) {
+ }
+ // ── end Live Quiz routes ──────────────────────────────────────────────────
+ 
++// ── Live Class (v3.87) ────────────────────────────────────────────────────
++// The CPREC Nepal classroom (livestream.cprecnepal.org.np) embedded on /class.
++//   GET  /class/config  → settings for the page (no secrets)
++//   GET  /class/classes → scheduled classes, read server-side from the classroom
++//   POST /class/ticket  → a short-lived join ticket for a signed-in student
++// The ticket carries a display name and a pseudonym only (never the email);
++// the classroom verifies it with the shared LIVESTREAM_TICKET_SECRET.
++const LIVESTREAM_ORIGIN_DEFAULT = 'https://livestream.cprecnepal.org.np';
++const CLASS_ACCESS_MODES = new Set(['everyone', 'signedin', 'premium']);
++// Room names are the classroom's own (1–128 characters, anything an instructor
++// schedules); only control characters are refused.
++const CLASS_ROOM_RE = /^[^\u0000-\u001f\u007f]{1,128}$/;
++const CLASS_TICKET_TTL_S = 120;
++
++function classConfig_(env) {
++  let origin = LIVESTREAM_ORIGIN_DEFAULT;
++  try { origin = new URL(env.LIVESTREAM_ORIGIN || LIVESTREAM_ORIGIN_DEFAULT).origin; } catch (e) {}
++  const access = String(env.CLASS_ACCESS || 'everyone').toLowerCase();
++  const room = String(env.CLASS_DEFAULT_ROOM || '').trim();
++  return {
++    origin,
++    access: CLASS_ACCESS_MODES.has(access) ? access : 'everyone',
++    defaultRoom: CLASS_ROOM_RE.test(room) ? room : '',
++    sso: !!env.LIVESTREAM_TICKET_SECRET,
++  };
++}
++
++function b64url_(bytes) {
++  let s = '';
++  for (const b of bytes) s += String.fromCharCode(b);
++  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
++}
++
++async function signClassTicket_(secret, payload) {
++  const enc = new TextEncoder();
++  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
++  const body = b64url_(enc.encode(JSON.stringify(payload)));
++  const signature = await crypto.subtle.sign('HMAC', key, enc.encode(body));
++  return body + '.' + b64url_(new Uint8Array(signature));
++}
++
++// The Live Class page: its own script, same-origin API calls, and the
++// classroom as the only frame. Camera/microphone are delegated to that frame
++// only (the rest of the site keeps them switched off).
++function classCsp_(origin) {
++  return `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src ${origin}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
++}
++function classPermissions_(origin) {
++  return `camera=(self "${origin}"), microphone=(self "${origin}"), fullscreen=(self "${origin}"), display-capture=(self "${origin}"), geolocation=(), payment=(), usb=(), interest-cohort=()`;
++}
++
++async function handleClass_(request, env, url) {
++  const path = url.pathname;
++  if (path !== '/class/config' && path !== '/class/classes' && path !== '/class/ticket') return null;
++  const cfg = classConfig_(env);
++  const headers = securityHeaders_(new Headers({ 'content-type': 'application/json; charset=utf-8' }));
++  const out = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers });
++
++  if (path === '/class/config') {
++    if (request.method !== 'GET') return out({ error: 'Method not allowed' }, 405);
++    headers.set('cache-control', 'no-store');
++    return out({ enabled: true, access: cfg.access, defaultRoom: cfg.defaultRoom, livestreamOrigin: cfg.origin, sso: cfg.sso });
++  }
++
++  if (path === '/class/classes') {
++    if (request.method !== 'GET') return out({ error: 'Method not allowed' }, 405);
++    try {
++      const r = await fetch(cfg.origin + '/api/classes/upcoming', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
++      if (!r.ok) throw new Error('classroom answered ' + r.status);
++      const j = await r.json();
++      const classes = (Array.isArray(j.classes) ? j.classes : [])
++        .filter((c) => c && typeof c.title === 'string' && typeof c.room === 'string' && CLASS_ROOM_RE.test(c.room) && !Number.isNaN(Date.parse(c.startAt)))
++        .slice(0, 50)
++        .map((c) => ({
++          id: String(c.id || '').slice(0, 64),
++          title: c.title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120),
++          room: c.room,
++          startAt: new Date(c.startAt).toISOString(),
++          durationMin: Math.max(1, Math.min(600, parseInt(c.durationMin, 10) || 60)),
++          status: c.status === 'live' ? 'live' : 'upcoming',
++        }));
++      headers.set('cache-control', 'public, max-age=30');
++      return out({ classes });
++    } catch (e) {
++      headers.set('cache-control', 'no-store');
++      return out({ classes: [], unavailable: true });
++    }
++  }
++
++  // POST /class/ticket — the body is text/plain JSON, sent by our own page.
++  if (request.method !== 'POST') return out({ error: 'Method not allowed' }, 405);
++  headers.set('cache-control', 'no-store');
++  if (!cfg.sso) return out({ error: 'Live Class sign-in is not set up yet.', code: 'NOT_CONFIGURED' }, 503);
++  let body = {};
++  try { body = JSON.parse((await request.text()).slice(0, 2000)) || {}; } catch (e) {}
++  const email = String(body.email || '').trim().toLowerCase().slice(0, 254), token = String(body.token || '').slice(0, 256);
++  if (!email || !token) return out({ error: 'Sign in to join the live class.', code: 'SIGN_IN' }, 401);
++  const room = String(body.room || cfg.defaultRoom || '').trim();
++  if (!CLASS_ROOM_RE.test(room)) return out({ error: 'Choose a class or enter a valid room code.', code: 'BAD_ROOM' }, 400);
++  const v = await (env.__verifyForTests || ((e, t, wantAdmin) => verifySession_(env, e, t, wantAdmin)))(email, token, false);
++  if (!v || !v.ok) return out({ error: (v && v.message) || 'Sign-in failed.', code: 'SIGN_IN', sessionExpired: !!(v && v.expired) }, 401);
++  if (cfg.access === 'premium' && v.liveLocked) {
++    return out({ error: 'Live Class is part of premium access — redeem an access code on your dashboard.', code: 'PREMIUM_REQUIRED' }, 403);
++  }
++  const now = Math.floor(Date.now() / 1000);
++  const name = String(v.name || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64) || 'Student';
++  const ticket = await signClassTicket_(env.LIVESTREAM_TICKET_SECRET, {
++    iss: 'aushadhi', aud: 'livestream', sub: await pidOf_(email), name, room,
++    iat: now, exp: now + CLASS_TICKET_TTL_S, jti: b64url_(crypto.getRandomValues(new Uint8Array(12))),
++  });
++  return out({ ticket, room, name, expiresAt: (now + CLASS_TICKET_TTL_S) * 1000 });
++}
++// ── end Live Class routes ─────────────────────────────────────────────────
++
+ export default {
+   async fetch(request, env) {
+     const upstream = env.UPSTREAM_URL || FALLBACK_UPSTREAM;
+@@ -153,6 +269,10 @@ export default {
+     const liveResp = await handleLive_(request, env, url);
+     if (liveResp) return liveResp;
+ 
++    // Live Class (v3.87): the page's three JSON endpoints; /class itself is an asset.
++    const classResp = await handleClass_(request, env, url);
++    if (classResp) return classResp;
++
+     // Serve the application shell directly. Proxying Google's HtmlService
+     // wrapper breaks its sandbox bootstrap when its resource URLs are rewritten.
+     // API calls use /api and must bypass the asset binding.
+@@ -180,11 +300,13 @@ export default {
+         if (asset.status < 400) {
+           const headers = new Headers(asset.headers);
+           const p = url.pathname;
++          const isClass = /^\/class(\.html)?\/?$/.test(p);
+           const csp =
+             p === "/live-quiz.html" || p === "/live-quiz" ? LIVE_CSP :
++            isClass ? classCsp_(classConfig_(env).origin) :
+             p === "/sw.js" ? SW_CSP :
+             STATIC_CSP;
+-          securityHeaders_(headers, csp);
++          securityHeaders_(headers, csp, isClass ? classPermissions_(classConfig_(env).origin) : undefined);
+           if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=3600");
+           return new Response(request.method === "HEAD" ? null : asset.body, { status: asset.status, headers });
+         }
+diff --git a/wrangler.toml b/wrangler.toml
+index 27bbd63..5e36775 100644
+--- a/wrangler.toml
++++ b/wrangler.toml
+@@ -7,12 +7,27 @@ workers_dev = true
+ # aushadhi.cprecnepal.org.np must exist and be proxied. Afterwards, disable
+ # GitHub Pages for this repo (it is no longer
+ # the origin) — see CLOUDFLARE-DEPLOY.md.
+-# (Declared before [assets] so it stays a top-level key — TOML would otherwise
+-# nest it inside the assets table.)
++# (Declared before [assets] and [vars] so it stays a top-level key — TOML would
++# otherwise nest it inside the table that precedes it.)
+ routes = [
+   { pattern = "aushadhi.cprecnepal.org.np/*", zone_name = "cprecnepal.org.np" }
+ ]
+ 
++# ── Live Class (v3.87) ────────────────────────────────────────────────────
++# The classroom at livestream.cprecnepal.org.np is embedded on /class.
++# The shared ticket secret is NOT here — set it once with
++#   wrangler secret put LIVESTREAM_TICKET_SECRET
++# and put the same value in the classroom's AUSHADHI_TICKET_SECRET.
++[vars]
++LIVESTREAM_ORIGIN = "https://livestream.cprecnepal.org.np"
++# Who may open the live class:
++#   everyone  — signed-in students auto-join; visitors can join by typing a name
++#   signedin  — an Aushadhi account is required
++#   premium   — an account with Live Quiz access (access code) is required
++CLASS_ACCESS = "everyone"
++# Optional: room opened when a student has not picked a class (e.g. "aushadhi-live")
++CLASS_DEFAULT_ROOM = ""
++
+ # ── v3.86: this Worker is the SINGLE ORIGIN for the whole site ─────────────
+ # Static files are bundled into the deployment (directory = ".") and served by
+ # the Worker via the ASSETS binding (run_worker_first = true keeps our security
