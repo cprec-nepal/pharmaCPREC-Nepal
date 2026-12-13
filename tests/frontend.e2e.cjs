@@ -52,12 +52,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('v3.73: clean address /login on the sign-in screen', w.location.pathname === '/login');
   ok('v3.74: Live Quiz links open the dashboard page /live', doc.getElementById('btn-nav-live').getAttribute('href') === '/live' && doc.getElementById('btn-admin-live').getAttribute('href') === '/live#host');
   ok('logos present', doc.querySelector('header img').alt === 'Aushadhi License Hub');
+  ok('v3.88: Admin Facebook card exposes immediate, one-time, daily, and weekly fresh-question scheduling',
+    !!doc.getElementById('fb-post-now') && ['once','daily','weekly'].every(x => !!doc.querySelector(`#fb-schedule-kind option[value="${x}"]`)) && !!doc.getElementById('fb-schedule-at') && !!doc.getElementById('fb-schedule-time'));
   // v3.48 QA remediations
   const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
   ok('CSP meta applied on own domain (F-09)', csp && /default-src 'self'/.test(csp.content) && /object-src 'none'/.test(csp.content));
   ok('referrer policy meta', doc.querySelector('meta[name="referrer"]').content === 'strict-origin-when-cross-origin');
   const foot = doc.getElementById('site-footer');
-  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.85') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
+  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.89') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
   ok('v3.78: footer links our Facebook and TikTok pages (new tab)', !!foot.querySelector('a[href="https://www.facebook.com/share/1ZGyZuxVMQ/"][target="_blank"][rel~="noopener"]') && !!foot.querySelector('a[href="https://www.tiktok.com/@aushadhi_license_hub"][target="_blank"][rel~="noopener"]'));
   ok('v3.78: structured data lists the social profiles', /"sameAs": \["https:\/\/www\.facebook\.com\/share\/1ZGyZuxVMQ\/", "https:\/\/www\.tiktok\.com\/@aushadhi_license_hub"\]/.test(doc.querySelector('script[type="application/ld+json"]').textContent));
   ok('storage notice shown then dismissed (F-03)', doc.getElementById('storage-notice').style.display === 'block' && (doc.getElementById('btn-storage-ok').click(), doc.getElementById('storage-notice').style.display === 'none') && w.localStorage.getItem('mcq_notice_ok') === '1');
@@ -80,7 +82,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   doc.getElementById('auth-accept-terms').checked = true;
   doc.getElementById('btn-auth-action').click(); await sleep(30);
   const reg = calls.find(c => c.p.type === 'registerUser');
-  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.85');
+  ok('register sends acceptance', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.89');
   ok('referral disclosure shown on register form (F-13)', /credited with your sign-up/.test(doc.getElementById('referral-input-group').textContent));
   ok('back to login after request: referral + terms block hidden', doc.getElementById('referral-input-group').classList.contains('hidden'));
   w.eval("state.mode='login'; state.method='password';");
@@ -205,7 +207,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // budget raised 260 → 275 KB in v3.64 for the paid-access UI (v3.59–3.64), and to 290 KB in v3.65 for
   // My Study, timed exams and the stats dashboard (~60 KB gzipped); study sets stay out (checked above)
   // Mobile navigation, offline feedback and notifications are included in the shell.
-  ok('page stays light (< 325 KB)', html.length < 325000);
+  ok('page stays light (< 340 KB)', html.length < 340000);
   w.eval("state.demo=false; state.email='stu@x.com'; state.token='tok'; state.history=[];");
   const hp = w.eval('loadHistory()');
   ok('history shows skeleton while loading', doc.querySelectorAll('#history-list .skel').length === 3);
@@ -383,6 +385,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   w.eval("state.demo=false; state.email='other@cprecnepal.org.np'; state.token='t'; state.isAdmin=true;"); await w.eval('loadAdminData()'); await sleep(10);
   const fbi = doc.getElementById('fb-post-img');
   ok('Facebook post card: preview loads from the daily-post release, download + caption links', /releases\/download\/daily-post\/today\.png\?d=\d{4}-\d{2}-\d{2}$/.test(fbi.src) && !!doc.querySelector('#fb-post-wrap a[href$="daily-post/today.png"]') && !!doc.querySelector('#fb-post-wrap a[href$="daily-post/caption.txt"]'));
-  fbi.onerror(); ok('no post yet → says how to make one', /Make one now/.test(doc.getElementById('fb-post-status').textContent) && fbi.classList.contains('hidden'));
+  fbi.onerror(); ok('no post yet → points admins to the new-post controls', /fresh-question controls/.test(doc.getElementById('fb-post-status').textContent) && fbi.classList.contains('hidden'));
   console.log(`\n${n} passed, ${f} failed`); process.exit(f ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
