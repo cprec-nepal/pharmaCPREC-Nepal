@@ -622,6 +622,36 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 - For a special day, add a dated question to `social/daily-questions.json` (`social/README.md`). It is public, so never put premium questions there.
 - Preview a day locally: `npm i --no-save puppeteer-core && node tools/daily-post.mjs --date 2026-12-25` (needs Chrome; output goes to `daily-post/`).
 
+### SOP-28 — Live Class (CPREC Nepal classroom, v3.87)
+
+**What it is:** `/class` on Aushadhi embeds the CPREC Nepal classroom (`livestream.cprecnepal.org.np`, repo `cprec-nepal/livestream`) and signs students in automatically. The menu item **Live Class** opens it; `/class?room=<room>` opens a room directly.
+
+**Student:**
+1. Sign in to Aushadhi → menu → **Live Class** (or open `/class`).
+2. Pick a scheduled class (**Join now** / **Open**) or type the room code your instructor gave you.
+3. The classroom opens inside the page and joins you with your Aushadhi name — nothing to type. If the instructor has not started yet, it says so and keeps trying every 30 seconds.
+4. **Leave** returns to the class list. **Open in new tab** opens the classroom site itself (instructors host there).
+
+**Who may join** (`CLASS_ACCESS` in `wrangler.toml`):
+
+| Value | Who |
+|---|---|
+| `everyone` (default) | Signed-in students join with their own name; visitors who are not signed in type a name in the classroom |
+| `signedin` | An Aushadhi account is required |
+| `premium` | An account with Live Quiz access (access code) is required |
+
+**One-time setup (owner):**
+1. Generate a secret: `openssl rand -hex 32`.
+2. Aushadhi Worker: `wrangler secret put LIVESTREAM_TICKET_SECRET` (paste it) → `wrangler deploy`.
+3. Classroom server (`.env`): `AUSHADHI_ORIGINS=https://aushadhi.cprecnepal.org.np` and `AUSHADHI_TICKET_SECRET=<the same secret>` → restart. Add `REQUIRE_AUSHADHI_TICKET=true` to stop students typing names at all.
+4. Check: `/class` lists the scheduled classes, and a signed-in student joins with their own name.
+
+Until steps 2–3 are done, `/class` still works as a guest page (the name is typed in the classroom).
+
+**What is shared:** the student's display name and a pseudonym (a hash of the email) — never the email, phone number or college. The ticket lasts 2 minutes, is for one room, and can be used once.
+
+**Instructors:** host from the classroom site as before (instructor code); the embedded page hides the host controls.
+
 ### SOP-24 — Candidate: Taking an Exam from the NPC Bank (Pharmacy / NPC)
 
 > **v3.65:**
@@ -844,3 +874,4 @@ If `diagnose` shows `rows: 0` on a sheet you expected to be filled (e.g. `MCQs` 
 | 3.84 | 2026-12-06 | CPREC Nepal | **Google sign-in on.** OAuth Web client `941488690765-qdp6f6uf1gc5tbpr15lciao1vgsp6kt2.apps.googleusercontent.com` set in `assets/google-login.js` (`GOOGLE_CLIENT_ID`) and `Code.gs` (`GOOGLE_CLIENT_ID_`). Version bump (asset `?v=3.84`, so cached copies without the ID are not served). Tests: backend reads the ID from Code.gs; google-login +1 (17). **Owner:** redeploy Apps Script and authorise `script.external_request`. |
 | 3.86 | 2026-12-11 | CPREC Nepal | **Daily Facebook post — twice a day (#N.1 + #N.2).** `tools/daily-post.mjs`: two slots per day (morning 07:00 NPT, evening 17:00 NPT), each a different question from the shared NPC pool, labelled `#N.1`/`#N.2`; a continuous answer chain where each post comments the *previous* post's answer. The workflow fires on two crons (or a **Slot** input) and passes `--slot`. `today.json` now holds both slots (`1`/`2`), each with its `q`, `fbPostId`, `postedAt`, `answeredPrev` and `postError`; per-slot downloads `today-1.*`/`today-2.*` added (the latest slot still mirrors to `today.png`/`caption.txt`). Dedup is per slot and per date. SOP-27 updated (v1.3); `docs/SOP-DAILY-FACEBOOK-POST.md`, `docs/FACEBOOK-AUTOPOST.md`, `social/README.md` updated. Tests: `tests/daily-post.test.mjs` (13). |
 | 3.85 | 2026-12-06 | CPREC Nepal | **Google sign-in → pending (user: "while logging in using google account, it should continue to other flow as pending").** `Code.gs` `googleSignIn`: an unknown email no longer returns `notRegistered`; it files the `PendingRequests` row at once (Location "Google sign-in (email verified by Google)", TermsAccepted `Yes · v… · ISO · continued with Google|ticked box`, referral kept) and returns `requested`. A UrlFetch failure returns `detail`, and a missing permission says the owner must run `authorizeGoogleSignIn`. Also adds the `authorizeGoogleSignIn()` editor helper. `assets/google-login.js`: always sends `register=1` + `termsVersion` (+ `acceptTerms` when ticked on the Register form, + referral), no Terms-box gate, hint under the button, pending shown as info and back to the sign-in form; `notRegistered` is still handled for older backends. Tests: backend 276, google-login 20. |
+| 3.87 | 2026-12-13 | CPREC Nepal | **Live Class — the CPREC Nepal classroom embedded on `/class`; signed-in students auto-join.** `worker/worker.js`: `GET /class/config` (public settings), `GET /class/classes` (server-side read of the classroom's `/api/classes/upcoming`, 30 s edge cache), `POST /class/ticket` (Apps Script session → HMAC-SHA256 ticket: display name + pseudonym `pidOf_`, one room, 2 min, single use; `CLASS_ACCESS` everyone/signedin/premium; 503 until `LIVESTREAM_TICKET_SECRET` is set); the `/class` page gets its own CSP (`frame-src` = classroom) and delegates camera/microphone to that frame only — the app shell keeps them off. New `class.html` + `assets/live-class.js?v=3.87` (class list, room code, iframe, `postMessage` handshake `aushadhi-live`: ready → ticket / guest / ticket-error; status joined / waiting / error / left / ended). `index.html`: menu item **Live Class**; APP_VERSION 3.87 (`?v=` on every asset). Classroom side (`cprec-nepal/livestream` v1.8): `AUSHADHI_ORIGINS` frame-ancestors, `POST /api/token/aushadhi`, `GET /api/classes/upcoming`, embed handshake, same-name students get " (2)". Tests: worker +21, new `tests/live-class.e2e.cjs` (27). **Owner:** set the shared secret on both sides (SOP-28). No Apps Script change. |

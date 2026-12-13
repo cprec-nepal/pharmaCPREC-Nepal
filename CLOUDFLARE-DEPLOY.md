@@ -10,6 +10,7 @@ What the Worker does (see `worker/worker.js`):
 | Request | Handled by |
 | --- | --- |
 | `/live/*` | LiveRoom Durable Object (real-time quiz) |
+| `/class/config`, `/class/classes`, `/class/ticket` | Live Class (v3.87): settings, scheduled classes, join tickets for the classroom at livestream.cprecnepal.org.np |
 | Static files (css/js/images, `live-quiz.html`, legal/stub pages, `manifest`, `sw.js`, `vendor/*`, `assets/*`, `*.xlsx`) | bundled **Static Assets** (served by the Worker) |
 | `/`, app routes like `/login`, and `/index.html` | bundled app shell |
 | `/api` | proxied to the Apps Script web app |
@@ -46,6 +47,19 @@ If you skip this, `worker/worker.js` uses its built-in `FALLBACK_UPSTREAM`.
 wrangler deploy
 ```
 
+## 2b. Live Class (v3.87) — one-time secret
+
+`/class` embeds the CPREC Nepal classroom (`livestream.cprecnepal.org.np`) and signs students in with a short-lived ticket. Both sides must share one secret:
+
+```bash
+openssl rand -hex 32                           # copy the output
+wrangler secret put LIVESTREAM_TICKET_SECRET   # paste it here
+```
+
+Put the **same** value in the classroom server's `.env` as `AUSHADHI_TICKET_SECRET`, next to `AUSHADHI_ORIGINS=https://aushadhi.cprecnepal.org.np`, and restart it (classroom repo `cprec-nepal/livestream`, v1.8+; see its README, "Aushadhi License Hub integration"). Without the secret, `/class` still works as a guest page — students type their name in the classroom.
+
+Non-secret settings live in `wrangler.toml` under `[vars]`: `LIVESTREAM_ORIGIN`, `CLASS_ACCESS` (`everyone` | `signedin` | `premium`) and `CLASS_DEFAULT_ROOM`.
+
 `wrangler.toml` declares:
 
 - `[assets]` → uploads the repo (minus `.assetsignore`) as Static Assets.
@@ -70,6 +84,7 @@ wrangler deploy
 - `https://aushadhi.cprecnepal.org.np/` loads the app; sign-in works
   (the same-origin `/api` proxy works correctly).
 - `https://aushadhi.cprecnepal.org.np/live-quiz` loads the standalone quiz SPA.
+- `https://aushadhi.cprecnepal.org.np/class` lists the scheduled classes; a signed-in student joins with their own name.
 - Create a live quiz → `wss://aushadhi.cprecnepal.org.np/live/ws` connects.
 - `https://aushadhi.cprecnepal.org.np/robots.txt` and `…/sitemap.xml` serve.
 - Dev sanity check locally: `wrangler dev` (uses `.dev.vars` if present).
