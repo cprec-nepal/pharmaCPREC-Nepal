@@ -41,3 +41,16 @@ class_name = "LiveRoom"
 [[migrations]]
 tag = "v1-live-quiz"
 new_sqlite_classes = ["LiveRoom"]
+
+# ── Previews (wrangler preview / platform live preview) ──────────────────────
+# `wrangler preview` requires a [previews] block. Re-declare the LIVE_ROOM
+# Durable Object binding here so each Preview automatically provisions its own
+# isolated namespace (per Cloudflare docs: a class defined in the same Worker
+# gets a separate namespace per Preview). Without this, the preview errors with
+# "Your Wrangler configuration needs a `previews` block" and the live-quiz
+# Durable Object is not available in the preview.
+[previews]
+
+[[previews.durable_objects.bindings]]
+name = "LIVE_ROOM"
+class_name = "LiveRoom"
