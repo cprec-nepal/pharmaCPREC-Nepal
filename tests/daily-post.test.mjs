@@ -46,6 +46,21 @@ test('two posts per day are DIFFERENT questions', () => {
   assert.notDeepEqual(q('2026-12-11', '1').q, q('2026-12-11', '2').q);
 });
 
+test('on-demand posts choose fresh questions and keep the same question for workflow retries', () => {
+  const date = '2027-01-10';
+  const regular = { date, '1': { ...q(date, '1'), fbPostId: 'p1', postedAt: '2027-01-10T01:00:00Z' }, '2': { ...q(date, '2') } };
+  const first = dp.pickExtra(list, date, regular, 'scheduled-post-0001');
+  assert.equal(first.slot, 'X1');
+  assert.notEqual(first.q.q, q(date, '1').q.q);
+  assert.notEqual(first.q.q, q(date, '2').q.q);
+  assert.equal(first.prev.fbPostId, 'p1');
+  const stored = { ...first, id: first.id };
+  const second = dp.pickExtra(list, date, { ...regular, extra: [stored] }, 'scheduled-post-0002');
+  assert.equal(second.slot, 'X2');
+  assert.notEqual(second.q.q, first.q.q);
+  assert.deepEqual(dp.pickExtra(list, date, { ...regular, extra: [stored] }, first.id).q, first.q);
+});
+
 test('chain: each post reveals the answer of the PREVIOUS post', () => {
   // slot 1 of day D → previous is slot 2 of day D-1
   const a = q('2026-12-11', '1'), b = q('2026-12-10', '2');

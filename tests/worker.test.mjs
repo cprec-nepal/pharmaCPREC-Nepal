@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 
 const calls = [];
 globalThis.fetch = async (u, init) => {
@@ -24,12 +25,15 @@ const assetFiles = new Map([
   ['/sw.js', 'sw.js'],
   ['/manifest.webmanifest', 'manifest.webmanifest'],
   ['/live-quiz.css', 'live-quiz.css'],
+  ['/class.html', 'class.html'],
+  ['/assets/live-class.js', 'assets/live-class.js'],
 ]);
 const htmlAliases = new Map([
   ['/', '/index.html'],
   ['/privacy', '/privacy.html'],
   ['/terms', '/terms.html'],
   ['/live-quiz', '/live-quiz.html'],
+  ['/class', '/class.html'],
 ]);
 const mimeTypes = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -71,6 +75,8 @@ r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/privacy.ht
 ok('privacy page served from ASSETS with strict CSP', r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && /default-src 'none'/.test(r.headers.get('content-security-policy')) && assetCalls.at(-1).file === 'privacy.html');
 r = await workerFetch(new Request('http://aushadhi.cprecnepal.org.np/?a=1'));
 ok('HTTP → HTTPS 301 (TC-SEC-02)', r.status === 301 && r.headers.get('location') === 'https://aushadhi.cprecnepal.org.np/?a=1');
+r = await workerFetch(new Request('http://127.0.0.1:8787/'));
+ok('localhost HTTP works in Wrangler/Arena preview without redirecting', r.status === 200 && (await r.text()).includes('Aushadhi License Hub'));
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/?type=getProfile'));
 ok('API replies are no-store (v3.49)', r.headers.get('cache-control') === 'no-store');
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/'));
@@ -166,6 +172,103 @@ ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.he
   const r2 = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz.css?v=' + ver));
   const asset = assetCalls.at(-1);
   ok('Worker passes the release query to the bundled asset', r2.status === 200 && asset.requestPath === '/live-quiz.css?v=' + ver && asset.file === 'live-quiz.css');
+}
+// v3.87: Live Class — the CPREC Nepal classroom (livestream.cprecnepal.org.np)
+{
+  const SECRET = 'test-ticket-secret-at-least-32-chars';
+  const classEnv = { LIVESTREAM_TICKET_SECRET: SECRET, CLASS_ACCESS: 'everyone', __verifyForTests: async (e, t) => (t !== 'tok-' + e ? { ok: false, message: 'Unauthorized' } : { ok: true, name: 'Aarav  Sharma', liveLocked: e.startsWith('locked') }) };
+  const cf = (path, init, env = classEnv) => workerFetch(new Request('https://aushadhi.cprecnepal.org.np' + path, init), env);
+  let r2 = await cf('/class/config');
+  const cfgj = await r2.json();
+  ok('v3.87 /class/config: public settings, no-store', r2.status === 200 && cfgj.access === 'everyone' && cfgj.livestreamOrigin === 'https://livestream.cprecnepal.org.np' && cfgj.sso === true && r2.headers.get('cache-control') === 'no-store');
+  r2 = await cf('/class/config', undefined, { CLASS_ACCESS: 'nonsense' });
+  ok('v3.87 /class/config: unknown access mode falls back to everyone', (await r2.json()).access === 'everyone');
+
+  const tk = (body, env = classEnv) => cf('/class/ticket', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body) }, env);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' });
+  const tj = await r2.json();
+  const [b64, sig] = String(tj.ticket || '').split('.');
+  const payload = b64 ? JSON.parse(Buffer.from(b64, 'base64url').toString()) : {};
+  ok('v3.87 /class/ticket: signed ticket for the signed-in student (name, pseudonym, room, 2 min)',
+    r2.status === 200 && sig === createHmac('sha256', SECRET).update(b64).digest('base64url') && payload.iss === 'aushadhi' && payload.aud === 'livestream'
+    && payload.room === 'aushadhi-live' && payload.name === 'Aarav Sharma' && /^[a-f0-9]{32}$/.test(payload.sub) && payload.exp - payload.iat === 120
+    && /^[A-Za-z0-9_-]{8,64}$/.test(payload.jti) && !/stu@x\.org/.test(JSON.stringify(payload)) && tj.name === 'Aarav Sharma' && r2.headers.get('cache-control') === 'no-store');
+  const subOf = (j) => JSON.parse(Buffer.from(String(j.ticket).split('.')[0], 'base64url').toString()).sub;
+  const again = await (await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' })).json();
+  const otherStu = await (await tk({ email: 'other@x.org', token: 'tok-other@x.org', room: 'aushadhi-live' })).json();
+  ok('v3.87 /class/ticket: the pseudonym is stable per account and differs between accounts', subOf(again) === payload.sub && subOf(otherStu) !== payload.sub);
+  r2 = await tk({ email: 'stu@x.org', token: 'wrong', room: 'aushadhi-live' });
+  ok('v3.87 /class/ticket: bad session → 401', r2.status === 401);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'bad\u0000room' });
+  ok('v3.87 /class/ticket: control characters in the room → 400', r2.status === 400);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'x'.repeat(129) });
+  ok('v3.87 /class/ticket: a room longer than 128 characters → 400', r2.status === 400);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'NPC revision — set 2' });
+  ok('v3.87 /class/ticket: a room name with spaces and dashes is accepted', r2.status === 200 && (await r2.json()).room === 'NPC revision — set 2');
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org' });
+  ok('v3.87 /class/ticket: no room and no default → 400', r2.status === 400);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org' }, { ...classEnv, CLASS_DEFAULT_ROOM: 'aushadhi-live' });
+  ok('v3.87 /class/ticket: CLASS_DEFAULT_ROOM is used when no room is sent', r2.status === 200 && (await r2.json()).room === 'aushadhi-live');
+  r2 = await tk({ email: 'locked@x.org', token: 'tok-locked@x.org', room: 'aushadhi-live' }, { ...classEnv, CLASS_ACCESS: 'premium' });
+  ok('v3.87 /class/ticket: premium mode refuses a locked account (403)', r2.status === 403 && (await r2.json()).code === 'PREMIUM_REQUIRED');
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' }, { ...classEnv, CLASS_ACCESS: 'premium' });
+  ok('v3.87 /class/ticket: premium mode allows an unlocked account', r2.status === 200);
+  r2 = await tk({ email: 'stu@x.org', token: 'tok-stu@x.org', room: 'aushadhi-live' }, { LIVESTREAM_TICKET_SECRET: '' });
+  ok('v3.87 /class/ticket: no secret configured → 503', r2.status === 503);
+  r2 = await cf('/class/ticket');
+  ok('v3.87 /class/ticket: GET is not served', r2.status === 405);
+
+  // /class/classes reads the classroom server-side
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => String(u).startsWith('https://livestream.cprecnepal.org.np/')
+    ? new Response(JSON.stringify({ classes: [
+        { id: 'c1', title: 'NPC revision', room: 'aushadhi-live', startAt: new Date(Date.now() + 3600000).toISOString(), durationMin: 60, status: 'upcoming' },
+        { id: 'c2', title: 'Live now', room: 'room-two', startAt: new Date().toISOString(), durationMin: 45, status: 'live' },
+        { id: 'bad', title: 'x', room: 'room-three', startAt: 'not a date' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    : realFetch(u, init);
+  r2 = await cf('/class/classes');
+  const cj = await r2.json();
+  globalThis.fetch = realFetch;
+  ok('v3.87 /class/classes: only well-formed classes, 30 s edge cache', cj.classes.length === 2 && cj.classes[0].room === 'aushadhi-live' && cj.classes[1].status === 'live' && r2.headers.get('cache-control') === 'public, max-age=30');
+  r2 = await cf('/class/classes');
+  ok('v3.87 /class/classes: classroom unreachable → empty list, no-store', (await r2.json()).unavailable === true && r2.headers.get('cache-control') === 'no-store');
+
+  // the page itself
+  r2 = await cf('/class');
+  const classCsp = r2.headers.get('content-security-policy') || '', classPp = r2.headers.get('permissions-policy') || '';
+  ok('v3.87 /class serves class.html with a CSP that frames only the classroom', r2.status === 200 && assetCalls.at(-1).file === 'class.html' && /script-src 'self'/.test(classCsp) && /frame-src https:\/\/livestream\.cprecnepal\.org\.np/.test(classCsp) && /frame-ancestors 'none'/.test(classCsp));
+  ok('v3.87 /class delegates camera + microphone to the classroom only', /camera=\(self "https:\/\/livestream\.cprecnepal\.org\.np"\)/.test(classPp) && /microphone=\(self "https:\/\/livestream\.cprecnepal\.org\.np"\)/.test(classPp));
+  r2 = await cf('/assets/live-class.js');
+  ok('v3.87 the Live Class script is served as JavaScript', r2.status === 200 && /text\/javascript/.test(r2.headers.get('content-type')) && assetCalls.at(-1).file === 'assets/live-class.js');
+  r2 = await cf('/');
+  ok('v3.87 the app shell still has camera and microphone off', r2.status === 200 && /camera=\(\)/.test(r2.headers.get('permissions-policy') || ''));
+  r2 = await cf('/class?room=aushadhi-live');
+  ok('v3.87 /class?room=… is still the page (deep link)', r2.status === 200 && assetCalls.at(-1).file === 'class.html');
+}
+// v3.88: admin Facebook post controls go to the Durable Object, never expose the GitHub token.
+{
+  let forwarded = null;
+  const schedulerBinding = { idFromName: name => 'id-' + name, get: id => ({ fetch: async (url, init) => {
+    forwarded = { id, url: String(url), body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ jobs: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  } }) };
+  const env = { FACEBOOK_SCHEDULER: schedulerBinding, GITHUB_WORKFLOW_TOKEN: 'worker-secret',
+    __verifyForTests: async (e, t) => t === 'ok' ? { ok: true, isAdmin: e.startsWith('admin') } : { ok: false, message: 'Unauthorized' } };
+  const request = (body) => workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/facebook-posts', {
+    method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body),
+  }), env);
+  r = await request({ action: 'list' });
+  ok('v3.88 Facebook scheduler rejects unsigned requests', r.status === 401);
+  r = await request({ action: 'list', email: 'student@x.org', token: 'ok' });
+  ok('v3.88 Facebook scheduler is admin-only', r.status === 403);
+  r = await request({ action: 'list', email: 'admin@x.org', token: 'ok' });
+  ok('v3.88 admins can list schedules through the scheduler DO', r.status === 200 && forwarded.id === 'id-facebook-post-scheduler' && forwarded.body.action === 'list' && !(await r.text()).includes('worker-secret'));
+  const noSecretEnv = { ...env, GITHUB_WORKFLOW_TOKEN: '' };
+  const noSecretRequest = workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/facebook-posts', {
+    method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ action: 'schedule', email: 'admin@x.org', token: 'ok', kind: 'once' }),
+  }), noSecretEnv);
+  r = await noSecretRequest;
+  ok('v3.88 scheduling explains when the GitHub dispatch secret is missing', r.status === 503 && /GitHub workflow token/.test(await r.text()));
 }
 ok('static files are not fetched from public GitHub', !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
 process.exit(f ? 1 : 0);

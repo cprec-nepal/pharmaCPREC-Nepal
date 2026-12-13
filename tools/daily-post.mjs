@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Aushadhi License Hub — daily Facebook "Question of the Day" (v3.86)
+/* Aushadhi License Hub — daily + on-demand Facebook "Question of the Day" (v3.88)
  *
  * Posts TWO questions every day, automatically:
  *   - slot "1"  (morning, 07:00 NPT)  →  "Question of the Day #N.1"
@@ -14,6 +14,7 @@
  *   node tools/daily-post.mjs --slot 2 --post       # …publish to the Facebook Page
  *                                                   #   (once per slot; --force reposts)
  *                                                   #   and comment the previous post's answer
+ *   node tools/daily-post.mjs --schedule-id <id> --post # fresh on-demand question
  *
  * Questions: the public NPC model set (mcqs-npc-data.js — already in the site),
  * in a fixed seeded order, so the same (date, slot) always gives the same
@@ -35,6 +36,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -124,6 +126,53 @@ export function pickSlot(list, date, slot, prevRec) {
     }
   }
   return { n, slot, k, q, prev };
+}
+
+const questionKey = (q) => String(q && q.q || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+function latestPosted_(rec) {
+  if (!rec) return null;
+  const entries = [
+    rec['1'] && { ...rec['1'], date: rec['1'].date || rec.date, slot: rec['1'].slot || '1' },
+    rec['2'] && { ...rec['2'], date: rec['2'].date || rec.date, slot: rec['2'].slot || '2' },
+    ...(Array.isArray(rec.extra) ? rec.extra : []),
+  ].filter(x => x && x.q && x.fbPostId)
+    .sort((a, b) => Date.parse(b.postedAt || 0) - Date.parse(a.postedAt || 0));
+  return entries[0] || null;
+}
+
+// One-off and recurring admin posts use X1, X2… labels and a fresh question
+// that is not either regular question or another on-demand question that day.
+// scheduleId makes retries deterministic; the release's today.json is the
+// tiny durable ledger, so the same scheduled occurrence cannot double-post.
+export function pickExtra(list, date, rec, scheduleId) {
+  const current = rec && rec.date === date ? rec : { date };
+  const extras = Array.isArray(current.extra) ? current.extra : [];
+  const existing = extras.find(x => x && x.id === scheduleId);
+  if (existing) return { n: dayNumber(date), slot: existing.slot, k: existing.k, q: existing.q,
+    prev: existing.prev || null, id: scheduleId, existing };
+
+  const used = new Set([
+    questionKey(questionAt(list, postIndex(date, '1'))),
+    questionKey(questionAt(list, postIndex(date, '2'))),
+    questionKey(current['1'] && current['1'].q),
+    questionKey(current['2'] && current['2'].q),
+    ...extras.map(x => questionKey(x.q)),
+  ].filter(Boolean));
+  const seed = createHash('sha256').update(String(scheduleId)).digest().readUInt32BE(0);
+  let q = null, qIndex = -1;
+  for (let i = 0; i < list.length; i++) {
+    const ix = (seed + i) % list.length;
+    const candidate = list[ix];
+    if (!used.has(questionKey(candidate))) { q = candidate; qIndex = ix; break; }
+  }
+  if (!q) throw new Error('No fresh questions remain for another post today.');
+  const n = dayNumber(date), slot = 'X' + (extras.length + 1);
+  const prevRecord = latestPosted_(current) || (current !== rec ? latestPosted_(rec) : null);
+  const prev = prevRecord ? {
+    date: prevRecord.date || (current === rec ? date : rec.date),
+    slot: prevRecord.slot || '1', q: prevRecord.q, fbPostId: prevRecord.fbPostId,
+  } : null;
+  return { n, slot, k: 2 * (n - 1) + 2 + extras.length, q, prev, id: scheduleId, qIndex };
 }
 
 // ---------- caption ----------
@@ -344,8 +393,10 @@ async function main() {
   const argv = process.argv.slice(2), get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ''; };
   const date = get('--date') || nepalToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--date must be YYYY-MM-DD');
+  const scheduleId = get('--schedule-id');
   const slot = get('--slot') || '1';
-  if (!/^[12]$/.test(slot)) throw new Error('--slot must be 1 (morning) or 2 (evening)');
+  if (!scheduleId && !/^[12]$/.test(slot)) throw new Error('--slot must be 1 (morning) or 2 (evening)');
+  if (scheduleId && !/^[A-Za-z0-9_-]{8,128}$/.test(scheduleId)) throw new Error('--schedule-id must be 8–128 letters, numbers, underscores or hyphens');
   const out = path.resolve(get('--out') || path.join(ROOT, 'daily-post'));
   fs.mkdirSync(out, { recursive: true });
   const list = order(loadPool());
@@ -353,26 +404,38 @@ async function main() {
   let rec = null; // the loaded today.json (date-keyed record with both slots)
   const pf = get('--prev');
   if (pf && fs.existsSync(pf)) { try { rec = JSON.parse(fs.readFileSync(pf, 'utf8')); } catch (e) { rec = null; } }
-  const today = pickSlot(list, date, slot, rec);
-  const img = path.join(out, `daily-post-${date}-${slot}.png`), cap = caption(today, date);
+  const today = scheduleId ? pickExtra(list, date, rec, scheduleId) : pickSlot(list, date, slot, rec);
+  const suffix = scheduleId ? `adhoc-${scheduleId}` : slot;
+  const img = path.join(out, `daily-post-${date}-${suffix}.png`), cap = caption(today, date);
   await render(html(today, date), img);
-  fs.writeFileSync(path.join(out, `caption-${date}-${slot}.txt`), cap + '\n');
+  fs.writeFileSync(path.join(out, `caption-${date}-${suffix}.txt`), cap + '\n');
   // latest-slot copy for the admin card / release / TikTok video
   fs.copyFileSync(img, path.join(out, 'today.png'));
   fs.writeFileSync(path.join(out, 'caption.txt'), cap + '\n');
-  console.log(`Day #${today.n} (${date}) slot ${slot} (${SLOT_NPT[slot]} NPT) — pool ${list.length} questions\n${img}\n\n${cap}\n`);
+  console.log(`Day #${today.n} (${date}) ${scheduleId ? 'fresh post ' + today.slot : 'slot ' + slot + ' (' + SLOT_NPT[slot] + ' NPT)'} — pool ${list.length} questions\n${img}\n\n${cap}\n`);
 
   const outRec = (rec && rec.date === date) ? { ...rec } : { date, n: today.n };
   outRec.date = date; outRec.n = today.n;
-  let slotRec = (rec && rec.date === date && rec[slot]) ? { ...rec[slot] } : null;
+  const extras = Array.isArray(outRec.extra) ? outRec.extra : [];
+  let slotRec = scheduleId
+    ? (today.existing ? { ...today.existing } : null)
+    : ((rec && rec.date === date && rec[slot]) ? { ...rec[slot] } : null);
   const prevPost = today.prev;
   let failed = null;
   if (argv.includes('--post')) {
-    try { slotRec = await publish({ img, cap, date, slot, today, prevSlot: slotRec, prevPost, force: argv.includes('--force') }); }
+    try { slotRec = await publish({ img, cap, date, slot: today.slot, today, prevSlot: slotRec, prevPost, force: argv.includes('--force') }); }
     catch (e) { failed = e; slotRec = slotRec || { k: today.k, q: today.q }; slotRec.postError = String(e.message || e).slice(0, 300); } // still save today.json + the download files, then fail the run
   }
-  // persist this slot under its key, keeping the other slot if it was already posted
-  outRec[slot] = slotRec || { k: today.k, q: today.q };
+  if (scheduleId) {
+    const entry = { ...(slotRec || {}), id: scheduleId, date, slot: today.slot, k: today.k, q: today.q, prev: today.prev || null };
+    const old = extras.findIndex(x => x && x.id === scheduleId);
+    if (old >= 0) extras[old] = { ...extras[old], ...entry };
+    else extras.push(entry);
+    outRec.extra = extras;
+  } else {
+    // Persist this regular slot, keeping the other slot if it was already posted.
+    outRec[slot] = { ...(slotRec || {}), date, slot, k: today.k, q: today.q };
+  }
   // today.json is written last, so it carries both post ids for the next slot's answer comment
   fs.writeFileSync(path.join(out, 'today.json'), JSON.stringify(outRec, null, 1) + '\n');
   if (failed) throw failed;

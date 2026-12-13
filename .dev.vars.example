@@ -9,3 +9,17 @@
 # Leave it unset to use the built-in FALLBACK_UPSTREAM in worker/worker.js.
 
 UPSTREAM_URL=https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec
+
+# ── Live Class (v3.87) ────────────────────────────────────────────────────
+# Shared secret for the join tickets the Worker mints for the classroom at
+# livestream.cprecnepal.org.np. The classroom verifies them with the same
+# value in its own AUSHADHI_TICKET_SECRET. Generate one with:
+#   openssl rand -hex 32
+# Without it, /class still works as a guest page (CLASS_ACCESS=everyone) but
+# students are not signed in automatically.
+LIVESTREAM_TICKET_SECRET=
+
+# Fine-grained GitHub token with Actions: read/write on this repository. Needed
+# by the Facebook alarm scheduler to dispatch the existing post workflow.
+# Production: `wrangler secret put GITHUB_WORKFLOW_TOKEN` (never commit the value).
+GITHUB_WORKFLOW_TOKEN=

@@ -452,6 +452,11 @@
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
             </a>
+            <!-- v3.87: live class (the CPREC Nepal classroom, embedded on /class) -->
+            <a id="btn-nav-class" href="/class" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+              Live Class
+            </a>
             <button id="btn-nav-admin" onclick="showAdminSub('overview')" class="hidden nav-btn">
               <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
@@ -779,7 +784,29 @@
                     <a href="https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.png" target="_blank" rel="noopener" class="btn btn-primary py-1.5 px-3 text-xs">Download image</a>
                     <a href="https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/caption.txt" target="_blank" rel="noopener" class="btn btn-secondary py-1.5 px-3 text-xs">Caption text</a>
                     <a href="https://github.com/cprec-nepal/pharmaCPREC-Nepal/releases/download/daily-post/today.mp4" target="_blank" rel="noopener" class="btn btn-secondary py-1.5 px-3 text-xs">TikTok video</a>
-                    <a href="https://github.com/cprec-nepal/pharmaCPREC-Nepal/actions/workflows/daily-facebook-post.yml" target="_blank" rel="noopener" class="btn btn-secondary py-1.5 px-3 text-xs">Make one now</a>
+                    <a href="https://github.com/cprec-nepal/pharmaCPREC-Nepal/actions/workflows/daily-facebook-post.yml" target="_blank" rel="noopener" class="btn btn-secondary py-1.5 px-3 text-xs">Open workflow</a>
+                  </div>
+                  <div id="fb-scheduler-wrap" class="mt-4 p-3 rounded-xl border border-[color:var(--card-border)]">
+                    <h5 class="font-semibold text-sm mb-1">Publish a fresh Facebook question</h5>
+                    <p class="text-xs text-[var(--fg-muted)] mb-3">Each post gets a new question and is published automatically. Times are Kathmandu time (NPT).</p>
+                    <button id="fb-post-now" type="button" class="btn btn-primary py-1.5 px-3 text-xs">Post a new question now</button>
+                    <form id="fb-schedule-form" class="grid sm:grid-cols-2 gap-3 mt-3">
+                      <label class="text-xs">Schedule type
+                        <select id="fb-schedule-kind" class="input w-full mt-1"><option value="once">One-time</option><option value="daily">Every day</option><option value="weekly">Every week</option></select>
+                      </label>
+                      <label id="fb-schedule-at-wrap" class="text-xs">Date and time (Kathmandu)
+                        <input id="fb-schedule-at" type="datetime-local" class="input w-full mt-1" required />
+                      </label>
+                      <label id="fb-schedule-time-wrap" class="hidden text-xs">Time (Kathmandu)
+                        <input id="fb-schedule-time" type="time" value="07:00" class="input w-full mt-1" />
+                      </label>
+                      <label id="fb-schedule-weekday-wrap" class="hidden text-xs">Day of week
+                        <select id="fb-schedule-weekday" class="input w-full mt-1"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select>
+                      </label>
+                      <button id="fb-schedule-submit" type="submit" class="btn btn-secondary py-1.5 px-3 text-xs sm:col-span-2">Save schedule</button>
+                    </form>
+                    <p id="fb-scheduler-status" class="text-xs mt-2" role="status" aria-live="polite"></p>
+                    <ul id="fb-schedule-list" class="grid gap-2 mt-2"></ul>
                   </div>
                 </div>
               </div>
@@ -1227,7 +1254,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.85';
+    const APP_VERSION = '3.88';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -2769,6 +2796,7 @@ window.STUDY_RESOURCES = [];
        // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
        $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
+       $('btn-nav-class').href = ROUTED ? '/class' : 'https://aushadhi.cprecnepal.org.np/class'; // v3.87
        $('btn-admin-live').href = (ROUTED ? '/live' : liveBase) + '#host';
        $('btn-admin-live').onclick = (ev) => { if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); loadLive('#host'); } };
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
@@ -2932,6 +2960,7 @@ window.STUDY_RESOURCES = [];
        if (state.demo || !state.isAdmin) return;
        loadPdfLibraryAdmin();
        loadFbPost();
+       initFbScheduler();
        if (isSuperAdmin(state.email)) { loadAccessCodes(); loadPremiumConfig(); loadStats(false); }
        await Promise.all([loadPendingUsers(), loadUsers()]);
     };
@@ -2941,8 +2970,99 @@ window.STUDY_RESOURCES = [];
     const loadFbPost = () => {
        const img = $('fb-post-img');
        img.onload = () => { img.classList.remove('hidden'); $('fb-post-status').textContent = ''; };
-       img.onerror = () => { img.classList.add('hidden'); $('fb-post-status').textContent = 'No post made yet — press "Make one now", then Run workflow (GitHub).'; };
+       img.onerror = () => { img.classList.add('hidden'); $('fb-post-status').textContent = 'No post made yet — use the fresh-question controls below or open the workflow.'; };
        img.src = FB_POST_IMG + '?d=' + new Date().toISOString().slice(0, 10);
+    };
+
+    // v3.88: secure one-off and recurring Facebook post alarms. The Worker
+    // verifies the admin session; Cloudflare's Durable Object holds the alarm;
+    // GitHub Actions generates the image and posts with the existing Page secret.
+    const fbScheduleRequest = async (payload) => {
+       const res = await fetch('/admin/facebook-posts', {
+          method: 'POST', headers: { 'content-type': 'text/plain' },
+          body: JSON.stringify(Object.assign({ email: state.email, token: state.token }, payload))
+       });
+       const data = await res.json().catch(() => ({}));
+       if (!res.ok) throw new Error(data.error || 'Facebook scheduler request failed.');
+       return data;
+    };
+    const fbScheduleLabel = (j) => {
+       if (j.kind === 'daily') return 'Every day at ' + j.time + ' NPT';
+       if (j.kind === 'weekly') return 'Every ' + ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][j.weekday] + ' at ' + j.time + ' NPT';
+       return 'One-time · ' + new Date(j.nextAt).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', dateStyle: 'medium', timeStyle: 'short' }) + ' NPT';
+    };
+    const renderFbSchedules = (jobs) => {
+       const list = $('fb-schedule-list');
+       list.textContent = '';
+       const pending = (jobs || []).filter(j => ['scheduled', 'retrying'].includes(j.status));
+       const history = (jobs || []).filter(j => !['scheduled', 'retrying'].includes(j.status)).slice(-3).reverse();
+       if (!pending.length && !history.length) {
+          const li = document.createElement('li'); li.className = 'text-xs text-[var(--fg-muted)]'; li.textContent = 'No posts scheduled.'; list.appendChild(li); return;
+       }
+       pending.concat(history).forEach(j => {
+          const li = document.createElement('li'); li.className = 'flex flex-wrap items-center gap-2 p-2 rounded-lg border border-[color:var(--card-border)]';
+          const text = document.createElement('span'); text.className = 'flex-1 text-xs';
+          const stateName = j.status === 'retrying' ? ' · retrying' : j.status === 'failed' ? ' · failed' : j.status === 'dispatched' ? ' · sent to Actions' : '';
+          text.textContent = fbScheduleLabel(j) + stateName + (j.lastError ? ' — ' + j.lastError : ''); li.appendChild(text);
+          if (['scheduled', 'retrying'].includes(j.status)) {
+             const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-secondary py-1 px-2 text-xs'; btn.textContent = 'Cancel'; btn.dataset.cancelId = j.id; li.appendChild(btn);
+          }
+          list.appendChild(li);
+       });
+    };
+    const setFbSchedulerStatus = (text, isError) => {
+       const el = $('fb-scheduler-status'); el.textContent = text || '';
+       el.style.color = isError ? '#dc2626' : 'var(--fg-muted)';
+    };
+    const loadFbSchedule = async () => {
+       if (!ROUTED) { $('fb-scheduler-wrap').classList.add('hidden'); return; }
+       if (!state.isAdmin || !state.token) return;
+       try { const r = await fbScheduleRequest({ action: 'list' }); renderFbSchedules(r.jobs); }
+       catch (e) { setFbSchedulerStatus(e.message, true); }
+    };
+    let fbSchedulerInitialized = false;
+    const initFbScheduler = () => {
+       if (!ROUTED) { $('fb-scheduler-wrap').classList.add('hidden'); return; }
+       if (fbSchedulerInitialized) { loadFbSchedule(); return; }
+       fbSchedulerInitialized = true;
+       const kind = $('fb-schedule-kind'), once = $('fb-schedule-at-wrap'), time = $('fb-schedule-time-wrap'), day = $('fb-schedule-weekday-wrap');
+       const setKind = () => {
+          const one = kind.value === 'once';
+          once.classList.toggle('hidden', !one); time.classList.toggle('hidden', one); day.classList.toggle('hidden', kind.value !== 'weekly');
+          $('fb-schedule-at').required = one;
+       };
+       kind.addEventListener('change', setKind); setKind();
+       $('fb-post-now').addEventListener('click', async () => {
+          if (!confirm('Publish a new question to the Facebook Page now?')) return;
+          const btn = $('fb-post-now'); btn.disabled = true; setFbSchedulerStatus('Submitting fresh question to Facebook…', false);
+          try { await fbScheduleRequest({ action: 'schedule', kind: 'once', at: Date.now() }); setFbSchedulerStatus('Queued — GitHub Actions will generate and publish a new question shortly.', false); await loadFbSchedule(); }
+          catch (e) { setFbSchedulerStatus(e.message, true); }
+          finally { btn.disabled = false; }
+       });
+       $('fb-schedule-form').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const btn = $('fb-schedule-submit'); btn.disabled = true; setFbSchedulerStatus('Saving schedule…', false);
+          const payload = { action: 'schedule', kind: kind.value };
+          if (kind.value === 'once') {
+             const raw = $('fb-schedule-at').value, m = /^(\d{4}-\d{2}-\d{2})T([0-2]\d:[0-5]\d)$/.exec(raw);
+             if (!m) { setFbSchedulerStatus('Choose a valid Kathmandu date and time.', true); btn.disabled = false; return; }
+             payload.at = Date.parse(m[1] + 'T' + m[2] + ':00Z') - (5 * 60 + 45) * 60000;
+          } else {
+             payload.time = $('fb-schedule-time').value;
+             if (kind.value === 'weekly') payload.weekday = Number($('fb-schedule-weekday').value);
+          }
+          try { await fbScheduleRequest(payload); setFbSchedulerStatus('Schedule saved. A fresh question will publish automatically at the selected Kathmandu time.', false); await loadFbSchedule(); }
+          catch (e) { setFbSchedulerStatus(e.message, true); }
+          finally { btn.disabled = false; }
+       });
+       $('fb-schedule-list').addEventListener('click', async (ev) => {
+          const btn = ev.target.closest('button[data-cancel-id]'); if (!btn) return;
+          btn.disabled = true;
+          try { await fbScheduleRequest({ action: 'cancel', id: btn.dataset.cancelId }); setFbSchedulerStatus('Scheduled post canceled.', false); await loadFbSchedule(); }
+          catch (e) { setFbSchedulerStatus(e.message, true); btn.disabled = false; }
+       });
+       loadFbSchedule();
+       setInterval(loadFbSchedule, 30000);
     };
 
     const loadPendingUsers = async () => {
@@ -3887,7 +4007,7 @@ window.STUDY_RESOURCES = [];
     }
   </script>
 <!--/email_off-->
-<script src="assets/live-now.js?v=3.85" defer></script>
-<script src="assets/google-login.js?v=3.85" defer></script>
+<script src="assets/live-now.js?v=3.88" defer></script>
+<script src="assets/google-login.js?v=3.88" defer></script>
 </body>
 </html>

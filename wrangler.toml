@@ -1,17 +1,50 @@
+name = "pharmacprec-nepal"
+main = "worker/worker.js"
+compatibility_date = "2026-12-13"
+workers_dev = true
+preview_urls = true
+
+# Production hostname. The proxied DNS record for this host must already exist.
+routes = [
+  { pattern = "aushadhi.cprecnepal.org.np/*", zone_name = "cprecnepal.org.np" }
+]
+
+# Live Class host and access policy. The shared ticket key is a Worker secret,
+# not a plain var: set it with `wrangler secret put LIVESTREAM_TICKET_SECRET`.
+[vars]
+LIVESTREAM_ORIGIN = "https://livestream.cprecnepal.org.np"
+CLASS_ACCESS = "everyone"
+CLASS_DEFAULT_ROOM = ""
+
+# Bundle the static site into the Worker deployment. worker/worker.js adds
+# security headers and handles application/API/live routes before asset fallback.
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "LIVE_ROOM"
+class_name = "LiveRoom"
+
+[[durable_objects.bindings]]
+name = "FACEBOOK_SCHEDULER"
+class_name = "FacebookPostScheduler"
 
 [[migrations]]
 tag = "v1-live-quiz"
 new_sqlite_classes = ["LiveRoom"]
 
-# ── Previews (wrangler preview / platform live preview) ──────────────────────
-# `wrangler preview` requires a [previews] block. Re-declare the LIVE_ROOM
-# Durable Object binding here so each Preview automatically provisions its own
-# isolated namespace (per Cloudflare docs: a class defined in the same Worker
-# gets a separate namespace per Preview). Without this, the preview errors with
-# "Your Wrangler configuration needs a `previews` block" and the live-quiz
-# Durable Object is not available in the preview.
-[previews]
+[[migrations]]
+tag = "v2-facebook-post-scheduler"
+new_sqlite_classes = ["FacebookPostScheduler"]
 
+# Preview deployments get isolated Durable Object namespaces too.
+[previews]
 [[previews.durable_objects.bindings]]
 name = "LIVE_ROOM"
 class_name = "LiveRoom"
+
+[[previews.durable_objects.bindings]]
+name = "FACEBOOK_SCHEDULER"
+class_name = "FacebookPostScheduler"
