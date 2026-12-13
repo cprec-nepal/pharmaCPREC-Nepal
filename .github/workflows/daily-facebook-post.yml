@@ -1,4 +1,4 @@
-# Daily "Question of the Day" — Facebook (v3.83), TWO posts per day
+# Daily "Question of the Day" — Facebook (v3.88): two fixed daily posts + scheduled on-demand posts
 # Every day at 07:00 (slot 1) and 17:00 (slot 2) Nepal time this makes the post
 # image + caption for that slot (tools/daily-post.mjs) and:
 #   1. puts them on the "daily-post" release — permanent download links:
@@ -47,6 +47,11 @@ on:
         description: 'Post again even if this slot was already posted today'
         type: boolean
         default: false
+      schedule_id:
+        description: 'Internal id for a scheduled fresh-question post (do not set manually)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write   # update the daily-post release
@@ -72,6 +77,7 @@ jobs:
         env:
           POST_DATE: ${{ inputs.date }}
           SLOT: ${{ inputs.slot }}
+          SCHEDULE_ID: ${{ inputs.schedule_id }}
           SCHEDULE: ${{ github.event.schedule }}
           DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'tiktok') }}
           FORCE: ${{ inputs.force && inputs.platforms != 'tiktok' }}
@@ -88,11 +94,12 @@ jobs:
           gh release download daily-post -p today.json -D prev 2>/dev/null || true
           ARGS=(--out daily-post --prev prev/today.json $SLOTARG)
           if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
+          if [ -n "$SCHEDULE_ID" ]; then ARGS+=(--schedule-id "$SCHEDULE_ID"); fi
           if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
           if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           node tools/daily-post.mjs "${ARGS[@]}"
       - name: TikTok video, send to TikTok
-        if: ${{ !cancelled() && hashFiles('daily-post/today.png') != '' }}
+        if: ${{ !cancelled() && inputs.schedule_id == '' && hashFiles('daily-post/today.png') != '' }}
         env:
           DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'facebook') }}
           FORCE: ${{ inputs.force && inputs.platforms != 'facebook' }}
