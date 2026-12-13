@@ -98,6 +98,13 @@
     .pdf-help { color:#e2e8f0; font-size:.75rem; text-align:center; margin-top:.5rem; }
     .mobile-bottom-nav { display:none; }
     .connection-banner { padding:.7rem 1rem; background:#fff4d4; color:#563c00; border:1px solid #ad7a00; border-radius:.75rem; margin-bottom:1rem; }
+    .auth-level-card { display:flex; align-items:center; gap:.65rem; padding:.8rem; border:1px solid var(--card-border); border-radius:.85rem; background:var(--card); text-align:left; cursor:pointer; transition:border-color .15s,background .15s,box-shadow .15s; }
+    .auth-level-card:hover { border-color:var(--accent); }
+    .auth-level-card.selected { border-color:var(--accent); background:rgba(4,120,87,.07); box-shadow:0 0 0 1px var(--accent); }
+    .auth-level-card strong,.auth-level-card small { display:block; }
+    .auth-level-card strong { font-size:.875rem; }
+    .auth-level-card small { color:var(--fg-muted); font-size:.68rem; margin-top:.15rem; }
+    .auth-level-icon { display:grid; place-items:center; width:2rem; height:2rem; border-radius:.65rem; background:rgba(4,120,87,.12); color:var(--accent); font-weight:800; }
     .notification-audience-card { display:flex; align-items:flex-start; gap:.65rem; padding:.85rem; border:1px solid var(--card-border); border-radius:.85rem; background:var(--card); cursor:pointer; transition:border-color .15s, background .15s, box-shadow .15s; }
     .notification-audience-card.selected { border-color:var(--accent); background:rgba(4,120,87,.06); box-shadow:0 0 0 1px var(--accent); }
     .notification-audience-card input { margin-top:.15rem; accent-color:var(--accent); }
@@ -359,7 +366,12 @@
         <div class="glass-card p-8 sm:p-10 text-center">
           <img src="data:image/png;base64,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" alt="Aushadhi License Hub — CPREC Nepal" class="w-32 h-32 mx-auto rounded-xl bg-white p-2 mb-6 border border-[color:var(--card-border)] shadow-lg" style="object-fit:contain;" />
           <h2 class="font-display font-bold text-3xl mb-2">Welcome</h2>
-          <p class="text-[var(--fg-muted)] mb-8">Login or Register to continue.</p>
+          <p class="text-[var(--fg-muted)] mb-4">Choose your pharmacy program to sign in or register.</p>
+          <div id="auth-study-level" class="grid grid-cols-2 gap-3 mb-6" role="group" aria-label="Choose your study program">
+            <button type="button" class="auth-level-card" data-study-level="diploma" aria-pressed="false"><span class="auth-level-icon">D</span><span><strong>Diploma</strong><small>Diploma in Pharmacy</small></span></button>
+            <button type="button" class="auth-level-card" data-study-level="bachelor" aria-pressed="false"><span class="auth-level-icon">B</span><span><strong>Bachelor</strong><small>B.Pharmacy</small></span></button>
+          </div>
+          <p id="auth-level-hint" class="text-xs text-[var(--fg-muted)] mb-5">Your program is saved to your account and determines which questions you see.</p>
           <div id="auth-pending-msg" class="hidden mb-6 p-4 rounded-xl bg-[rgba(245,158,11,0.1)] border border-amber-500/30 text-left">
             <p class="text-sm font-semibold text-amber-400">⏳ Registration pending approval</p>
             <p class="text-xs text-[var(--fg-muted)] mt-1">Your request has been sent to the Admin. You will receive an approval email with your password and verification code. Please check your inbox (and spam folder).</p>
@@ -606,6 +618,11 @@
                      <input type="email" id="settings-email" class="input-field" disabled />
                   </div>
 
+                  <div>
+                     <label class="block text-xs font-bold uppercase text-[var(--fg-muted)] mb-2">Program</label>
+                     <div id="settings-study-level" class="input-field" aria-live="polite">Not set</div>
+                     <p class="text-[11px] text-[var(--fg-muted)] mt-1">Your account stays linked to this program so the matching study questions load at sign-in.</p>
+                  </div>
                   <div>
                      <label class="block text-xs font-bold uppercase text-[var(--fg-muted)] mb-2">College/Organization</label>
                      <input type="text" id="settings-college" class="input-field" placeholder="Your College" />
@@ -910,6 +927,7 @@
               <div class="grid sm:grid-cols-2 gap-3">
                 <input type="text" id="mcq-subject" class="input-field" placeholder="Subject / Faculty" />
                 <input type="text" id="mcq-college" class="input-field" placeholder="College / Set" />
+                <select id="mcq-program-level" class="input-field" aria-label="Question program level"><option value="shared">Shared — both programs</option><option value="diploma">Diploma only</option><option value="bachelor">Bachelor only</option></select>
                 <input type="text" id="mcq-qnumber" class="input-field" placeholder="Q Number" />
                 <select id="mcq-answer" class="input-field">
                   <option value="A">Answer: A</option><option value="B">Answer: B</option>
@@ -1240,6 +1258,7 @@ window.STUDY_RESOURCES = [];
     const state = {
        mode: 'login', // login | register
        method: 'otp', // otp | password
+       studyLevel: '', // diploma | bachelor; selected at the sign-in entry point
        email: '',
        token: '',
        role: 'User',
@@ -1283,7 +1302,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.89';
+    const APP_VERSION = '3.90';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1417,6 +1436,10 @@ window.STUDY_RESOURCES = [];
 
     // v3.60: premium sets removed from every source
     const setKeyOf = (q) => `${String(q.subject || '').trim()}|${String(q.college || q.level || '').trim()}`;
+    const filterStudyLevel = (list, level) => (list || []).filter(q => {
+       const tagged = String(q.programLevel || '').trim().toLowerCase();
+       return !tagged || tagged === 'shared' || !level || tagged === String(level).toLowerCase();
+    });
     const dropLocked = (list, locked) => {
        const ks = new Set((locked || []).map(setKeyOf));
        // Discard older, unreviewed copies of this set, including stale device caches.
@@ -2285,6 +2308,18 @@ window.STUDY_RESOURCES = [];
     document.addEventListener('visibilitychange', () => showShield(document.hidden ? true : false));
 
     // --- Auth UI Logic ---
+    const setStudyLevel = (level) => {
+       const normalized = String(level || '').toLowerCase();
+       state.studyLevel = ['diploma', 'bachelor'].includes(normalized) ? normalized : '';
+       document.querySelectorAll('[data-study-level]').forEach(button => {
+          const selected = button.dataset.studyLevel === state.studyLevel;
+          button.classList.toggle('selected', selected);
+          button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+       });
+       try { if (state.studyLevel) localStorage.setItem('mcq_selected_study_level', state.studyLevel); } catch (e) {}
+    };
+    document.querySelectorAll('[data-study-level]').forEach(button => button.addEventListener('click', () => setStudyLevel(button.dataset.studyLevel)));
+    try { setStudyLevel(localStorage.getItem('mcq_selected_study_level')); } catch (e) {}
 
     // Sign-in code dialog (v3.50): says where the code went, Resend with a
     // countdown, Change email / Esc to back out, digits-only input that
@@ -2322,6 +2357,7 @@ window.STUDY_RESOURCES = [];
        state.token = res.token;
        state.role = res.role || 'User';
        state.isAdmin = state.role === 'Admin';
+       if (res.studyLevel) { state.studyLevel = String(res.studyLevel).toLowerCase(); setStudyLevel(state.studyLevel); }
        localStorage.setItem('mcq_token', res.token);
        localStorage.setItem('mcq_email', res.email);
        localStorage.setItem('mcq_role', state.role);
@@ -2397,6 +2433,7 @@ window.STUDY_RESOURCES = [];
 
     // Main Action Button
     $('btn-auth-action').onclick = async () => {
+       if (!state.studyLevel) return toast("Choose Diploma or Bachelor first", "error");
        const email = $('auth-email').value.trim();
        if(!email) return toast("Email required", "error");
        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast("Please enter a valid email address", "error");
@@ -2407,7 +2444,7 @@ window.STUDY_RESOURCES = [];
           // REGISTER FLOW (request -> admin approval)
           const ref = $('auth-referral').value.trim();
           if (!$('auth-accept-terms').checked) return toast("Please accept the Terms of Service and Privacy Policy to register", "error");
-          const res = await api({ type: 'registerUser', email, referralCode: ref, ip: 'web', acceptTerms: 'yes', termsVersion: APP_VERSION });
+          const res = await api({ type: 'registerUser', email, referralCode: ref, ip: 'web', studyLevel: state.studyLevel, acceptTerms: 'yes', termsVersion: APP_VERSION });
           toast(res.message, res.success ? 'success' : 'error');
           if (res.success) {
              // Show pending banner and switch back to login mode
@@ -2426,7 +2463,7 @@ window.STUDY_RESOURCES = [];
              const pass = $('auth-password').value;
              if(!pass) return toast("Password required", "error");
              
-             const res = await api({ type: 'verifyCode', email, code: pass, method: 'password' });
+             const res = await api({ type: 'verifyCode', email, code: pass, method: 'password', studyLevel: state.studyLevel });
              
              if(res.success) {
                 finishLogin(res, email);
@@ -2465,7 +2502,7 @@ window.STUDY_RESOURCES = [];
     $('btn-verify-otp').onclick = async () => {
        const code = $('input-otp').value.replace(/\D/g, '');
        if (code.length !== 6) { toast("Enter the 6-digit code", "error"); try { $('input-otp').focus(); } catch(e) {} return; }
-       const res = await api({ type: 'verifyCode', email: state.email, code });
+       const res = await api({ type: 'verifyCode', email: state.email, code, studyLevel: state.studyLevel });
        if(res.success) {
           finishLogin(res, state.email);
        } else {
@@ -2752,16 +2789,12 @@ window.STUDY_RESOURCES = [];
        const cachedFilters = cacheGet('filters');
        const cachedLocked = cacheGet('locked');
        state.lockedSets = (cachedLocked && Array.isArray(cachedLocked.data)) ? cachedLocked.data : [];
-       state.mcqs = dropLocked((cachedMcqs && cachedMcqs.data.length)
+       state.mcqs = dropLocked(filterStudyLevel((cachedMcqs && cachedMcqs.data.length)
           ? cachedMcqs.data
-          : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]), state.lockedSets);
+          : mergeMcqs([], [...(window.NPC_MCQS || []), ...(window.STUDY_SETS || [])]), state.studyLevel), state.lockedSets);
        updateUI();
-       if (cachedFilters) {
-          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + cachedFilters.data.subjects.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-          updateSetOptions();
-       } else {
-          populateFilters();
-       }
+       // Build filters from the already level-filtered MCQ cache, never from the global public filter list.
+       populateFilters();
        $('btn-start-quiz').disabled = false;
        $('dash-status').textContent = '';
        syncResetBtn();
@@ -2793,6 +2826,7 @@ window.STUDY_RESOURCES = [];
 
        if(pRes.success) {
           state.profile = pRes.profile;
+          if (pRes.profile.studyLevel) { state.studyLevel = String(pRes.profile.studyLevel).toLowerCase(); setStudyLevel(state.studyLevel); }
           saveProfileCache(state.profile);
           // v3.63: follow role changes
           const newRole = pRes.profile && pRes.profile.role;
@@ -2818,7 +2852,7 @@ window.STUDY_RESOURCES = [];
           const locked = (Array.isArray(mRes.locked) ? mRes.locked : []).map(x => Object.assign({}, x, {
              count: Number(x.count) || bundled.filter(q => setKeyOf(q) === setKeyOf(x)).length }));
           cacheSet('locked', locked);
-          const merged = dropLocked(mergeMcqs(mRes.mcqs, bundled), locked);
+          const merged = dropLocked(filterStudyLevel(mergeMcqs(mRes.mcqs, bundled), state.studyLevel), locked);
           if (JSON.stringify(merged) !== JSON.stringify(state.mcqs) || JSON.stringify(locked) !== JSON.stringify(state.lockedSets || [])) {
              state.mcqs = merged;
              state.lockedSets = locked;
@@ -2826,10 +2860,7 @@ window.STUDY_RESOURCES = [];
           }
        }
 
-       if(fRes.success && Array.isArray(fRes.subjects) && fRes.subjects.length) {
-          $('filter-faculty').innerHTML = '<option value="">All Faculties</option>' + fRes.subjects.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-          updateSetOptions();
-       }
+       populateFilters();
 
        if(hRes.success && Array.isArray(hRes.history)) {
           state.history = hRes.history;
@@ -2890,6 +2921,7 @@ window.STUDY_RESOURCES = [];
        try { syncTotpCard(); } catch(e) {} // admin 2FA card (v3.49)
        $('settings-phone').value = p.phone || '';
        $('settings-email').value = p.email || '';
+       $('settings-study-level').textContent = p.studyLevel ? (String(p.studyLevel).toLowerCase() === 'diploma' ? 'Diploma in Pharmacy' : 'Bachelor of Pharmacy (B.Pharm)') : 'Not set';
        $('settings-college').value = p.college || '';
        $('referral-code-display').innerText = p.referralCode || 'N/A';
        // Admin visibility
@@ -3180,7 +3212,7 @@ window.STUDY_RESOURCES = [];
          <div class="p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[color:var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
            <div>
              <div class="font-semibold">${esc(u.email)}</div>
-             <div class="text-xs text-[var(--fg-muted)]">${esc(u.date)}${u.ip ? ' · IP: ' + esc(u.ip) : ''}${u.location ? ' · ' + esc(u.location) : ''}</div>
+             <div class="text-xs text-[var(--fg-muted)]">${esc(u.studyLevel || 'Program not set')} · ${esc(u.date)}${u.ip ? ' · IP: ' + esc(u.ip) : ''}${u.location ? ' · ' + esc(u.location) : ''}</div>
            </div>
            <button class="btn btn-primary py-2 px-4 text-xs" data-email="${esc(u.email)}" onclick="approveUser(this.dataset.email)">Approve</button>
          </div>`).join('');
@@ -3207,7 +3239,7 @@ window.STUDY_RESOURCES = [];
                <img src="${esc(safeImg(u.avatar, `https://ui-avatars.com/api/?name=${encodeURIComponent(u.fullName || 'U')}&background=random`))}" alt="" class="w-8 h-8 rounded-full object-cover" />
                <div class="min-w-0">
                  <div class="font-semibold truncate">${esc(u.fullName || u.email)}</div>
-                 <div class="text-xs text-[var(--fg-muted)] truncate">${esc(u.email)} · ${esc(u.role || 'User')} · ${esc(u.activeStatus)}</div>
+                 <div class="text-xs text-[var(--fg-muted)] truncate">${esc(u.email)} · ${esc(u.studyLevel || 'Program not set')} · ${esc(u.role || 'User')} · ${esc(u.activeStatus)}</div>
                </div>
              </div>
              ${(u.superAdmin || isSuperAdmin(u.email)) ? '<span class="text-[11px] px-2 py-0.5 rounded-full shrink-0" style="background:rgba(21,88,166,.12);color:#1558a6">Super admin — protected</span>'
@@ -3347,6 +3379,7 @@ window.STUDY_RESOURCES = [];
        const res = await api({
           type: 'addMCQ', email: state.email, token: state.token,
           subject, college, qnumber, question, optionA, optionB, optionC, optionD, answer,
+          programLevel: $('mcq-program-level').value,
           image: $('mcq-image').value.trim(), explanation: $('mcq-explanation').value.trim(),
           correctText: $('mcq-correctText').value.trim(),
           fbA: $('mcq-fbA').value.trim(), fbB: $('mcq-fbB').value.trim(),
@@ -3355,6 +3388,7 @@ window.STUDY_RESOURCES = [];
        toast(res.message, res.success ? 'success' : 'error');
        if (res.success) {
           ['mcq-subject','mcq-college','mcq-qnumber','mcq-question','mcq-optA','mcq-optB','mcq-optC','mcq-optD','mcq-image','mcq-correctText','mcq-explanation','mcq-fbA','mcq-fbB','mcq-fbC','mcq-fbD'].forEach(id => $(id).value = '');
+          $('mcq-program-level').value = 'shared';
           cacheClear();
           initDashboard();
        }
@@ -4107,7 +4141,7 @@ window.STUDY_RESOURCES = [];
     }
   </script>
 <!--/email_off-->
-<script src="assets/live-now.js?v=3.89" defer></script>
-<script src="assets/google-login.js?v=3.89" defer></script>
+<script src="assets/live-now.js?v=3.90" defer></script>
+<script src="assets/google-login.js?v=3.90" defer></script>
 </body>
 </html>
