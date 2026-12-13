@@ -452,6 +452,11 @@
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
             </a>
+            <!-- v3.87: live class (the CPREC Nepal classroom, embedded on /class) -->
+            <a id="btn-nav-class" href="/class" class="nav-btn">
+              <svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+              Live Class
+            </a>
             <button id="btn-nav-admin" onclick="showAdminSub('overview')" class="hidden nav-btn">
               <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
@@ -1227,7 +1232,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.85';
+    const APP_VERSION = '3.87';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -2769,6 +2774,7 @@ window.STUDY_RESOURCES = [];
        // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
        $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
+       $('btn-nav-class').href = ROUTED ? '/class' : 'https://aushadhi.cprecnepal.org.np/class'; // v3.87
        $('btn-admin-live').href = (ROUTED ? '/live' : liveBase) + '#host';
        $('btn-admin-live').onclick = (ev) => { if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); loadLive('#host'); } };
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
@@ -3887,7 +3893,7 @@ window.STUDY_RESOURCES = [];
     }
   </script>
 <!--/email_off-->
-<script src="assets/live-now.js?v=3.85" defer></script>
-<script src="assets/google-login.js?v=3.85" defer></script>
+<script src="assets/live-now.js?v=3.87" defer></script>
+<script src="assets/google-login.js?v=3.87" defer></script>
 </body>
 </html>

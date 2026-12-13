@@ -62,6 +62,8 @@ jobs:
         run: node tests/live-client.e2e.cjs
       - name: Google sign-in (v3.83)
         run: node tests/google-login.e2e.cjs
+      - name: Live Class page (v3.87)
+        run: node tests/live-class.e2e.cjs
       - name: Authenticator QR
         run: node tests/qr.test.cjs
       - name: Cloudflare Worker

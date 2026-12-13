@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.87 — 2026-12-13 · Live Class
+
+- **New page: Live Class (`/class`, menu → Live Class).** The CPREC Nepal classroom at `livestream.cprecnepal.org.np` now opens inside Aushadhi. Students see the scheduled classes, press **Join now**, and are in — signed-in students join with their own Aushadhi name and nothing to type.
+- **Room codes.** A student can also type the room code an instructor gave them, and `/class?room=<code>` opens a room directly.
+- **Waiting for the instructor.** If the class has not started, the page says so and keeps trying every 30 seconds.
+- **Who may join** is one setting (`CLASS_ACCESS` in `wrangler.toml`): `everyone` (default — visitors can join by typing a name), `signedin`, or `premium` (the same access code as Live Quiz).
+- **Private by design.** Only the display name and a pseudonym (a hash of the email) are sent to the classroom — never the email, phone number or college. The join ticket lasts 2 minutes, works for one room, and can be used once.
+- **Not set up yet?** Until the shared secret is set on both sides, `/class` still works: students type their name in the classroom as before. Setup steps are in SOP-28 and `CLOUDFLARE-DEPLOY.md`.
+- Instructors host from the classroom site as before.
+
 ## v3.86 — 2026-12-11 · Two Facebook posts a day (#N.1 and #N.2)
 
 - **The "Question of the Day" now posts twice a day** — morning **07:00 NPT** (`#N.1`) and evening **17:00 NPT** (`#N.2`) — instead of once. Both are run by the same *Daily Facebook post* workflow (two crons; the slot is chosen from the cron, or set with the **Slot** input on a manual run).
