@@ -50,6 +50,10 @@ new_sqlite_classes = ["LiveRoom"]
 # "Your Wrangler configuration needs a `previews` block" and the live-quiz
 # Durable Object is not available in the preview.
 [previews]
+# Run the preview as a real Worker on Cloudflare's network (worker-based preview)
+# rather than a local miniflare instance, so the platform can serve it and the
+# LIVE_ROOM Durable Object is provisioned in an isolated preview namespace.
+preview_in_worker = true
 
 [[previews.durable_objects.bindings]]
 name = "LIVE_ROOM"
