@@ -27,12 +27,24 @@ run_worker_first = true
 name = "LIVE_ROOM"
 class_name = "LiveRoom"
 
+[[durable_objects.bindings]]
+name = "FACEBOOK_SCHEDULER"
+class_name = "FacebookPostScheduler"
+
 [[migrations]]
 tag = "v1-live-quiz"
 new_sqlite_classes = ["LiveRoom"]
 
-# Preview deployments get an isolated Durable Object namespace too.
+[[migrations]]
+tag = "v2-facebook-post-scheduler"
+new_sqlite_classes = ["FacebookPostScheduler"]
+
+# Preview deployments get isolated Durable Object namespaces too.
 [previews]
 [[previews.durable_objects.bindings]]
 name = "LIVE_ROOM"
 class_name = "LiveRoom"
+
+[[previews.durable_objects.bindings]]
+name = "FACEBOOK_SCHEDULER"
+class_name = "FacebookPostScheduler"

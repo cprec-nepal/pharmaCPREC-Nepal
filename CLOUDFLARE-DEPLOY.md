@@ -11,6 +11,7 @@ What the Worker does (see `worker/worker.js`):
 | --- | --- |
 | `/live/*` | LiveRoom Durable Object (real-time quiz) |
 | `/class/config`, `/class/classes`, `/class/ticket` | Live Class (v3.87): settings, scheduled classes, join tickets for the classroom at livestream.cprecnepal.org.np |
+| `/admin/facebook-posts` | Admin-only Facebook post scheduler (v3.88): now, one-time, daily, weekly; alarms are held by a Durable Object and dispatched to GitHub Actions |
 | Static files (css/js/images, `live-quiz.html`, legal/stub pages, `manifest`, `sw.js`, `vendor/*`, `assets/*`, `*.xlsx`) | bundled **Static Assets** (served by the Worker) |
 | `/`, app routes like `/login`, and `/index.html` | bundled app shell |
 | `/api` | proxied to the Apps Script web app |
@@ -60,13 +61,23 @@ Put the **same** value in the classroom server's `.env` as `AUSHADHI_TICKET_SECR
 
 Non-secret settings live in `wrangler.toml` under `[vars]`: `LIVESTREAM_ORIGIN`, `CLASS_ACCESS` (`everyone` | `signedin` | `premium`) and `CLASS_DEFAULT_ROOM`.
 
+## 2c. Facebook post alarms (v3.88)
+
+The Admin → Daily Facebook post card can publish a fresh question now, once at a selected date/time, or on a daily/weekly Kathmandu-time schedule. For this to run automatically:
+
+1. Create a **fine-grained GitHub PAT** limited to this repository with **Actions: Read and write** permission.
+2. From this repo, run `wrangler secret put GITHUB_WORKFLOW_TOKEN` and paste the PAT at the prompt. Do not put it in `wrangler.toml`, the frontend, or Git.
+3. Deploy with `wrangler deploy`. Keep the existing `FB_PAGE_ID` and `FB_PAGE_TOKEN` in GitHub Actions secrets; the browser and Worker never receive those Facebook credentials.
+
+The token lets the Worker check whether the post workflow is already queued/running and dispatch it when an alarm fires. The Durable Object stores the one-time and recurring schedule. GitHub Actions builds the new-question image and posts it with its existing Facebook secrets. Runs may start a little after the selected time if another post workflow is active. The scheduler is admin-session protected; failed dispatches retry and appear in the Admin schedule list.
+
 `wrangler.toml` declares:
 
 - `[assets]` → uploads the repo (minus `.assetsignore`) as Static Assets.
 - `routes = [{ pattern = "aushadhi.cprecnepal.org.np/*", zone_name = "cprecnepal.org.np" }]`
   → routes the **whole domain** to this Worker. Ensure a proxied DNS record
   exists for the hostname; a Worker route does not create one.
-- `[[durable_objects.bindings]]` + `[[migrations]]` → the LiveRoom class.
+- `[[durable_objects.bindings]]` + `[[migrations]]` → the LiveRoom and FacebookPostScheduler Durable Objects.
 
 ## 3. Decommission GitHub Pages (it is no longer the origin)
 
@@ -85,6 +96,7 @@ Non-secret settings live in `wrangler.toml` under `[vars]`: `LIVESTREAM_ORIGIN`,
   (the same-origin `/api` proxy works correctly).
 - `https://aushadhi.cprecnepal.org.np/live-quiz` loads the standalone quiz SPA.
 - `https://aushadhi.cprecnepal.org.np/class` lists the scheduled classes; a signed-in student joins with their own name.
+- Admin → Daily Facebook post lists schedule controls; test a one-time alarm a few minutes ahead and confirm its GitHub Actions run posts to the Page.
 - Create a live quiz → `wss://aushadhi.cprecnepal.org.np/live/ws` connects.
 - `https://aushadhi.cprecnepal.org.np/robots.txt` and `…/sitemap.xml` serve.
 - Dev sanity check locally: `wrangler dev` (uses `.dev.vars` if present).

@@ -28,8 +28,9 @@
  */
 
 import { LiveRoom, INDEX_NAME, verifySession_, pidOf_ } from './liveroom.mjs';
-// Re-export so wrangler can bind the Durable Object class declared in wrangler.toml.
-export { LiveRoom };
+import { FacebookPostScheduler } from './facebook-scheduler.mjs';
+// Re-export classes so Wrangler can bind the Durable Objects declared in wrangler.toml.
+export { LiveRoom, FacebookPostScheduler };
 
 const FALLBACK_UPSTREAM =
   "https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803I9eQ0x4KjO-vmz3gVbTUSy4hs1Gir4l0rGiKs-8a/exec";
@@ -256,6 +257,35 @@ async function handleClass_(request, env, url) {
 }
 // ── end Live Class routes ─────────────────────────────────────────────────
 
+// ── Facebook post scheduler ───────────────────────────────────────────────
+// Admin-only endpoint. Actual generation/posting stays in GitHub Actions, which
+// already holds the Facebook Page credentials; this Worker stores only schedules.
+async function handleFacebookSchedule_(request, env, url) {
+  if (url.pathname !== '/admin/facebook-posts') return null;
+  const headers = securityHeaders_(new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }));
+  const out = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers });
+  if (request.method !== 'POST') return out({ error: 'Method not allowed' }, 405);
+  let body = {};
+  try { body = JSON.parse((await request.text()).slice(0, 4000)) || {}; } catch (e) {}
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 254);
+  const token = String(body.token || '').slice(0, 256);
+  if (!email || !token) return out({ error: 'Sign in as an admin.' }, 401);
+  const v = await (env.__verifyForTests || ((e, t, wantAdmin) => verifySession_(env, e, t, wantAdmin)))(email, token, false);
+  if (!v || !v.ok) return out({ error: (v && v.message) || 'Sign-in failed.', sessionExpired: !!(v && v.expired) }, 401);
+  if (!v.isAdmin) return out({ error: 'Only admins can manage Facebook posts.' }, 403);
+  if (!env.FACEBOOK_SCHEDULER) return out({ error: 'Facebook scheduling is not configured.' }, 503);
+  if (body.action === 'schedule' && !env.GITHUB_WORKFLOW_TOKEN) {
+    return out({ error: 'Automatic posting is not configured yet. Ask the owner to add the GitHub workflow token.' }, 503);
+  }
+  const scheduler = env.FACEBOOK_SCHEDULER.get(env.FACEBOOK_SCHEDULER.idFromName('facebook-post-scheduler'));
+  const result = await scheduler.fetch('https://scheduler/' + (body.action || 'list'), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  headers.set('cache-control', 'no-store');
+  return new Response(await result.text(), { status: result.status, headers });
+}
+// ── end Facebook post scheduler ───────────────────────────────────────────
+
 export default {
   async fetch(request, env) {
     const upstream = env.UPSTREAM_URL || FALLBACK_UPSTREAM;
@@ -275,6 +305,9 @@ export default {
     // Live Class (v3.87): the page's three JSON endpoints; /class itself is an asset.
     const classResp = await handleClass_(request, env, url);
     if (classResp) return classResp;
+
+    const facebookScheduleResp = await handleFacebookSchedule_(request, env, url);
+    if (facebookScheduleResp) return facebookScheduleResp;
 
     // Serve the application shell directly. Proxying Google's HtmlService
     // wrapper breaks its sandbox bootstrap when its resource URLs are rewritten.

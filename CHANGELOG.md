@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.88 — 2026-12-13 · Facebook post alarms
+
+- **Publish a fresh Question of the Day now or schedule it from Admin.** One-time, daily, or weekly schedules use Kathmandu time; pending alarms can be canceled. Each on-demand post picks a new question, is Facebook-only, and publishes through the existing GitHub Actions workflow/Page credentials.
+- **Secure scheduling:** the Worker verifies an admin session; a Durable Object stores alarms and dispatches the workflow only when it is due. It serializes against active workflow runs. No Facebook or GitHub token is exposed to the browser.
+- **Setup required:** configure a fine-grained GitHub token with Actions read/write as Cloudflare Worker secret `GITHUB_WORKFLOW_TOKEN`. Existing `FB_PAGE_ID` and `FB_PAGE_TOKEN` remain GitHub Actions secrets.
+- Test coverage: fresh question rotation/idempotency, Kathmandu time, Durable Object dispatch/retry/cancel, and admin-only API.
+
 ## v3.87 — 2026-12-13 · Live Class
 
 - **New page: Live Class (`/class`, menu → Live Class).** The CPREC Nepal classroom at `livestream.cprecnepal.org.np` now opens inside Aushadhi. Students see the scheduled classes, press **Join now**, and are in — signed-in students join with their own Aushadhi name and nothing to type.

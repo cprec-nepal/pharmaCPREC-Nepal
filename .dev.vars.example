@@ -18,3 +18,8 @@ UPSTREAM_URL=https://script.google.com/macros/s/AKfycbyE4k4Q_PTPH15abpbEJAOZj803
 # Without it, /class still works as a guest page (CLASS_ACCESS=everyone) but
 # students are not signed in automatically.
 LIVESTREAM_TICKET_SECRET=
+
+# Fine-grained GitHub token with Actions: read/write on this repository. Needed
+# by the Facebook alarm scheduler to dispatch the existing post workflow.
+# Production: `wrangler secret put GITHUB_WORKFLOW_TOKEN` (never commit the value).
+GITHUB_WORKFLOW_TOKEN=

@@ -245,5 +245,30 @@ ok('/live/create mints a 6-char code', /^[A-Z2-9]{6}$/.test(rc.roomCode) && r.he
   r2 = await cf('/class?room=aushadhi-live');
   ok('v3.87 /class?room=… is still the page (deep link)', r2.status === 200 && assetCalls.at(-1).file === 'class.html');
 }
+// v3.88: admin Facebook post controls go to the Durable Object, never expose the GitHub token.
+{
+  let forwarded = null;
+  const schedulerBinding = { idFromName: name => 'id-' + name, get: id => ({ fetch: async (url, init) => {
+    forwarded = { id, url: String(url), body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ jobs: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  } }) };
+  const env = { FACEBOOK_SCHEDULER: schedulerBinding, GITHUB_WORKFLOW_TOKEN: 'worker-secret',
+    __verifyForTests: async (e, t) => t === 'ok' ? { ok: true, isAdmin: e.startsWith('admin') } : { ok: false, message: 'Unauthorized' } };
+  const request = (body) => workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/facebook-posts', {
+    method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body),
+  }), env);
+  r = await request({ action: 'list' });
+  ok('v3.88 Facebook scheduler rejects unsigned requests', r.status === 401);
+  r = await request({ action: 'list', email: 'student@x.org', token: 'ok' });
+  ok('v3.88 Facebook scheduler is admin-only', r.status === 403);
+  r = await request({ action: 'list', email: 'admin@x.org', token: 'ok' });
+  ok('v3.88 admins can list schedules through the scheduler DO', r.status === 200 && forwarded.id === 'id-facebook-post-scheduler' && forwarded.body.action === 'list' && !(await r.text()).includes('worker-secret'));
+  const noSecretEnv = { ...env, GITHUB_WORKFLOW_TOKEN: '' };
+  const noSecretRequest = workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/facebook-posts', {
+    method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ action: 'schedule', email: 'admin@x.org', token: 'ok', kind: 'once' }),
+  }), noSecretEnv);
+  r = await noSecretRequest;
+  ok('v3.88 scheduling explains when the GitHub dispatch secret is missing', r.status === 503 && /GitHub workflow token/.test(await r.text()));
+}
 ok('static files are not fetched from public GitHub', !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
 process.exit(f ? 1 : 0);

@@ -130,6 +130,7 @@ Do this once. Repeat it only when the token is cancelled (section 10).
 | 6.5 | Add the GitHub secrets `FB_PAGE_ID` = `1452178794652745` and `FB_PAGE_TOKEN` = the Page access_token | Super admin | https://github.com/cprec-nepal/pharmaCPREC-Nepal/settings/secrets/actions |
 | 6.6 | Turn on failure emails | Super admin | GitHub → your avatar → **Settings → Notifications → Actions** → tick **Email** and **Only notify for failed workflows** |
 | 6.7 | Test it: **Actions → Daily Facebook post → Run workflow**, branch `main`, **Slot** = 1, tick **Also post to Facebook** | Super admin | Green ✓ and the post appears on the Page |
+| 6.8 | Enable Admin-panel post alarms | Repo owner | Create a fine-grained GitHub PAT scoped to this repo with **Actions: Read and write**; run `wrangler secret put GITHUB_WORKFLOW_TOKEN` and paste the PAT; deploy the Worker. Never put this value in Git or the browser. |
 
 **Status on 4 Dec 2026:**
 - Steps 6.1–6.5 and 6.7 are done, and the first automatic post went live.
@@ -192,6 +193,8 @@ Do this once. Repeat it only when the token is cancelled (section 10).
 | 9.5 | **Schedule a week ahead without automation** | Run 9.3 for each (date, slot) and download each image from the run's artifact. Schedule them in Meta Business Suite → Planner. |
 | 9.6 | **Correct a wrong question or answer** | 1) Delete the Facebook post. 2) Correct the question in the source: `mcqs-npc-data.js` for the rotation, or `social/daily-questions.json` for special days. The developer commits it. 3) Run 9.2 for that slot. |
 | 9.7 | **Skip a day** | Disable the workflow for that day (section 13) and enable it again afterwards. The rotation is based on the date, so nothing shifts. |
+| 9.8 | **Publish a fresh question now** | Aushadhi Admin → Daily Facebook post → **Post a new question now**. This is Facebook-only and selects a question different from today's two automatic questions. Requires setup 6.8. |
+| 9.9 | **Set/cancel an alarm** | Admin → Daily Facebook post → choose **One-time**, **Every day**, or **Every week**, set the time in Kathmandu, then **Save schedule**. Pending alarms appear below and can be canceled. Requires setup 6.8. |
 
 ## 10. Token management
 

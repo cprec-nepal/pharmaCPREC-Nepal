@@ -17,6 +17,7 @@ node tests/routes.e2e.cjs   # clean addresses: /login, /dashboard, /history …,
 node tests/google-login.e2e.cjs  # "Continue with Google" (v3.83): button, POST credential, register + Terms, admin second factor, off without a client ID
 node tests/live-class.e2e.cjs   # Live Class page (v3.87): class list, ticket handshake with the framed classroom, guest fallback, access modes
 node --test tests/daily-post.test.mjs   # daily Facebook post: question rotation, caption, escaping, Graph API upload (mocked)
+node --test tests/facebook-scheduler.test.mjs # Facebook post alarm: Kathmandu time, Durable Object alarms, GitHub dispatch, retry/cancel
 node --test tests/tiktok-post.test.mjs   # TikTok: encrypted login, connect/renew, inbox + direct upload (mocked), never twice a day, 1080×1920 video (needs ffmpeg)
 ```
 
