@@ -9,7 +9,7 @@
  */
 // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
 // index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.88";
+const APP_VERSION_ = "3.89";
 // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
 // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
 // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
@@ -692,23 +692,52 @@ function handleRequest(e) {
       return sendJSON({ success: true, revision: revision + 1 });
     }
 
-    // Admin announcements and private messages. Broadcasts are stored once;
-    // read receipts belong to each user and are never returned to other users.
+    // Admin announcements and private messages. A selected-account batch is
+    // validated completely and stored in one locked request; duplicate emails
+    // are removed before delivery so each selected account gets one copy.
     if (type === "sendNotification") {
       const p = e.parameter, email = p.email, token = p.token;
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Admins only." });
-      const kind = String(p.kind || ""), recipient = em_(p.targetEmail || ""), title = String(p.title || "").trim(), body = String(p.body || "").trim();
+      const kind = String(p.kind || ""), title = String(p.title || "").trim(), body = String(p.body || "").trim();
       const hours = Number(p.hours);
       if (!["update", "inbox"].includes(kind) || !title || title.length > 120 || !body || body.length > 4000)
         return sendJSON({ success: false, message: "Enter a title (up to 120 characters) and message (up to 4000 characters)." });
-      if (recipient && (!EMAIL_RE_.test(recipient) || getUserRow(recipient) < 0))
-        return sendJSON({ success: false, message: "Recipient account not found." });
       if (kind === "update" && (!Number.isInteger(hours) || hours < 1 || hours > 8760))
         return sendJSON({ success: false, message: "Choose an expiry from 1 to 8760 hours." });
-      const id = Utilities.getUuid(), now = new Date();
-      sheets.messages.appendRow([id, kind, safe_(recipient), safe_(title), safe_(body), now.toISOString(), kind === "update" ? new Date(now.getTime() + hours * 3600000).toISOString() : "", safe_(email)]);
-      audit_(email, "sendNotification", recipient || "all", kind + ": " + id);
-      return sendJSON({ success: true, id: id });
+
+      let recipients = [];
+      if (String(p.targetEmails || "").trim()) {
+        let selected;
+        try { selected = JSON.parse(String(p.targetEmails)); } catch (err) { selected = null; }
+        if (!Array.isArray(selected) || selected.length < 1 || selected.length > 100 || selected.some(x => typeof x !== "string"))
+          return sendJSON({ success: false, message: "Enter 1 to 100 recipient email addresses." });
+        const seen = new Set();
+        for (const value of selected) {
+          const recipient = em_(value);
+          if (!EMAIL_RE_.test(recipient)) return sendJSON({ success: false, message: "One or more recipient email addresses are invalid." });
+          if (seen.has(recipient)) continue;
+          if (getUserRow(recipient) < 0) return sendJSON({ success: false, message: "Recipient account not found: " + recipient });
+          seen.add(recipient);
+          recipients.push(recipient);
+        }
+        if (!recipients.length) return sendJSON({ success: false, message: "Enter at least one recipient email address." });
+      } else {
+        const recipient = em_(p.targetEmail || "");
+        if (recipient && (!EMAIL_RE_.test(recipient) || getUserRow(recipient) < 0))
+          return sendJSON({ success: false, message: "Recipient account not found." });
+        recipients = [recipient]; // blank means the existing all-users broadcast
+      }
+
+      const now = new Date(), createdAt = now.toISOString();
+      const expiresAt = kind === "update" ? new Date(now.getTime() + hours * 3600000).toISOString() : "";
+      const ids = recipients.map(() => Utilities.getUuid());
+      const values = recipients.map((recipient, index) => [ids[index], kind, safe_(recipient), safe_(title), safe_(body), createdAt, expiresAt, safe_(email)]);
+      const firstRow = sheets.messages.getLastRow() + 1;
+      sheets.messages.getRange(firstRow, 1, values.length, 8).setValues(values);
+      const broadcast = recipients.length === 1 && !recipients[0];
+      const target = broadcast ? "all" : recipients.length === 1 ? recipients[0] : "selected:" + recipients.length;
+      audit_(email, "sendNotification", target, kind + ": " + values.length + " delivery(ies)");
+      return sendJSON({ success: true, id: ids[0], ids: ids, count: broadcast ? 0 : recipients.length, broadcast: broadcast });
     }
     if (type === "getNotifications" || type === "readNotification") {
       const p = e.parameter, email = p.email;

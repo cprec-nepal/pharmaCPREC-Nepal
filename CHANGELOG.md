@@ -5,6 +5,12 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.89 — 2026-12-13 · Selected-account notifications and Live Class navigation
+
+- **Admin notifications:** a refreshed one-time in-app composer supports all users, one account, or up to 100 selected registered accounts. Multiple addresses are normalized and deduplicated; the server validates every recipient before writing the batch, so a bad address cannot cause partial delivery. Updates retain expiry controls; inbox messages remain available until read. No email or push is sent.
+- **Live Class:** removed its entry from Aushadhi navigation as requested. The direct `/class` page and Worker endpoints remain available.
+- **Safety and coverage:** HTTP(S)/`www.` message URLs remain safe clickable links; notification UI/backend tests cover broadcast, single and bulk delivery, deduplication, and invalid recipients.
+
 ## v3.88 — 2026-12-13 · Facebook post alarms
 
 - **Publish a fresh Question of the Day now or schedule it from Admin.** One-time, daily, or weekly schedules use Kathmandu time; pending alarms can be canceled. Each on-demand post picks a new question, is Facebook-only, and publishes through the existing GitHub Actions workflow/Page credentials.

@@ -98,6 +98,9 @@
     .pdf-help { color:#e2e8f0; font-size:.75rem; text-align:center; margin-top:.5rem; }
     .mobile-bottom-nav { display:none; }
     .connection-banner { padding:.7rem 1rem; background:#fff4d4; color:#563c00; border:1px solid #ad7a00; border-radius:.75rem; margin-bottom:1rem; }
+    .notification-audience-card { display:flex; align-items:flex-start; gap:.65rem; padding:.85rem; border:1px solid var(--card-border); border-radius:.85rem; background:var(--card); cursor:pointer; transition:border-color .15s, background .15s, box-shadow .15s; }
+    .notification-audience-card.selected { border-color:var(--accent); background:rgba(4,120,87,.06); box-shadow:0 0 0 1px var(--accent); }
+    .notification-audience-card input { margin-top:.15rem; accent-color:var(--accent); }
     .mobile-menu-toggle, .mobile-menu-close, .menu-backdrop { display:none; }
     @media (max-width: 1023px) {
       #step-dashboard { padding-bottom:calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
@@ -452,11 +455,6 @@
               Live Quiz
               <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">NEW</span>
             </a>
-            <!-- v3.87: live class (the CPREC Nepal classroom, embedded on /class) -->
-            <a id="btn-nav-class" href="/class" class="nav-btn">
-              <svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-              Live Class
-            </a>
             <button id="btn-nav-admin" onclick="showAdminSub('overview')" class="hidden nav-btn">
               <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Admin
@@ -740,18 +738,48 @@
             </div>
 
             <section data-sub="overview" class="mb-8 p-4 rounded-xl border border-[color:var(--card-border)]" aria-labelledby="send-notification-heading">
-              <h4 id="send-notification-heading" class="font-semibold mb-2">Send an update or inbox message</h4>
-              <p class="text-xs text-[var(--fg-muted)] mb-3">Send to all users or one account. Updates expire; inbox messages remain available. In-app only, not email or push.</p>
-              <form id="notification-form" class="grid gap-3">
-                <label>Message type <select id="notification-kind" class="input w-full"><option value="update">Update</option><option value="inbox">Inbox</option></select></label>
-                <label>Audience <select id="notification-audience" class="input w-full"><option value="all">All users</option><option value="individual">One user</option></select></label>
-                <label id="notification-recipient-wrap" class="hidden">Recipient email <input id="notification-recipient" type="email" maxlength="254" class="input w-full" /></label>
-                <label>Title <input id="notification-title" maxlength="120" required class="input w-full" /></label>
-                <label>Message <textarea id="notification-body" maxlength="4000" required rows="4" class="input w-full"></textarea></label>
-                <p class="text-xs text-[var(--fg-muted)]">Links beginning with https:// or www. are clickable in recipients’ notifications.</p>
-                <label id="notification-expiry-wrap">Expires after (hours, 1–8760) <input id="notification-expiry" type="number" min="1" max="8760" step="1" value="168" class="input w-full" /></label>
-                <button id="notification-send" type="submit" class="btn btn-primary">Send message</button>
-                <p id="notification-send-status" class="text-sm" role="status"></p>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div><h4 id="send-notification-heading" class="font-semibold">Send a notification</h4><p class="text-xs text-[var(--fg-muted)] mt-1">One-time in-app delivery. Updates expire; inbox messages stay available. No email or push is sent.</p></div>
+                <span class="px-2 py-1 rounded-full text-xs font-semibold text-[var(--accent)]" style="background:rgba(4,120,87,.08)">Admin tool</span>
+              </div>
+              <form id="notification-form" class="grid gap-4">
+                <label class="block">Message type
+                  <select id="notification-kind" class="input w-full mt-1"><option value="update">Update · expires automatically</option><option value="inbox">Inbox · stays until read</option></select>
+                </label>
+                <fieldset class="grid gap-2">
+                  <legend class="text-sm font-semibold mb-1">Who should receive it?</legend>
+                  <div class="grid gap-2 sm:grid-cols-3">
+                    <label class="notification-audience-card selected"><input type="radio" name="notification-audience" value="all" checked /><span><strong class="block text-sm">Everyone</strong><span class="text-xs text-[var(--fg-muted)]">Send one site-wide update</span></span></label>
+                    <label class="notification-audience-card"><input type="radio" name="notification-audience" value="individual" /><span><strong class="block text-sm">One account</strong><span class="text-xs text-[var(--fg-muted)]">Send to one email</span></span></label>
+                    <label class="notification-audience-card"><input type="radio" name="notification-audience" value="selected" /><span><strong class="block text-sm">Selected accounts</strong><span class="text-xs text-[var(--fg-muted)]">Send once to a list</span></span></label>
+                  </div>
+                </fieldset>
+                <div id="notification-recipient-wrap" class="hidden">
+                  <label class="block text-sm font-medium">Recipient email
+                    <input id="notification-recipient" type="email" maxlength="254" autocomplete="email" placeholder="person@example.com" class="input w-full mt-1" />
+                  </label>
+                </div>
+                <div id="notification-recipients-wrap" class="hidden">
+                  <label class="block text-sm font-medium">Recipient email addresses
+                    <textarea id="notification-recipients" maxlength="30000" rows="4" class="input w-full mt-1" placeholder="student1@example.com, student2@example.com&#10;student3@example.com"></textarea>
+                  </label>
+                  <p class="text-xs text-[var(--fg-muted)] mt-1">Separate addresses with commas, semicolons, or new lines. Up to 100 registered accounts; duplicates are sent once.</p>
+                  <p id="notification-recipient-preview" class="text-xs mt-2" aria-live="polite">Enter one or more email addresses.</p>
+                </div>
+                <label class="block text-sm font-medium">Title
+                  <input id="notification-title" maxlength="120" required class="input w-full mt-1" placeholder="A short, clear title" />
+                </label>
+                <label class="block text-sm font-medium">Message
+                  <textarea id="notification-body" maxlength="4000" required rows="4" class="input w-full mt-1" placeholder="Write your message. Links can be clicked by recipients."></textarea>
+                </label>
+                <p class="text-xs text-[var(--fg-muted)] -mt-3">Links beginning with https:// or www. are clickable in recipients’ notifications.</p>
+                <label id="notification-expiry-wrap" class="block text-sm font-medium">Update expiry (hours, 1–8760)
+                  <input id="notification-expiry" type="number" min="1" max="8760" step="1" value="168" class="input w-full mt-1" />
+                </label>
+                <div class="flex flex-wrap items-center gap-3">
+                  <button id="notification-send" type="submit" class="btn btn-primary px-5">Send notification</button>
+                  <p id="notification-send-status" class="text-sm" role="status" aria-live="polite"></p>
+                </div>
               </form>
             </section>
 
@@ -1255,7 +1283,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.88';
+    const APP_VERSION = '3.89';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -2551,21 +2579,73 @@ window.STUDY_RESOURCES = [];
        }
     };
     $('notifications-refresh').onclick = loadNotifications;
-    const syncNotificationForm = () => {
-       const individual = $('notification-audience').value === 'individual', update = $('notification-kind').value === 'update';
-       $('notification-recipient-wrap').classList.toggle('hidden', !individual); $('notification-recipient').required = individual;
-       $('notification-expiry-wrap').classList.toggle('hidden', !update); $('notification-expiry').required = update;
+    const notificationEmailRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    const notificationAudience = () => document.querySelector('input[name="notification-audience"]:checked')?.value || 'all';
+    const selectedNotificationRecipients = () => {
+       const raw = $('notification-recipients').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+       const valid = raw.filter(x => notificationEmailRe.test(x)).map(x => x.toLowerCase());
+       const unique = [...new Set(valid)];
+       const invalid = [...new Set(raw.filter(x => !notificationEmailRe.test(x)))];
+       return { unique, invalid, duplicates: valid.length - unique.length };
     };
-    $('notification-kind').onchange = syncNotificationForm; $('notification-audience').onchange = syncNotificationForm; syncNotificationForm();
+    const updateRecipientPreview = () => {
+       const parsed = selectedNotificationRecipients(), preview = $('notification-recipient-preview');
+       if (!parsed.unique.length && !parsed.invalid.length) preview.textContent = 'Enter one or more email addresses.';
+       else {
+          const parts = [parsed.unique.length + ' unique recipient' + (parsed.unique.length === 1 ? '' : 's') + ' (maximum 100).'];
+          if (parsed.duplicates) parts.push(parsed.duplicates + ' duplicate' + (parsed.duplicates === 1 ? '' : 's') + ' will be sent once.');
+          if (parsed.invalid.length) parts.push('Invalid format: ' + parsed.invalid.slice(0, 3).join(', ') + (parsed.invalid.length > 3 ? ', …' : ''));
+          preview.textContent = parts.join(' ');
+       }
+       preview.style.color = parsed.invalid.length || parsed.unique.length > 100 ? 'var(--error)' : 'var(--fg-muted)';
+    };
+    const syncNotificationForm = () => {
+       const audience = notificationAudience(), update = $('notification-kind').value === 'update';
+       const one = audience === 'individual', many = audience === 'selected';
+       $('notification-recipient-wrap').classList.toggle('hidden', !one); $('notification-recipient').required = one;
+       $('notification-recipients-wrap').classList.toggle('hidden', !many); $('notification-recipients').required = many;
+       $('notification-expiry-wrap').classList.toggle('hidden', !update); $('notification-expiry').required = update;
+       document.querySelectorAll('.notification-audience-card').forEach(card => {
+          const selected = card.querySelector('input[name="notification-audience"]')?.checked;
+          card.classList.toggle('selected', !!selected);
+       });
+       updateRecipientPreview();
+    };
+    $('notification-kind').addEventListener('change', syncNotificationForm);
+    document.querySelectorAll('input[name="notification-audience"]').forEach(input => input.addEventListener('change', syncNotificationForm));
+    $('notification-recipient').addEventListener('input', syncNotificationForm);
+    $('notification-recipients').addEventListener('input', updateRecipientPreview);
+    syncNotificationForm();
     $('notification-form').onsubmit = async (event) => {
        event.preventDefault(); if (!state.isAdmin || state.demo) return;
-       const button = $('notification-send'); button.disabled = true; $('notification-send-status').textContent = 'Sending…';
-       const r = await api({ type: 'sendNotification', email: state.email, token: state.token, kind: $('notification-kind').value,
-          targetEmail: $('notification-audience').value === 'individual' ? $('notification-recipient').value.trim() : '',
-          title: $('notification-title').value.trim(), body: $('notification-body').value.trim(), hours: $('notification-expiry').value });
-       button.disabled = false;
-       $('notification-send-status').textContent = r.success ? 'Message sent.' : (r.message || 'Could not send message.');
-       if (r.success) { $('notification-title').value = ''; $('notification-body').value = ''; loadNotifications(); }
+       const audience = notificationAudience();
+       const payload = { type: 'sendNotification', email: state.email, token: state.token, kind: $('notification-kind').value,
+          title: $('notification-title').value.trim(), body: $('notification-body').value.trim(), hours: $('notification-expiry').value };
+       if (audience === 'individual') {
+          payload.targetEmail = $('notification-recipient').value.trim().toLowerCase();
+          if (!notificationEmailRe.test(payload.targetEmail)) { $('notification-send-status').textContent = 'Enter a valid recipient email address.'; return; }
+       } else if (audience === 'selected') {
+          const parsed = selectedNotificationRecipients();
+          if (parsed.invalid.length || !parsed.unique.length || parsed.unique.length > 100) {
+             $('notification-send-status').textContent = parsed.invalid.length ? 'Fix invalid email addresses before sending.' : !parsed.unique.length ? 'Enter at least one recipient email.' : 'You can select up to 100 accounts per send.';
+             return;
+          }
+          payload.targetEmails = JSON.stringify(parsed.unique);
+       }
+       const button = $('notification-send'); button.disabled = true; $('notification-send-status').textContent = 'Sending once to the selected audience…';
+       try {
+          const r = await api(payload);
+          $('notification-send-status').textContent = r.success
+             ? audience === 'all' ? 'Notification sent to everyone.' : 'Notification sent once to ' + (r.count || 1) + ' selected account' + ((r.count || 1) === 1 ? '.' : 's.')
+             : (r.message || 'Could not send notification.');
+          if (r.success) {
+             $('notification-title').value = ''; $('notification-body').value = '';
+             $('notification-recipient').value = ''; $('notification-recipients').value = '';
+             updateRecipientPreview(); loadNotifications();
+          }
+       } catch (e) {
+          $('notification-send-status').textContent = 'Could not send notification. Please check your connection and try again.';
+       } finally { button.disabled = false; }
     };
 
     // Per-account study sync: optimistic revisions prevent silent overwrites.
@@ -2817,7 +2897,6 @@ window.STUDY_RESOURCES = [];
        // v3.74: Live Quiz panel (/live); the Apps Script copy links to the site
        const liveBase = /(^|\.)google(usercontent)?\.com$/.test(location.hostname) ? 'https://aushadhi.cprecnepal.org.np/live-quiz' : ROUTED ? '/live-quiz' : 'live-quiz.html';
        $('btn-nav-live').href = ROUTED ? '/live' : liveBase;
-       $('btn-nav-class').href = ROUTED ? '/class' : 'https://aushadhi.cprecnepal.org.np/class'; // v3.87
        $('btn-admin-live').href = (ROUTED ? '/live' : liveBase) + '#host';
        $('btn-admin-live').onclick = (ev) => { if (ROUTED) { ev.preventDefault(); showPanel('panel-live'); loadLive('#host'); } };
        $('admin-create-wrap').classList.toggle('hidden', !isSuperAdmin(state.email));
@@ -4028,7 +4107,7 @@ window.STUDY_RESOURCES = [];
     }
   </script>
 <!--/email_off-->
-<script src="assets/live-now.js?v=3.88" defer></script>
-<script src="assets/google-login.js?v=3.88" defer></script>
+<script src="assets/live-now.js?v=3.89" defer></script>
+<script src="assets/google-login.js?v=3.89" defer></script>
 </body>
 </html>

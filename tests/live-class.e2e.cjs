@@ -58,7 +58,7 @@ function open({ signedIn = true, access = 'everyone', sso = true, ticketStatus =
   const liveBtn = [...t.w.document.querySelectorAll('#class-list .cls')][1].querySelector('button');
   liveBtn.click(); await sleep(20);
   ok('v3.87: "Join now" frames the classroom for that room', t.shown('class-stage') && !t.shown('class-setup') && t.frame.getAttribute('src') === ORIGIN + '/?embed=aushadhi&room=room-two' && t.w.location.pathname + t.w.location.search === '/class?room=room-two');
-  ok('v3.87: the frame may use camera, microphone, fullscreen and screen sharing', /camera/.test(t.frame.getAttribute('allow')) && /microphone/.test(t.frame.getAttribute('allow')) && /display-capture/.test(t.frame.getAttribute('allow')));
+  ok('v3.87: the frame may use camera, microphone, fullscreen and screen sharing', /camera/.test(t.frame.getAttribute('allow')) && /microphone/.test(t.frame.getAttribute('allow')) && /display-capture/.test(t.frame.getAttribute('allow')) && t.frame.hasAttribute('allowfullscreen') && t.frame.title === 'CPREC Nepal livestream' && /min-height:\s*720px/.test(t.frame.getAttribute('style')) && /border:\s*0/.test(t.frame.getAttribute('style')));
   ok('v3.87: "Open in new tab" points at the classroom, not the embed', t.w.document.getElementById('class-open-tab').href === ORIGIN + '/?room=room-two');
 
   t.fromClassroom({ type: 'ready', id: 7, room: 'room-two' }); await sleep(30);
@@ -139,7 +139,7 @@ function open({ signedIn = true, access = 'everyone', sso = true, ticketStatus =
 
   // ── page safety ──────────────────────────────────────────────────────────
   ok('v3.87: the page is noindex and carries no inline script', /<meta name="robots" content="noindex"/.test(html) && !/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(html));
-  ok('v3.87: index.html links to the Live Class page from the menu', /<a id="btn-nav-class" href="\/class" class="nav-btn">/.test(fs.readFileSync(__dirname + '/../index.html', 'utf8')));
+  ok('Live Class is removed from the Aushadhi navigation while its direct page remains available', !/<a id="btn-nav-class"/.test(fs.readFileSync(__dirname + '/../index.html', 'utf8')) && fs.existsSync(__dirname + '/../class.html'));
 
   console.log(`\n${n} passed, ${f} failed`);
   process.exit(f ? 1 : 0);

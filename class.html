@@ -83,7 +83,7 @@
   .stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
   .stage-bar .who { min-width: 0; overflow-wrap: anywhere; }
-  #class-frame { flex: 1; width: 100%; min-height: 70dvh; border: 1px solid var(--border); border-radius: .85rem; background: #070a12; }
+  #class-frame { flex: 1; width: 100%; min-height: 720px; border: 0; border-radius: .85rem; background: #070a12; }
   body.in-class main { padding: .5rem; max-width: none; }
 
   footer { padding: .75rem 1rem; text-align: center; color: var(--muted); font-size: .78rem; }
@@ -133,12 +133,12 @@
           <button id="class-leave" class="btn" type="button">Leave</button>
         </div>
       </div>
-      <iframe id="class-frame" title="Live classroom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>
+      <iframe id="class-frame" title="CPREC Nepal livestream" allow="camera; microphone; display-capture; fullscreen" allowfullscreen style="width:100%; min-height:720px; border:0"></iframe>
     </section>
   </main>
 
   <footer>Live Class is hosted by CPREC Nepal. Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np">support@aushadhi.cprecnepal.org.np</a></footer>
 <!--/email_off-->
-  <script src="/assets/live-class.js?v=3.87" defer></script>
+  <script src="/assets/live-class.js?v=3.89" defer></script>
 </body>
 </html>
