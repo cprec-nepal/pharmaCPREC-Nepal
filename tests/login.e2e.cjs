@@ -48,6 +48,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   ok('fields have autofill/keyboard hints', $('auth-email').getAttribute('autocomplete') === 'username' && $('auth-password').getAttribute('autocomplete') === 'current-password' && $('input-otp').getAttribute('autocomplete') === 'one-time-code' && $('input-otp').getAttribute('inputmode') === 'numeric');
 
+  // Program choice is required before email authentication starts.
+  $('auth-email').value = 'need-level@x.com'; enter('auth-email'); await sleep(20);
+  ok('sign-in requires a Diploma or Bachelor section', !calls.some(c => c.p.type === 'sendCode') && /Choose Diploma or Bachelor/.test($('toast-container').textContent));
+  doc.querySelector('[data-study-level="bachelor"]').click();
+
   // invalid email never hits the server
   $('auth-email').value = 'not-an-email'; enter('auth-email'); await sleep(20);
   ok('invalid email rejected locally', !calls.some(c => c.p.type === 'sendCode'));
@@ -65,6 +70,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('short code rejected without a server call', !calls.some(c => c.p.type === 'verifyCode' && c.p.code === '123'));
   type('input-otp', '123 456'); await sleep(40);
   ok('pasted "123 456" → signed in', w.eval('state.token') === 'TOKstu@x.com' && !modalOpen() && !$('step-dashboard').classList.contains('hidden'));
+  ok('email sign-in sends the selected program', calls.some(c => c.p.type === 'verifyCode' && c.p.studyLevel === 'bachelor'));
   ok('session stored', w.localStorage.getItem('mcq_token') === 'TOKstu@x.com');
 
   // cooldown → dialog still opens so the earlier code can be entered

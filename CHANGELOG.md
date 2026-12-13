@@ -5,6 +5,13 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## v3.90 — 2026-12-13 · Diploma/Bachelor program accounts
+
+- Added two clearly labeled sign-in/program entry choices: Diploma in Pharmacy and Bachelor of Pharmacy (B.Pharm).
+- Registration stores the selected program on the pending request and the approved account. Legacy accounts acquire a program at their next successful sign-in; subsequent sign-ins must choose the account's saved program.
+- Added an optional `ProgramLevel` tag to the question bank and Admin MCQ form. Tagged Diploma/Bachelor questions are filtered to the matching account; untagged and Shared questions remain available to both programs. Existing question content is not automatically classified.
+- Account profile shows the saved program; Google and email/password/OTP sign-in use the selected section.
+
 ## v3.89 — 2026-12-13 · Selected-account notifications and Live Class navigation
 
 - **Admin notifications:** a refreshed one-time in-app composer supports all users, one account, or up to 100 selected registered accounts. Multiple addresses are normalized and deduplicated; the server validates every recipient before writing the batch, so a bad address cannot cause partial delivery. Updates retain expiry controls; inbox messages remain available until read. No email or push is sent.

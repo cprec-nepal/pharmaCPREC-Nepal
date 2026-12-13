@@ -39,8 +39,9 @@
 
   function onCredential(resp) {
     if (busy || !resp || !resp.credential) return;
-    // v3.85: no extra step — a new Google email goes straight on to a pending access request
-    var p = { type: 'googleSignIn', credential: resp.credential, ip: 'web', register: '1', termsVersion: APP_VERSION };
+    if (!state.studyLevel) { say('Choose Diploma or Bachelor first.', 'error'); return; }
+    // v3.90: the chosen pharmacy program is recorded on access requests and checked at sign-in.
+    var p = { type: 'googleSignIn', credential: resp.credential, ip: 'web', register: '1', termsVersion: APP_VERSION, studyLevel: state.studyLevel };
     var ref = (v('auth-referral').value || '').trim();
     if (ref) p.referralCode = ref;
     if (state.mode === 'register' && v('auth-accept-terms').checked) p.acceptTerms = 'yes';

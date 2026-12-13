@@ -7,9 +7,9 @@
  * The frontend detects Apps Script hosting and calls apiProxy() directly
  * (google.script.run) — no URL config, redeploy-proof.
  */
-// Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION in
-// index.html and the newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.89";
+// Build/version stamp — keep in sync with APP_VERSION in index.html and the
+// newest CHANGELOG.md entry; reported by ?type=diagnose.
+const APP_VERSION_ = "3.90";
 // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
 // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
 // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
@@ -148,6 +148,8 @@ function handleRequest(e) {
     if (sheets.verify.getLastRow() === 0) sheets.verify.appendRow(["Email", "Code", "Status", "Date", "Token", "Count", "Blocked", "Online", "Activity", "Role", "Name", "LoginTime", "LastActive", "Duration", "Password", "Avatar", "Phone", "College", "RefCode", "RefCount"]);
     // v3.49: col 21 (index 20) holds an admin's authenticator (TOTP) secret
     if (sheets.verify.getLastRow() > 0 && String(sheets.verify.getRange(1, 21).getValue() || "") !== "TotpSecret") sheets.verify.getRange(1, 21).setValue("TotpSecret");
+    // v3.90: student program level is separate from the TOTP secret.
+    if (sheets.verify.getLastRow() > 0 && String(sheets.verify.getRange(1, 23).getValue() || "") !== "StudyLevel") sheets.verify.getRange(1, 23).setValue("StudyLevel");
     if (sheets.history.getLastRow() === 0) sheets.history.appendRow(["Date", "Email", "Subject", "College", "Score", "Total", "Percentage"]);
     if (sheets.pdfLib.getLastRow() === 0) sheets.pdfLib.appendRow(["Id", "Name", "Category", "Desc", "SizeBytes", "Parts", "PartChars", "UploadedBy", "UploadedAt", "Active", "Hash"]);
     // Sheets created before v3.30 lack the Hash column — add the header lazily
@@ -156,6 +158,7 @@ function handleRequest(e) {
     if (sheets.pending.getLastRow() === 0) sheets.pending.appendRow(["Date", "Email", "IP", "Location", "Status", "ReferralCode", "TermsAccepted"]);
     // Sheets created before v3.48 lack the consent column — add the header lazily
     if (sheets.pending.getLastRow() > 0 && String(sheets.pending.getRange(1, 7).getValue() || "") !== "TermsAccepted") sheets.pending.getRange(1, 7).setValue("TermsAccepted");
+    if (sheets.pending.getLastRow() > 0 && String(sheets.pending.getRange(1, 8).getValue() || "") !== "StudyLevel") sheets.pending.getRange(1, 8).setValue("StudyLevel");
     if (sheets.admin.getLastRow() === 0) sheets.admin.appendRow(["Email", "FullName", "Status", "Role", "Token", "Password", "CreatedOn"]);
     if (sheets.deny.getLastRow() === 0) sheets.deny.appendRow(["Date", "IP", "Location", "Reason"]);
     if (sheets.referrals.getLastRow() === 0) sheets.referrals.appendRow(["Date", "Referrer", "ReferredEmail", "Status"]);
@@ -774,6 +777,7 @@ function handleRequest(e) {
           fullName: userData[10] || email.split('@')[0],
           phone: userData[16] || "",
           college: userData[17] || "",
+          studyLevel: String(userData[22] || ""),
           avatar: userData[15] || "",
           referralCode: userData[18] || generateReferralCode(email),
           referralsCount: userData[19] || 0,
@@ -918,6 +922,9 @@ function handleRequest(e) {
       if (!emailRegex.test(email)) return sendJSON({ success: false, message: "Invalid email format" });
       // v3.48 (QA F-02): Terms of Service + Privacy Policy must be accepted
       if (e.parameter.acceptTerms !== "yes") return sendJSON({ success: false, message: "Please accept the Terms of Service and Privacy Policy (reload the page if you don't see the checkbox)." });
+      const studyLevel = String(e.parameter.studyLevel || "").trim().toLowerCase();
+      if (studyLevel !== "diploma" && studyLevel !== "bachelor") return sendJSON({ success: false, message: "Choose Diploma or Bachelor before requesting access." });
+      const savedStudyLevel = studyLevel === "diploma" ? "Diploma" : "Bachelor";
 
       const rows = sheets.verify.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
@@ -932,7 +939,7 @@ function handleRequest(e) {
       }
 
       // Log to Pending (Col F stores referral code used during registration)
-      sheets.pending.appendRow([new Date(), email, safe_(String(ip || "").slice(0, 60)), safe_(String(location || "").slice(0, 120)), "Pending", safe_(String(referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString()]);
+      sheets.pending.appendRow([new Date(), email, safe_(String(ip || "").slice(0, 60)), safe_(String(location || "").slice(0, 120)), "Pending", safe_(String(referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString(), savedStudyLevel]);
       return sendJSON({ success: true, message: "Request sent to Admin. Please wait for approval email." });
     }
 
@@ -970,7 +977,7 @@ function handleRequest(e) {
       sheets.verify.appendRow([
         targetEmail, code, "Pending", new Date(), "", 0, "", "No", "", "User", 
         targetEmail.split('@')[0], "", "", "", txt_(pwHash_(password)), 
-        "", "", "", refCode, 0
+        "", "", "", refCode, 0, "", "", String(pendingData[pendingRowIdx - 1][7] || "")
       ]);
 
       // Update Pending Status
@@ -1028,6 +1035,7 @@ function handleRequest(e) {
           pending.push({
             date: data[i][0],
             email: data[i][1],
+            studyLevel: String(data[i][7] || ""),
             ip: data[i][2],
             location: data[i][3]
           });
@@ -1169,7 +1177,7 @@ function handleRequest(e) {
 
       logActivity(sheets.activity, email, method === "google" ? "Login (Google)" : "Login", token, ip, location);
 
-      return { success: true, token: token, role: role, email: email, fullName: fullName, avatar: avatar };
+      return { success: true, token: token, role: role, email: email, fullName: fullName, avatar: avatar, studyLevel: String(row[22] || "") };
     };
 
     // VERIFY CODE / PASSWORD
@@ -1281,7 +1289,19 @@ function handleRequest(e) {
         isValid = true;
       }
 
-      if (isValid) return sendJSON(issueSession_(email, foundRowIdx, rows[foundRowIdx - 1], method, role, fullName, avatar, ip, location));
+      if (isValid) {
+        const userRow = rows[foundRowIdx - 1];
+        if (role !== "Admin") {
+          const saved = String(userRow[22] || "").trim().toLowerCase();
+          const requested = String(e.parameter.studyLevel || saved || "bachelor").trim().toLowerCase();
+          if (requested !== "diploma" && requested !== "bachelor") return sendJSON({ success: false, message: "Choose Diploma or Bachelor first." });
+          if (saved && saved !== requested) return sendJSON({ success: false, message: "This account is registered for " + (saved === "diploma" ? "Diploma" : "Bachelor") + ". Please choose that section to sign in." });
+          const canonical = requested === "diploma" ? "Diploma" : "Bachelor";
+          if (!saved) sheets.verify.getRange(foundRowIdx, 23).setValue(canonical);
+          userRow[22] = canonical;
+        }
+        return sendJSON(issueSession_(email, foundRowIdx, userRow, method, role, fullName, avatar, ip, location));
+      }
     }
 
     // GOOGLE SIGN-IN (v3.83)
@@ -1319,6 +1339,8 @@ function handleRequest(e) {
       cache.put(jtiKey, "1", 3600);
       const email = em_(claims.email);
       const ip = e.parameter.ip || "", location = "Google sign-in";
+      const requestedStudyLevel = String(e.parameter.studyLevel || "").trim().toLowerCase();
+      const normalizedRequestedLevel = requestedStudyLevel === "diploma" || requestedStudyLevel === "bachelor" ? requestedStudyLevel : "bachelor";
 
       const rows = sheets.verify.getDataRange().getValues();
       let rowIdx = -1;
@@ -1330,13 +1352,20 @@ function handleRequest(e) {
           if (em_(pend[i][1]) === email && pend[i][4] !== "Approved") return sendJSON({ success: false, pending: true, email: email, message: "Your request for " + email + " is waiting for admin approval. You will get an email when it is approved." });
         }
         const how = e.parameter.acceptTerms === "yes" ? "ticked box" : "continued with Google";
-        sheets.pending.appendRow([new Date(), email, safe_(String(ip).slice(0, 60)), "Google sign-in (email verified by Google)", "Pending", safe_(String(e.parameter.referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString() + " · " + how]);
+        sheets.pending.appendRow([new Date(), email, safe_(String(ip).slice(0, 60)), "Google sign-in (email verified by Google)", "Pending", safe_(String(e.parameter.referralCode || "").trim().toUpperCase().slice(0, 20)), "Yes · v" + String(e.parameter.termsVersion || "").replace(/[^0-9.]/g, "").slice(0, 10) + " · " + new Date().toISOString() + " · " + how, normalizedRequestedLevel === "diploma" ? "Diploma" : "Bachelor"]);
         return sendJSON({ success: true, requested: true, email: email, message: "Request sent to Admin for " + email + ". You will get an email when it is approved — after that, just press \"Continue with Google\"." });
       }
 
       const row = rows[rowIdx - 1];
       if (isBlocked_(row[6])) return sendJSON({ success: false, message: "🚫 Account is blocked." });
       let role = isAdminRole_(row[9]) || isSuperAdmin(email) ? "Admin" : "User";
+      if (role !== "Admin") {
+        const saved = String(row[22] || "").trim().toLowerCase();
+        if (saved && saved !== normalizedRequestedLevel) return sendJSON({ success: false, message: "This account is registered for " + (saved === "diploma" ? "Diploma" : "Bachelor") + ". Please choose that section to sign in." });
+        const canonical = normalizedRequestedLevel === "diploma" ? "Diploma" : "Bachelor";
+        if (!saved) sheets.verify.getRange(rowIdx, 23).setValue(canonical);
+        row[22] = canonical;
+      }
       const auth = adminAuthInfo_(email, row);
       if (auth.admin) {
         // Google replaces the password step only; the second factor is still required.
@@ -1374,6 +1403,7 @@ function handleRequest(e) {
       const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z]/g, "");
       const ALIAS = {
         subject: "subject", collegename: "college", college: "college",
+        programlevel: "programLevel", educationlevel: "programLevel", studylevel: "programLevel",
         qnumber: "qnumber", qno: "qnumber", qnum: "qnumber", no: "qnumber",
         question: "question",
         optiona: "optA", optionb: "optB", optionc: "optC", optiond: "optD",
@@ -1463,6 +1493,7 @@ function handleRequest(e) {
         mcqs.push({
           id: pick(r, "qnumber") || i, subject: String(pick(r, "subject") || "").trim(),
           college: String(pick(r, "college") || "").trim(), qnumber: pick(r, "qnumber") || i,
+          programLevel: String(pick(r, "programLevel") || "").trim(),
           q: q, options: opts, answer: ans,
           image: String(pick(r, "image") || "").trim(),
           explanation: String(pick(r, "explanation") || "").trim(),
@@ -1481,11 +1512,23 @@ function handleRequest(e) {
       // are no longer shipped inside the public page.
       const studySets = (typeof STUDY_SETS_DATA_ !== "undefined" && Array.isArray(STUDY_SETS_DATA_)) ? STUDY_SETS_DATA_ : [];
       const bank = mcqBank_();
-      const allQ = studySets.concat(bank.list);
+      let allQ = studySets.concat(bank.list);
+      const requesterIsAdmin = isAdmin(e.parameter.email, e.parameter.token);
+      const requesterRow = getUserRow(e.parameter.email);
+      const requesterData = requesterRow > 0 ? sheets.verify.getDataRange().getValues()[requesterRow - 1] : [];
+      const studyLevel = String(requesterData[22] || "").trim().toLowerCase();
+      // Untagged/Shared questions remain common to both programs; tagged rows
+      // appear only for the matching student level. Admins can preview all.
+      if (!requesterIsAdmin && (studyLevel === "diploma" || studyLevel === "bachelor")) {
+        allQ = allQ.filter(q => {
+          const level = String(q.programLevel || "").trim().toLowerCase();
+          return !level || level === "shared" || level === studyLevel;
+        });
+      }
       // v3.65: "ver" fingerprints exactly what this account receives; when the
       // app already holds that version it gets a tiny "same" reply instead.
       const sendBank_ = (mcqs, locked) => {
-        const ver = sha256Hex_(APP_VERSION_ + "|" + bank.hash + "|" + sha256Hex_(JSON.stringify(studySets)) + "|" + JSON.stringify(locked)).slice(0, 20);
+        const ver = sha256Hex_(APP_VERSION_ + "|" + bank.hash + "|" + sha256Hex_(JSON.stringify(studySets)) + "|" + (requesterIsAdmin ? "admin" : studyLevel) + "|" + JSON.stringify(locked)).slice(0, 20);
         if (String(e.parameter.ver || "") === ver) return sendJSON({ success: true, same: true, ver: ver });
         return sendJSON({ success: true, mcqs: mcqs, locked: locked, ver: ver });
       };
@@ -1723,7 +1766,7 @@ function handleRequest(e) {
         isBlocked: isBlocked_(r[6]), loginCount: r[5] || 0, activeStatus: r[7] === "Yes" ? "Online" : "Offline",
         currentActivity: r[8] || "Idle", role: r[9] || "User", fullName: r[10] || "",
         loginTime: r[11] ? new Date(r[11]).toLocaleString() : "", lastActive: r[12] ? new Date(r[12]).toLocaleString() : "", duration: r[13] || "--",
-        avatar: r[15] || "", superAdmin: isSuperAdmin(em_(r[0])) // v3.64: no action buttons on these
+        avatar: r[15] || "", studyLevel: String(r[22] || ""), superAdmin: isSuperAdmin(em_(r[0])) // v3.64: no action buttons on these
       }));
       return sendJSON({ success: true, users });
     }
@@ -1766,9 +1809,20 @@ function handleRequest(e) {
       if (!isAdmin(email, token)) return sendJSON({ success: false, message: "Unauthorized" });
       // Header-aware append (v3.33): values land under the sheet's OWN
       // headings — legacy (Subject..FeedbackD) or owner-formatted alike.
-      const info = mcqCols_(sheets.mcq.getDataRange().getValues());
+      let data = sheets.mcq.getDataRange().getValues();
+      let info = mcqCols_(data);
       if (!info) return sendJSON({ success: false, message: "MCQ sheet has no recognizable header row" });
-      const vals = { subject, college, qnumber, question, optA: optionA, optB: optionB, optC: optionC, optD: optionD, answer, image: image || "", explanation: explanation || "", correctText: correctText || "", fbA: fbA || "", fbB: fbB || "", fbC: fbC || "", fbD: fbD || "" };
+      // Add the optional program tag to older sheets without shifting columns.
+      if (info.cols.programLevel === undefined) {
+        const headerRow = info.headerIdx + 1;
+        const newCol = data[info.headerIdx].length + 1;
+        sheets.mcq.getRange(headerRow, newCol).setValue("ProgramLevel");
+        data = sheets.mcq.getDataRange().getValues();
+        info = mcqCols_(data);
+      }
+      const programLevel = String(e.parameter.programLevel || "shared").trim().toLowerCase();
+      if (!["shared", "diploma", "bachelor"].includes(programLevel)) return sendJSON({ success: false, message: "Program level must be Shared, Diploma, or Bachelor." });
+      const vals = { subject, college, qnumber, question, optA: optionA, optB: optionB, optC: optionC, optD: optionD, answer, image: image || "", explanation: explanation || "", correctText: correctText || "", fbA: fbA || "", fbB: fbB || "", fbC: fbC || "", fbD: fbD || "", programLevel: programLevel === "shared" ? "" : programLevel === "diploma" ? "Diploma" : "Bachelor" };
       let width = 0;
       for (const k in vals) if (info.cols[k] !== undefined) width = Math.max(width, info.cols[k] + 1);
       const row = new Array(width).fill("");

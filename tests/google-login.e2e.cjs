@@ -30,7 +30,9 @@ function page(opts = {}) {
       } } };
     }
   });
-  return { dom, w: dom.window, d: dom.window.document, calls };
+  const w = dom.window, d = w.document;
+  d.querySelector('[data-study-level="bachelor"]').click();
+  return { dom, w, d, calls };
 }
 
 (async () => {
@@ -52,7 +54,7 @@ function page(opts = {}) {
   w.__gis.init.callback({ credential: 'aaa.bbb.ccc' });
   await sleep(60);
   let c = calls.find(x => x.p.type === 'googleSignIn');
-  ok('credential sent by POST (never in the address)', c && c.method === 'POST' && c.p.credential === 'aaa.bbb.ccc' && !c.url.includes('aaa.bbb.ccc'), c);
+  ok('credential sent by POST (never in the address)', c && c.method === 'POST' && c.p.credential === 'aaa.bbb.ccc' && c.p.studyLevel === 'bachelor' && !c.url.includes('aaa.bbb.ccc'), c);
   ok('student lands on the dashboard, session saved', w.localStorage.getItem('mcq_token') === 'tok-g' && w.localStorage.getItem('mcq_email') === 'gita@gmail.com' && !d.getElementById('step-dashboard').classList.contains('hidden'));
 
   // 3) v3.85: a new Google email goes straight on to a pending request (no second press)
@@ -61,7 +63,7 @@ function page(opts = {}) {
   w.__reply = { success: true, requested: true, email: 'newbie@gmail.com', message: 'Request sent to Admin for newbie@gmail.com.' };
   w.__gis.init.callback({ credential: 'a.b.c' }); await sleep(60);
   c = calls.filter(x => x.p.type === 'googleSignIn').at(-1);
-  ok('one press: request sent with register + version (no Terms box needed on the sign-in screen)', c && c.p.register === '1' && c.p.termsVersion === w.eval('APP_VERSION') && !c.p.acceptTerms, c && c.p);
+  ok('one press: request sent with register + version (no Terms box needed on the sign-in screen)', c && c.p.register === '1' && c.p.termsVersion === w.eval('APP_VERSION') && c.p.studyLevel === 'bachelor' && !c.p.acceptTerms, c && c.p);
   ok('request filed: pending banner shown, email filled in, stays on sign-in, no session', !d.getElementById('auth-pending-msg').classList.contains('hidden') && d.getElementById('auth-email').value === 'newbie@gmail.com' && w.eval('state.mode') === 'login' && !w.localStorage.getItem('mcq_token') && /Request sent/.test(d.getElementById('toast-container').textContent));
   // from the Register form: ticked box + referral are sent, then back to sign-in
   ({ w, d, calls } = page()); await sleep(80); w.eval(gl); w.__googleLogin.start();
