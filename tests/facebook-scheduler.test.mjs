@@ -125,3 +125,26 @@ test('failed dispatch retries after one minute and marks the job failed after th
     assert.equal((await state.storage.get('jobs'))[0].status, 'failed');
   } finally { globalThis.fetch = oldFetch; }
 });
+
+test('a delay across midnight retains the original recurring occurrence date and id', async () => {
+  const { state, scheduler } = setup();
+  const original = Date.parse('2027-01-01T18:14:00Z'); // 23:59 NPT
+  const delayed = original + 120000;
+  await state.storage.put('jobs', [{ id: 'daily-id', kind: 'daily', time: '23:59', status: 'scheduled', nextAt: original, createdAt: Date.now() }]);
+  const realNow = Date.now, realFetch = globalThis.fetch;
+  let now = original, busy = true, dispatched;
+  Date.now = () => now;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/runs?')) return new Response(JSON.stringify({ workflow_runs: busy ? [{ status: 'in_progress' }] : [] }));
+    dispatched = JSON.parse(init.body).inputs;
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await scheduler.alarm();
+    now = delayed; busy = false;
+    await scheduler.alarm();
+    assert.equal(dispatched.date, '2027-01-01');
+    assert.equal(dispatched.schedule_id, `daily-id_2027-01-01_${original}`);
+    assert.equal((await state.storage.get('jobs'))[0].nextAt, Date.parse('2027-01-02T18:14:00Z'));
+  } finally { Date.now = realNow; globalThis.fetch = realFetch; }
+});

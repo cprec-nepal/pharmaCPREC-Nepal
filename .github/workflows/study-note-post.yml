@@ -1,0 +1,62 @@
+# A separate pharmacy study note at 12:00 Kathmandu time (06:15 UTC).
+name: Daily pharmacy study note
+on:
+  schedule:
+    - cron: '15 6 * * *'
+  workflow_dispatch:
+    inputs:
+      post:
+        description: 'Publish to Facebook (otherwise preview only)'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+# Share the release lock with MCQ posting and TikTok login updates.
+concurrency:
+  group: daily-facebook-post
+  cancel-in-progress: false
+jobs:
+  note:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install renderer
+        run: npm install --no-save --no-audit --no-fund puppeteer-core@23
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Load note ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prev
+          # If a ledger exists, a download error must stop the run, not risk a duplicate.
+          if gh release view daily-post --json assets > release.json; then
+            if jq -e '.assets | any(.name == "study-note-state.json")' release.json > /dev/null; then
+              gh release download daily-post -p study-note-state.json -D prev
+            fi
+          else
+            echo 'Cannot read daily-post release; refusing to post without its ledger.' >&2
+            exit 1
+          fi
+      - name: Render and publish study note
+        env:
+          DO_POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: |
+          ARGS=(--out study-note-post --prev prev/study-note-state.json)
+          if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi
+          node tools/study-note-post.mjs "${ARGS[@]}"
+      - name: Save note ledger and downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload daily-post study-note-post/study-note-state.json study-note-post/study-note.png study-note-post/study-note-caption.txt --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: study-note-post
+          path: study-note-post/
+          retention-days: 30

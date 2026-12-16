@@ -28,3 +28,19 @@ Rules:
 - The explanation is shown in the next post's caption (the post right after this one).
 
 **This file is public**, like the posts themselves, so only put questions here that you are happy to publish (never the premium bank).
+
+## Separate study-note posts
+
+`.github/workflows/study-note-post.yml` schedules a separate Facebook study-note
+post at 12:00 Kathmandu time (06:15 UTC), in addition to the two question posts.
+GitHub Actions schedules may be delayed or missed; they are not exact-time delivery.
+The seven short notes in `social/study-notes.json` rotate daily and repeat weekly.
+They are adapted from page 3 of the corresponding lecture PDFs on `main`, which
+are linked in each caption; review the notes and sources before enabling publishing
+or changing educational content. The notes do not reveal the previous MCQ answer;
+that remains in the next question post. The note ledger is separate from the MCQ
+ledger, so a note does not replace a question. A manual workflow run defaults to a
+preview; select **Publish to Facebook** to post. The `daily-post` release must
+already exist, and Facebook credentials must be configured. If the Facebook upload
+succeeds but saving the release ledger fails, check the Page before rerunning to
+avoid a duplicate.

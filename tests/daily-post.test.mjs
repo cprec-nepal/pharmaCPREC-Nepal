@@ -104,6 +104,8 @@ test('caption: question, options, comment ask, previous-answer reveal, website, 
   assert.ok(c.includes(`Previous answer #14.2: ${p.prev.q.answer})`));
   assert.ok(c.includes('https://aushadhi.cprecnepal.org.np') && c.includes('support@aushadhi.cprecnepal.org.np'));
   assert.match(c, /#CPRECNepal/);
+  assert.match(c, /Pharmacy \/ NPC license exam/);
+  assert.doesNotMatch(c, /B\.Pharm/i);
   assert.doesNotMatch(dp.caption(q(dp.START, '1'), dp.START), /Previous answer/, 'day 1 has no reveal');
   // slot 2 reveals this day's slot 1
   const p2 = q('2026-12-11', '2'), c2 = dp.caption(p2, '2026-12-11');
@@ -116,6 +118,8 @@ test('image html: logo embedded, text escaped, site + email + #N.slot shown', ()
   assert.ok(!h.includes('<img src=x') && h.includes('&lt;img src=x') && h.includes('a&amp;b'));
   assert.ok(h.includes('aushadhi.cprecnepal.org.np') && h.includes('support@aushadhi.cprecnepal.org.np') && h.includes('QUESTION<br>OF THE DAY'));
   assert.ok(h.includes('#3.1'));
+  assert.match(h, /Pharmacy · NPC License Exam Prep/);
+  assert.doesNotMatch(h, /B\.Pharm/i);
 });
 
 test('Nepal date is UTC+5:45', () => {
@@ -193,4 +197,15 @@ test('pageToken: uses a Page token as is, swaps a personal token for the Page to
   await assert.rejects(pageToken({ FB_PAGE_ID: '12', FB_PAGE_TOKEN: 'U' }, user, () => {}), /Aushadhi License Hub = 77/);
   // invalid token
   await assert.rejects(pageToken({ FB_PAGE_ID: '77', FB_PAGE_TOKEN: 'bad' }, async () => res({ error: { message: 'Invalid OAuth access token', code: 190 } }, false), () => {}), /rejected FB_PAGE_TOKEN: Invalid OAuth access token \(code 190/);
+});
+
+test('regular post follows the latest actually published extra or earlier slot', () => {
+  const date = '2026-12-11';
+  const question = q(date, '1').q;
+  const rec = { date, '1': { date, slot: '1', q: question, fbPostId: 'first', postedAt: '2026-12-11T01:15:00Z' },
+    extra: [{ date, slot: 'X1', q: list[0], fbPostId: 'extra', postedAt: '2026-12-11T03:00:00Z' }] };
+  assert.equal(dp.pickSlot(list, date, '2', rec).prev.fbPostId, 'extra');
+  assert.equal(dp.pickSlot(list, '2026-12-12', '1', rec).prev.fbPostId, 'extra');
+  assert.equal(dp.pickSlot(list, date, '2', { date, '1': { q: question } }).prev, null);
+  assert.equal(dp.pickSlot(list, date, '1', { date, '1': rec['1'] }).prev, null);
 });
