@@ -100,15 +100,6 @@ export function questionAt(list, k) {
   return list[((k % list.length) + list.length) % list.length];
 }
 
-// The previous post's stored record (from the loaded today.json), used to reveal
-// exactly what was posted and to comment on it. slot 2 → same-day slot 1;
-// slot 1 → previous day's slot 2.
-function previousPostRecord(rec, date, slot) {
-  if (slot === '2') return (rec && rec.date === date) ? rec['1'] : null;
-  const pd = shift(date, -1);
-  return (rec && rec.date === pd) ? rec['2'] : null;
-}
-
 // Pick the question + the previous post for a given (date, slot).
 export function pickSlot(list, date, slot, prevRec) {
   const n = dayNumber(date);
@@ -117,10 +108,14 @@ export function pickSlot(list, date, slot, prevRec) {
   const prevK = k - 1;
   let prev = null;
   if (prevK >= 0) {
-    const stored = previousPostRecord(prevRec, date, slot);
+    // A real posted extra (or an earlier regular post after a missed slot) is
+    // the previous post, not necessarily the preceding calendar slot. Ignore
+    // records from the future when generating a historical preview.
+    const posted = prevRec && prevRec.date <= date ? latestPosted_(prevRec, date, slot) : null;
+    const stored = posted;
     if (stored && stored.q) {
-      prev = { date: stored.date || date, slot: stored.slot || (slot === '2' ? '1' : '2'), k: prevK, q: stored.q, fbPostId: stored.fbPostId };
-    } else {
+      prev = { date: stored.date || prevRec.date, slot: stored.slot || (slot === '2' ? '1' : '2'), k: stored.k ?? prevK, q: stored.q, fbPostId: stored.fbPostId };
+    } else if (!prevRec) {
       const pd = dateOfIndex(prevK), ps = slotOfIndex(prevK);
       prev = { date: pd, slot: ps, k: prevK, q: questionAt(list, prevK) };
     }
@@ -129,13 +124,13 @@ export function pickSlot(list, date, slot, prevRec) {
 }
 
 const questionKey = (q) => String(q && q.q || '').trim().toLowerCase().replace(/\\s+/g, ' ');
-function latestPosted_(rec) {
+function latestPosted_(rec, excludeDate, excludeSlot) {
   if (!rec) return null;
   const entries = [
     rec['1'] && { ...rec['1'], date: rec['1'].date || rec.date, slot: rec['1'].slot || '1' },
     rec['2'] && { ...rec['2'], date: rec['2'].date || rec.date, slot: rec['2'].slot || '2' },
     ...(Array.isArray(rec.extra) ? rec.extra : []),
-  ].filter(x => x && x.q && x.fbPostId)
+  ].filter(x => x && x.q && x.fbPostId && !(x.date === excludeDate && x.slot === excludeSlot))
     .sort((a, b) => Date.parse(b.postedAt || 0) - Date.parse(a.postedAt || 0));
   return entries[0] || null;
 }
@@ -187,7 +182,7 @@ export function caption({ n, slot, q, prev }, date) {
     '',
     ...q.options.map((o, i) => `${L[i]}) ${o}`),
     '',
-    '👇 Comment the correct answer (A, B, C or D)! The answer comes with the next post.',
+    '👇 Comment the correct answer (A, B, C or D)! The answer comes with the next question post.',
   ];
   if (prev && prev.q) {
     const prevN = dayNumber(prev.date);
@@ -196,7 +191,7 @@ export function caption({ n, slot, q, prev }, date) {
     if (prev.q.explanation) lines.push(`💡 ${prev.q.explanation}`);
   }
   lines.push('',
-    `📚 Practise more B.Pharm / NPC license exam MCQs, mock tests and notes: https://${SITE}`,
+    `📚 Practise more Pharmacy / NPC license exam MCQs, mock tests and notes: https://${SITE}`,
     `📧 ${EMAIL}`,
     '',
     '#AushadhiLicenseHub #CPRECNepal #NPC #PharmacyLicenseExam #Pharmacy #Nepal #MCQ #QuestionOfTheDay');
@@ -251,7 +246,7 @@ footer svg{width:30px;height:30px;flex:0 0 30px}
 <div class="bar top"></div><div class="bar bot"></div><div class="blob b1"></div><div class="blob b2"></div>
 <div class="wrap">
   <header><img src="${logo}" alt="">
-    <div class="brand"><b>Aushadhi <span>License Hub</span></b><i>by CPREC Nepal<br>B.Pharm · NPC License Exam Prep</i></div>
+    <div class="brand"><b>Aushadhi <span>License Hub</span></b><i>by CPREC Nepal<br>Pharmacy · NPC License Exam Prep</i></div>
     <div class="tag"><div>QUESTION<br>OF THE DAY</div><small>${n > 0 ? postLabel(n, s) + ' · ' : ''}${esc(pretty)}</small></div></header>
   <div class="card">
     <div class="q">${esc(q.q)}</div>

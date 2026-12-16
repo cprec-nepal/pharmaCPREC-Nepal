@@ -71,4 +71,4 @@ jobs:
       - name: Wrangler Worker bundle (dry run)
         run: npx --yes wrangler@4.173.1 deploy --dry-run --outdir /tmp/wrangler-dryrun
       - name: Live quiz, parsers, daily Facebook + TikTok post
-        run: node --test tests/live.test.mjs tests/quiz-parser.test.mjs tests/xlsx-rows.test.mjs tests/daily-post.test.mjs tests/facebook-scheduler.test.mjs tests/tiktok-post.test.mjs
+        run: node --test tests/live.test.mjs tests/quiz-parser.test.mjs tests/xlsx-rows.test.mjs tests/daily-post.test.mjs tests/study-note-post.test.mjs tests/facebook-scheduler.test.mjs tests/tiktok-post.test.mjs

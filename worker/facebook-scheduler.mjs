@@ -122,6 +122,8 @@ export class FacebookPostScheduler {
     // workflow's release-file serialization. Additional overdue jobs follow shortly.
     const job = due[0];
     if (job) {
+      // Preserve the intended occurrence while nextAt is moved for retries.
+      if (!job.occurrenceAt) job.occurrenceAt = job.nextAt;
       try {
         if (await this.workflowBusy_()) {
           job.nextAt = now + 60000;
@@ -137,6 +139,7 @@ export class FacebookPostScheduler {
         else {
           job.status = 'scheduled';
           job.nextAt = nextRecurringAt(job, now + 1000);
+          delete job.occurrenceAt;
         }
       } catch (e) {
         job.retries = (job.retries || 0) + 1;
@@ -163,7 +166,8 @@ export class FacebookPostScheduler {
   async dispatch_(job) {
     const token = String(this.env.GITHUB_WORKFLOW_TOKEN || '').trim();
     if (!token) throw new Error('GitHub workflow secret is not configured (GITHUB_WORKFLOW_TOKEN).');
-    const occurrence = job.kind === 'once' ? job.id : `${job.id}_${dateNpt(job.nextAt)}_${String(job.nextAt)}`;
+    const at = job.occurrenceAt || job.nextAt;
+    const occurrence = job.kind === 'once' ? job.id : `${job.id}_${dateNpt(at)}_${String(at)}`;
     const response = await fetch(`${API}/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`, {
       method: 'POST',
       headers: {
@@ -176,8 +180,8 @@ export class FacebookPostScheduler {
       body: JSON.stringify({
         ref: 'main',
         inputs: {
-          date: dateNpt(job.nextAt),
-          slot: workflowSlot(job.nextAt),
+          date: dateNpt(at),
+          slot: workflowSlot(at),
           post: 'true',
           platforms: 'facebook',
           force: 'false',
