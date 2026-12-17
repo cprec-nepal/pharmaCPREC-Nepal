@@ -100,6 +100,15 @@ export function questionAt(list, k) {
   return list[((k % list.length) + list.length) % list.length];
 }
 
+// Scheduled runs choose by successful Facebook publication rather than cron order.
+// A legacy out-of-order day is left untouched rather than posting .1 after .2.
+export function nextScheduledSlot(rec, date) {
+  if (!rec || rec.date !== date) return '1';
+  const first = !!rec['1']?.fbPostId, second = !!rec['2']?.fbPostId;
+  if (second) return null;
+  return first ? '2' : '1';
+}
+
 // Pick the question + the previous post for a given (date, slot).
 export function pickSlot(list, date, slot, prevRec) {
   const n = dayNumber(date);
@@ -389,7 +398,7 @@ async function main() {
   const date = get('--date') || nepalToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--date must be YYYY-MM-DD');
   const scheduleId = get('--schedule-id');
-  const slot = get('--slot') || '1';
+  let slot = get('--slot') || '1';
   if (!scheduleId && !/^[12]$/.test(slot)) throw new Error('--slot must be 1 (morning) or 2 (evening)');
   if (scheduleId && !/^[A-Za-z0-9_-]{8,128}$/.test(scheduleId)) throw new Error('--schedule-id must be 8–128 letters, numbers, underscores or hyphens');
   const out = path.resolve(get('--out') || path.join(ROOT, 'daily-post'));
@@ -399,6 +408,11 @@ async function main() {
   let rec = null; // the loaded today.json (date-keyed record with both slots)
   const pf = get('--prev');
   if (pf && fs.existsSync(pf)) { try { rec = JSON.parse(fs.readFileSync(pf, 'utf8')); } catch (e) { rec = null; } }
+  if (argv.includes('--next-slot')) {
+    if (!pf || !fs.existsSync(pf) || !rec || !rec.date) throw new Error('Cannot determine the next post without a valid ledger.');
+    slot = nextScheduledSlot(rec, date);
+    if (!slot) { console.log('Both slots are complete or slot 2 was already posted out of order; skipping.'); return; }
+  }
   const today = scheduleId ? pickExtra(list, date, rec, scheduleId) : pickSlot(list, date, slot, rec);
   const suffix = scheduleId ? `adhoc-${scheduleId}` : slot;
   const img = path.join(out, `daily-post-${date}-${suffix}.png`), cap = caption(today, date);
