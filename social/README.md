@@ -44,3 +44,10 @@ preview; select **Publish to Facebook** to post. The `daily-post` release must
 already exist, and Facebook credentials must be configured. If the Facebook upload
 succeeds but saving the release ledger fails, check the Page before rerunning to
 avoid a duplicate.
+
+For scheduled question runs, the release ledger determines the next slot: `.1`
+first, then `.2`, even if GitHub starts the cron jobs out of order. Scheduled
+runs stop if the ledger cannot be loaded. If `.2` was already published without
+`.1` on the same date, the workflow skips rather than publishing `.1` after it;
+check the Facebook Page and the ledger before any manual correction. Manual
+workflow dispatches still use the selected slot and can bypass this ordering.

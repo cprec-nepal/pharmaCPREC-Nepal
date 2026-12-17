@@ -78,21 +78,24 @@ jobs:
           POST_DATE: ${{ inputs.date }}
           SLOT: ${{ inputs.slot }}
           SCHEDULE_ID: ${{ inputs.schedule_id }}
-          SCHEDULE: ${{ github.event.schedule }}
+          EVENT_NAME: ${{ github.event_name }}
           DO_POST: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'tiktok') }}
           FORCE: ${{ inputs.force && inputs.platforms != 'tiktok' }}
           GH_TOKEN: ${{ github.token }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: |
-          # Slot 1 at 07:00 NPT, slot 2 at 17:00 NPT. On a manual run the input wins;
-          # on a schedule we pick the slot from which cron fired.
-          if [ -n "$SLOT" ]; then SLOTARG="--slot $SLOT";
-          elif [ "$SCHEDULE" = "15 11 * * *" ]; then SLOTARG="--slot 2";
-          else SLOTARG="--slot 1"; fi
-          # yesterday/today's post: exact answer reveal + where to comment the answer
-          gh release download daily-post -p today.json -D prev 2>/dev/null || true
-          ARGS=(--out daily-post --prev prev/today.json $SLOTARG)
+          # The next successfully published question always follows .1 then .2,
+          # even when GitHub delays or reorders scheduled runs. Fail closed if
+          # the release ledger cannot be downloaded; otherwise we could duplicate.
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            mkdir -p prev
+            gh release download daily-post -p today.json -D prev
+            ARGS=(--out daily-post --prev prev/today.json --next-slot)
+          else
+            gh release download daily-post -p today.json -D prev 2>/dev/null || true
+            ARGS=(--out daily-post --prev prev/today.json --slot "${SLOT:-1}")
+          fi
           if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
           if [ -n "$SCHEDULE_ID" ]; then ARGS+=(--schedule-id "$SCHEDULE_ID"); fi
           if [ "$DO_POST" = "true" ]; then ARGS+=(--post); fi

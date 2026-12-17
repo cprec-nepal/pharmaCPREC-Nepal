@@ -209,3 +209,12 @@ test('regular post follows the latest actually published extra or earlier slot',
   assert.equal(dp.pickSlot(list, date, '2', { date, '1': { q: question } }).prev, null);
   assert.equal(dp.pickSlot(list, date, '1', { date, '1': rec['1'] }).prev, null);
 });
+
+test('scheduled posts select .1 before .2 regardless of cron order', () => {
+  const date = '2026-12-17';
+  assert.equal(dp.nextScheduledSlot({ date: '2026-12-16', '1': { fbPostId: 'old' } }, date), '1');
+  assert.equal(dp.nextScheduledSlot({ date, '1': { q: {} } }, date), '1');
+  assert.equal(dp.nextScheduledSlot({ date, '1': { fbPostId: '1' } }, date), '2');
+  assert.equal(dp.nextScheduledSlot({ date, '1': { fbPostId: '1' }, '2': { fbPostId: '2' } }, date), null);
+  assert.equal(dp.nextScheduledSlot({ date, '2': { fbPostId: '2' } }, date), null);
+});
