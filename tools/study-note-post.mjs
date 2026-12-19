@@ -12,9 +12,12 @@ export function pickNote(notes, date) {
   const i = dayNumber(date) - 1;
   return notes[((i % notes.length) + notes.length) % notes.length];
 }
+// The lecture PDFs a note is adapted from are PRIVATE source material (kept in
+// the private master, never in this public repo — see .gitignore). They must
+// never be named, linked or otherwise published: the caption and image carry
+// only the note itself and the public site link.
 export function noteCaption(note) {
-  const source = `https://github.com/cprec-nepal/pharmaCPREC-Nepal/blob/main/${encodeURIComponent(note.source)}#page=${note.page}`;
-  return `📚 Pharmacy Study Note: ${note.title}\n\n${note.points.map(p => '• ' + p).join('\n')}\n\nSource: ${source}\nMore practice: https://${SITE}\n\n#Pharmacy #PharmacyNotes #CPRECNepal #NPC`;
+  return `📚 Pharmacy Study Note: ${note.title}\n\n${note.points.map(p => '• ' + p).join('\n')}\n\nMore practice: https://${SITE}\n\n#Pharmacy #PharmacyNotes #CPRECNepal #NPC`;
 }
 export function noteHtml(note) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
