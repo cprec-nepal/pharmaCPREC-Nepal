@@ -1,0 +1,95 @@
+From e1c3a0f008184e43c78af6a7b8c18e6dd8d0aedc Mon Sep 17 00:00:00 2001
+From: CPREC Nepal <support-aushadhi@cprecnepal.org.np>
+Date: Fri, 25 Dec 2026 23:55:21 +0000
+Subject: [PATCH] v3.91: UI refresh of the app shell
+
+Quieter quiz Finish (ghost) so Next reads as the primary action; soft
+layered shadows + one radius scale on cards; stat cards with icon chips;
+mobile quick nav as an icon tab bar with the open section highlighted;
+compact one-line mobile header; visible .q-note/.soft-row teaching and
+admin rows (were translucent-white on the light theme); chips for the
+quiz counter, accent-bar menu active state, thicker progress bar,
+toasts below the header on desktop, gradient Welcome heading.
+
+No behaviour or id changes; APP_VERSION/diagnose 3.91, asset ?v=3.91 on
+live-quiz/class pages, test guards updated (350 KB cap). 346,718 B raw /
+~95 KB gzip. CHANGELOG + SOP table entry.
+---
+ CHANGELOG.md           |  10 +++
+ Code.gs                |   2 +-
+ SOP.md                 |   1 +
+ class.html             |   2 +-
+ index.html             | 181 ++++++++++++++++++++++++++++-------------
+ live-quiz.html         |  14 ++--
+ tests/backend.test.cjs |   2 +-
+ tests/frontend.e2e.cjs |  15 ++--
+ 8 files changed, 153 insertions(+), 74 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index d014518..b2358b3 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,6 +5,16 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
+ Full engineering detail for every release lives in the change log table at the
+ end of [`SOP.md`](SOP.md).
+ 
++## v3.91 — 2026-12-26 · Visual refresh of the app shell
++
++- **Quieter quiz actions.** *Finish* is now a quiet ghost button (red text, filled only on hover) so the green **Next** is always the obvious path forward; admin destructive buttons keep the solid red.
++- **Lighter, layered surfaces.** Cards use a soft layered shadow instead of the heavy dark-theme leftover, one 20 px radius scale, and a calmer brand mesh background. Inputs get a light fill, a hover hint and a clearer focus ring.
++- **Dashboard stat cards.** Quizzes / Avg Score / Referrals are proper stat cards: icon chip, gradient top hairline, Space Grotesk numerals.
++- **Mobile quick nav is a tab bar.** Icons + labels, frosted background, and the open section (including **Quiz** while a quiz runs) is highlighted; the header keeps one compact line on phones (the support address moves to the footer there).
++- **Visible teaching panels.** Quiz Feedback / Explanation boxes and the admin PDF & premium rows had near-invisible translucent-white backgrounds left over from the dark theme — they now render as tinted panels (`.q-note` / `.soft-row`).
++- **Better quiz chrome.** Slimmer answer options, an accent-bar active state in the menu, chips for the question counter/answered count, a thicker progress bar, toasts that clear the sticky header on desktop too, and a gradient "Welcome" heading on the sign-in card.
++- Page 339 KB → ~338 KB raw (~95 KB gzipped, inside the 600 KB/200 KB guardrail); the self-imposed "stays light" cap rises 340 → 350 KB with the added styles. APP_VERSION/diagnose: 3.91.
++
+ ## v3.90 — 2026-12-13 · Diploma/Bachelor program accounts
+ 
+ - Added two clearly labeled sign-in/program entry choices: Diploma in Pharmacy and Bachelor of Pharmacy (B.Pharm).
+diff --git a/Code.gs b/Code.gs
+index 5b200c5..8278e4a 100644
+--- a/Code.gs
++++ b/Code.gs
+@@ -9,7 +9,7 @@
+  */
+ // Build/version stamp — keep in sync with APP_VERSION in index.html and the
+ // newest CHANGELOG.md entry; reported by ?type=diagnose.
+-const APP_VERSION_ = "3.90";
++const APP_VERSION_ = "3.91";
+ // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
+ // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
+ // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.
+diff --git a/SOP.md b/SOP.md
+index fc092fb..9bbff91 100644
+--- a/SOP.md
++++ b/SOP.md
+@@ -880,3 +880,4 @@ Until steps 2–3 are done, `/class` still works as a guest page (the name is ty
+ | 3.88 | 2026-12-13 | CPREC Nepal | **On-demand Facebook posts and alarms.** Admin card can post a fresh question now, schedule one-time/daily/weekly in Kathmandu time, and cancel pending alarms. `worker/facebook-scheduler.mjs`: persistent Durable Object alarm queue, GitHub Actions dispatch only when due, checks active runs to serialize, retries failures. `/admin/facebook-posts`: admin-session gate. `tools/daily-post.mjs`: deterministic fresh question per occurrence, excludes today's regular slots and previous on-demand questions, idempotent retry ledger in `today.json`. Workflow receives `schedule_id`, runs Facebook-only, leaves scheduled TikTok behavior unchanged. Requires Cloudflare Worker secret `GITHUB_WORKFLOW_TOKEN` with repo Actions read/write; existing FB Page credentials stay in GitHub Actions secrets. Tests: scheduler alarm/time/dispatch/cancel/retry + fresh question selection. |
+ | 3.89 | 2026-12-13 | CPREC Nepal | **Notifications and Live Class UI update.** Admin composer supports one-time notifications to everyone, one account, or up to 100 selected accounts; selected recipients are normalized, deduplicated, validated as existing accounts, and written in a single locked batch. Live Class entry removed from main navigation, while direct page/backend remain. Notification body URLs use safe HTTP(S) links. APP_VERSION/diagnose: 3.89. |
+ | 3.90 | 2026-12-13 | CPREC Nepal | **Diploma/Bachelor program accounts.** Auth form selects Diploma or Bachelor for email, password, OTP, and Google sign-in. New registrations store the selected program in PendingRequests column H and, on approval, EmailVerifications column W; legacy accounts are assigned on first successful login and future sign-ins must choose the saved program. getProfile reports studyLevel. MCQ sheet `ProgramLevel` column (optional; blanks are shared) and Admin question form support Shared/Diploma/Bachelor tags; getMCQs filters tagged questions to the student's account while Shared/untagged questions stay common. Admins see all. Existing question bank is not auto-classified. APP_VERSION/diagnose: 3.90. |
++| 3.91 | 2026-12-26 | CPREC Nepal | **UI refresh of the app shell (user: "update this ui").** `index.html` (CSS-first, no behaviour change): soft layered shadows (`--shadow-card/-pop`) replace the dark-theme 25px drop shadow on `.glass-card`; 20px card radius; calmer mesh background; translucent sticky header. Inputs: `#f8fafc` fill, hover border, focus ring. Buttons: richer emerald gradient + inner highlight on `.btn-primary`, hairline `.btn-secondary`; quiz `#btn-q-finish` is a quiet ghost (transparent, red text; solid on hover) so Next reads as primary — admin `.btn-danger` unchanged. Quiz: slimmer `.option-card` rows (61px mobile), chips for `#q-counter`/`#q-answered`, ghost `#btn-q-exit`, 10px progress bar with emerald→teal gradient; Feedback/Explanation panels get `.q-note` (were near-invisible translucent white on the light theme), review explanations too; admin PDF rows and premium toggles get `.soft-row`. Sidebar `.nav-btn`: hover tint, `::before` accent bar on the open page; dashboard stat tiles become `.stat-card` with `.stat-ic` icon chips (clipboard/chart/users) and gradient hairline; `.st-tile` matches. Mobile: quick nav is a tab bar (SVG icons + labels, frosted bg, `.on` state mirrored from `markNav()`, Quiz lit while a quiz runs), header on one compact line (support address hidden <768px via `.hide-sm`, still in footer/auth card; title .95rem nowrap, tighter badge). Desktop toasts move below the header (`top:5.5rem`). Sign-in "Welcome" uses a gradient heading; program cards get hover/selected shadows; `::selection` accent. Tests: frontend version/gradient/size guards updated (v3.91, `180deg, #059669` primary gradient, 350 KB cap), backend diagnose 3.91, `live-quiz.html`/`class.html` asset `?v=3.91`. Page 339,248 → 346,718 B raw (+7,470), ~95 KB gzip. APP_VERSION/diagnose: 3.91. |
+diff --git a/class.html b/class.html
+index 794653f..2ce7879 100644
+--- a/class.html
++++ b/class.html
+@@ -139,6 +139,6 @@
+ 
+   <footer>Live Class is hosted by CPREC Nepal. Need help? <a href="mailto:support@aushadhi.cprecnepal.org.np">support@aushadhi.cprecnepal.org.np</a></footer>
+ <!--/email_off-->
+-  <script src="/assets/live-class.js?v=3.90" defer></script>
++  <script src="/assets/live-class.js?v=3.91" defer></script>
+ </body>
+ </html>
+diff --git a/index.html b/index.html
+index 9dd8747..e1dfc02 100644
+--- a/index.html
++++ b/index.html
+@@ -74,11 +74,16 @@
+       --fg: #0f172a;
+       --fg-muted: #475569;
+       --accent: #047857;
++      --accent-bright: #0d9488;
+      --accent-glow: rgba(5, 150, 105, 0.15);
+-      --card: rgba(255, 255, 255, 0.9);
+-      --card-border: rgba(15, 23, 42, 0.08);
++      --card: rgba(255, 255, 255, 0.92);
