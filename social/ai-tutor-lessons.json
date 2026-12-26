@@ -1,0 +1,131 @@
+[
+  {
+    "id": "adrenaline-anaphylaxis",
+    "title": "Adrenaline: first drug in anaphylactic shock",
+    "subject": "Pharmacology",
+    "scenes": [
+      {
+        "type": "hook",
+        "kicker": "AI PHARMACY TUTOR · PHARMACOLOGY",
+        "heading": "A patient develops anaphylactic shock after an injection. Which drug do you give FIRST?",
+        "options": ["Adrenaline (epinephrine)", "Antihistamine", "Steroid (hydrocortisone)", "IV fluids only"],
+        "body": "Pause and think — comment A, B, C or D before the reveal!",
+        "say": "Welcome to your AI pharmacy tutor! A patient develops anaphylactic shock after an injection. Which drug do you give first? A, adrenaline. B, antihistamine. C, steroid. D, IV fluids only. Comment your answer!"
+      },
+      {
+        "type": "concept",
+        "kicker": "WHY SO FAST?",
+        "heading": "Anaphylaxis can kill in minutes",
+        "body": "Anaphylaxis is a severe, sudden allergic reaction: blood pressure falls, airways narrow, and the patient can collapse within minutes. Treatment must work within minutes too.",
+        "say": "Anaphylaxis is a severe, sudden allergic reaction. Blood pressure falls, airways narrow, and the patient can collapse within minutes. Treatment must work within minutes too."
+      },
+      {
+        "type": "concept",
+        "kicker": "WHY ADRENALINE WINS",
+        "heading": "One drug reverses the whole reaction",
+        "body": "Adrenaline widens the airways, tightens blood vessels to raise blood pressure, and reduces swelling — it reverses the cause, not just one symptom. Antihistamines and steroids are useful add-ons, but they are too slow to be first.",
+        "say": "Adrenaline widens the airways, tightens blood vessels to raise blood pressure, and reduces swelling. It reverses the cause, not just one symptom. Antihistamines and steroids are useful add-ons, but too slow to be first."
+      },
+      {
+        "type": "answer",
+        "kicker": "THE ANSWER",
+        "heading": "A) Adrenaline (epinephrine)",
+        "body": "Adrenaline first, IM into the outer thigh. Everything else is an add-on.",
+        "say": "The answer is A, adrenaline. Adrenaline first, into the outer thigh. Everything else is an add-on."
+      },
+      {
+        "type": "tip",
+        "kicker": "EXAM TIP",
+        "heading": "Link the drug to its one famous use",
+        "body": "Adrenaline → anaphylaxis, first and fast. That single link answers a whole row of MCQs.",
+        "say": "Exam tip. Link the drug to its one famous use. Adrenaline to anaphylaxis, first and fast. That single link answers a whole row of MCQs."
+      }
+    ]
+  },
+  {
+    "id": "fefo-first-expiry-first-out",
+    "title": "FEFO: let the earliest expiry leave first",
+    "subject": "Community pharmacy practice",
+    "scenes": [
+      {
+        "type": "hook",
+        "kicker": "AI PHARMACY TUTOR · PHARMACY PRACTICE",
+        "heading": "Two boxes of the same medicine are on the shelf. Which one do you dispense?",
+        "options": ["The one in front", "The one with the latest expiry", "The one expiring first (FEFO)", "Either one"],
+        "body": "Pause and think — comment A, B, C or D before the reveal!",
+        "say": "Welcome to your AI pharmacy tutor! Two boxes of the same medicine are on the shelf. Which one do you dispense? A, the one in front. B, the latest expiry. C, the one expiring first. D, either one. Comment your answer!"
+      },
+      {
+        "type": "concept",
+        "kicker": "THE RULE",
+        "heading": "FEFO = First Expiry, First Out",
+        "body": "FEFO means the stock with the earliest expiry date is dispensed — or used — first. New stock goes behind old stock, never in front of it.",
+        "say": "The rule is F E F O. First Expiry, First Out. The stock with the earliest expiry date is dispensed first. New stock goes behind old stock, never in front of it."
+      },
+      {
+        "type": "concept",
+        "kicker": "WHY IT MATTERS",
+        "heading": "Waste and harm, prevented",
+        "body": "FEFO stops near-expiry stock being forgotten at the back of the shelf, reduces wastage, and makes sure patients receive medicine that is still fully in date.",
+        "say": "FEFO stops near-expiry stock being forgotten at the back of the shelf, reduces wastage, and makes sure patients receive medicine that is still fully in date."
+      },
+      {
+        "type": "answer",
+        "kicker": "THE ANSWER",
+        "heading": "C) The one expiring first (FEFO)",
+        "body": "Earliest expiry first — every time, on every shelf.",
+        "say": "The answer is C. The one expiring first. Earliest expiry first, every time, on every shelf."
+      },
+      {
+        "type": "tip",
+        "kicker": "EXAM TIP",
+        "heading": "FIFO vs FEFO",
+        "body": "FIFO = first in, first out (by arrival). FEFO = first expiry, first out (by date). For medicines, the exam answer is almost always FEFO.",
+        "say": "Exam tip. F I F O means first in, first out, by arrival. F E F O means first expiry, first out, by date. For medicines, the exam answer is almost always F E F O."
+      }
+    ]
+  },
+  {
+    "id": "ors-dehydration",
+    "title": "ORS: the gold standard for dehydration",
+    "subject": "Clinical pharmacy",
+    "scenes": [
+      {
+        "type": "hook",
+        "kicker": "AI PHARMACY TUTOR · CLINICAL PHARMACY",
+        "heading": "A child with diarrhoea is mildly dehydrated. What is the treatment of choice?",
+        "options": ["An antibiotic", "Oral rehydration solution (ORS)", "Plain water only", "An antidiarrhoeal tablet"],
+        "body": "Pause and think — comment A, B, C or D before the reveal!",
+        "say": "Welcome to your AI pharmacy tutor! A child with diarrhoea is mildly dehydrated. What is the treatment of choice? A, an antibiotic. B, oral rehydration solution. C, plain water only. D, an antidiarrhoeal tablet. Comment your answer!"
+      },
+      {
+        "type": "concept",
+        "kicker": "WHAT ORS DOES",
+        "heading": "Fluids plus salts, in the right balance",
+        "body": "Diarrhoea loses water and salts. ORS replaces both — water for hydration, and sodium and potassium for the balance the body needs to absorb that water.",
+        "say": "Diarrhoea loses water and salts. O R S replaces both. Water for hydration, and sodium and potassium for the balance the body needs to absorb that water."
+      },
+      {
+        "type": "concept",
+        "kicker": "PLAIN WATER IS NOT ENOUGH",
+        "heading": "Water alone misses the salts",
+        "body": "Plain water replaces volume but not electrolytes, and antibiotics do not treat most dehydrating diarrhoea. Rehydrate first — that is what prevents deaths.",
+        "say": "Plain water replaces volume, but not electrolytes. And antibiotics do not treat most dehydrating diarrhoea. Rehydrate first. That is what prevents deaths."
+      },
+      {
+        "type": "answer",
+        "kicker": "THE ANSWER",
+        "heading": "B) Oral rehydration solution (ORS)",
+        "body": "ORS is the gold standard for mild to moderate dehydration from diarrhoea.",
+        "say": "The answer is B, oral rehydration solution. O R S is the gold standard for mild to moderate dehydration from diarrhoea."
+      },
+      {
+        "type": "tip",
+        "kicker": "EXAM TIP",
+        "heading": "Dehydration question? Think ORS",
+        "body": "When a question mentions diarrhoea + dehydration, ORS is very often the correct option — pick it unless the child is in shock or cannot drink.",
+        "say": "Exam tip. When a question mentions diarrhoea plus dehydration, O R S is very often the correct option. Pick it, unless the patient is in shock, or cannot drink."
+      }
+    ]
+  }
+]

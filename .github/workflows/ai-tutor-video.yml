@@ -1,0 +1,157 @@
+# AI Pharmacy Tutor — a narrated lesson video for TikTok + Facebook, every day.
+# Runs tools/ai-tutor-video.mjs: one lesson (an NPC MCQ explained, a study note,
+# or a custom lesson from social/ai-tutor-lessons.json) rendered as a free
+# neural voice-over video (1080x1920 for TikTok/Reels + 1080x1080 square for
+# the Facebook feed) — no paid service anywhere:
+#   voice   Microsoft Edge TTS (pip install edge-tts, no API key)
+#   video   Chrome (puppeteer-core) scene cards + ffmpeg
+#   posting the existing FB_PAGE_ID/FB_PAGE_TOKEN and TikTok secrets/logins
+#           (docs/TIKTOK-AUTOPOST.md, docs/FACEBOOK-AUTOPOST.md)
+# Outputs land on the daily-post release (ai-tutor.mp4, ai-tutor-square.mp4,
+# ai-tutor-poster.png, ai-tutor-caption.txt, ai-tutor-script.txt) plus a run
+# artifact, so a lesson can also be posted by hand from the phone.
+# Manual run: Actions → "AI tutor video (TikTok + Facebook)" → Run workflow.
+# Leave "Also post" unticked for a preview that posts nothing.
+name: AI tutor video (TikTok + Facebook)
+
+on:
+  schedule:
+    - cron: '15 13 * * *'    # 13:15 UTC = 19:00 Nepal time (evening prime time)
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Date (YYYY-MM-DD, empty = today in Nepal)'
+        required: false
+        default: ''
+      source:
+        description: 'Lesson source'
+        type: choice
+        options: [mcq, note, custom]
+        default: mcq
+      index:
+        description: 'Lesson number in that source (empty = today’s rotation)'
+        required: false
+        default: ''
+      lesson_id:
+        description: 'Custom lesson id (only for source = custom)'
+        required: false
+        default: ''
+      voice:
+        description: 'Free Edge TTS voice (empty = repo variable AI_TUTOR_VOICE or en-IN-NeerjaNeural)'
+        required: false
+        default: ''
+      post:
+        description: 'Also post to Facebook/TikTok (needs the existing secrets; preview only if unticked)'
+        type: boolean
+        default: false
+      platforms:
+        description: 'Where to post (when "Also post" is ticked)'
+        type: choice
+        options: [facebook and tiktok, facebook, tiktok]
+        default: facebook and tiktok
+      force:
+        description: 'Post again even if this lesson was already posted for the date'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # update the daily-post release (videos + ledgers)
+
+# Share the release lock with the daily Question-of-the-Day run: both write
+# tiktok-state.enc and the release, so they must never race.
+concurrency:
+  group: daily-facebook-post
+  cancel-in-progress: false
+
+jobs:
+  tutor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install renderer and free voice
+        run: |
+          npm install --no-save --no-audit --no-fund puppeteer-core@23
+          pip install --quiet edge-tts
+          python3 -m edge_tts --version || echo "::warning::edge-tts unavailable — videos will fall back to silent"
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Install ffmpeg if missing
+        run: command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
+      - name: Load ledgers (tutor state + encrypted TikTok login)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prev tt
+          if gh release view daily-post --json assets > release.json; then
+            if jq -e '.assets | any(.name == "ai-tutor-state.json")' release.json > /dev/null; then
+              gh release download daily-post -p ai-tutor-state.json -D prev || true
+            fi
+            # The TikTok login is shared with the Question-of-the-Day run.
+            gh release download daily-post -p tiktok-state.enc -D tt 2>/dev/null || true
+          else
+            echo 'Cannot read daily-post release; refusing to proceed without its ledgers.' >&2
+            exit 1
+          fi
+      - name: Make the AI tutor lesson video (and post it, if asked)
+        env:
+          DO_POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          POST_FB: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'tiktok') }}
+          POST_TT: ${{ github.event_name == 'schedule' || (inputs.post && inputs.platforms != 'facebook') }}
+          FORCE: ${{ inputs.force }}
+          POST_DATE: ${{ inputs.date }}
+          SOURCE: ${{ inputs.source }}
+          INDEX: ${{ inputs.index }}
+          LESSON_ID: ${{ inputs.lesson_id }}
+          VOICE: ${{ inputs.voice || vars.AI_TUTOR_VOICE }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          TIKTOK_MODE: ${{ vars.TIKTOK_MODE }}
+          TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY }}
+        run: |
+          ARGS=(--out ai-tutor-post --square
+                --state-in prev/ai-tutor-state.json
+                --state-out ai-tutor-post/ai-tutor-state.json
+                --tiktok-state-in tt/tiktok-state.enc
+                --tiktok-state-out ai-tutor-post/tiktok-state.enc)
+          if [ -n "$POST_DATE" ]; then ARGS+=(--date "$POST_DATE"); fi
+          if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
+          if [ -n "$INDEX" ]; then ARGS+=(--index "$INDEX"); fi
+          if [ -n "$LESSON_ID" ]; then ARGS+=(--lesson-id "$LESSON_ID"); fi
+          if [ -n "$VOICE" ]; then ARGS+=(--voice "$VOICE"); fi
+          if [ "$POST_FB" = "true" ]; then ARGS+=(--post-facebook); fi
+          if [ "$POST_TT" = "true" ]; then ARGS+=(--post-tiktok); fi
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
+          node tools/ai-tutor-video.mjs "${ARGS[@]}"
+      - name: Publish videos + ledgers to the daily-post release
+        if: ${{ !cancelled() && hashFiles('ai-tutor-post/ai-tutor.mp4') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view daily-post >/dev/null 2>&1 || gh release create daily-post --title "Daily Facebook post" \
+            --notes "Question of the Day posts and AI tutor lesson videos. Download ai-tutor.mp4 (TikTok/Reels) or ai-tutor-square.mp4 (Facebook feed) with ai-tutor-caption.txt to post by hand." --latest=false
+          FILES=()
+          for f in ai-tutor-post/ai-tutor.mp4 ai-tutor-post/ai-tutor-square.mp4 \
+                   ai-tutor-post/ai-tutor-poster.png ai-tutor-post/ai-tutor-caption.txt \
+                   ai-tutor-post/ai-tutor-tiktok-caption.txt ai-tutor-post/ai-tutor-script.txt \
+                   ai-tutor-post/ai-tutor-state.json ai-tutor-post/tiktok-state.enc; do
+            [ -f "$f" ] && FILES+=("$f") || true
+          done
+          gh release upload daily-post "${FILES[@]}" --clobber
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('ai-tutor-post/ai-tutor.mp4') != '' }}
+        with:
+          name: ai-tutor-video
+          path: |
+            ai-tutor-post/
+            !ai-tutor-post/tiktok-state.enc
+            !ai-tutor-post/audio/
+            !ai-tutor-post/scenes-vertical/
+            !ai-tutor-post/scenes-square/
+          retention-days: 30
