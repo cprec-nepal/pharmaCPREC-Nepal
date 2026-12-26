@@ -53,3 +53,20 @@ runs stop if the ledger cannot be loaded. If `.2` was already published without
 `.1` on the same date, the workflow skips rather than publishing `.1` after it;
 check the Facebook Page and the ledger before any manual correction. Manual
 workflow dispatches still use the selected slot and can bypass this ordering.
+
+## AI tutor videos (TikTok + Facebook) — free
+
+`.github/workflows/ai-tutor-video.yml` + `tools/ai-tutor-video.mjs` make a
+narrated AI-tutor lesson video every day at 19:00 Nepal time: a question hook,
+the explanation, the answer reveal, an exam tip and a practice CTA — as a
+vertical video for TikTok/Facebook Reels (plus a square copy for the Facebook
+feed), with a free neural voice-over (Microsoft Edge TTS, no key, no cost).
+See [`docs/AI-TUTOR-VIDEOS.md`](../docs/AI-TUTOR-VIDEOS.md) for how to preview,
+post, change the voice (English or Nepali), and the schedule.
+
+To teach a topic of your own, add a lesson to `social/ai-tutor-lessons.json`
+(same format as the examples there). This file is public, like the videos
+themselves — never put premium-bank questions or private material in it.
+A manual workflow run defaults to a preview (nothing is posted); posting
+reuses the existing Facebook/TikTok secrets and never posts the same lesson
+twice for a date (ledger: `ai-tutor-state.json` on the daily-post release).

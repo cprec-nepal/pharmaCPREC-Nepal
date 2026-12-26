@@ -5,6 +5,12 @@ The running build number appears in the site footer (`vX.YY`), in `APP_VERSION`
 Full engineering detail for every release lives in the change log table at the
 end of [`SOP.md`](SOP.md).
 
+## Unreleased — AI tutor videos for TikTok + Facebook
+
+- **AI Pharmacy Tutor lesson videos (free):** `tools/ai-tutor-video.mjs` turns one lesson into a narrated vertical video (1080×1920 for TikTok/Reels, optional 1080×1080 square for the Facebook feed) — question hook, explanation, answer reveal, exam tip, practice CTA. Lessons rotate from the public NPC pool (skipping that day's two Questions of the Day), the study notes, or custom lessons in `social/ai-tutor-lessons.json`.
+- **Free voice, no paid service:** Microsoft Edge neural TTS via `edge-tts` (no API key; English and Nepali voices), with offline/silent fallbacks. Scene cards render with headless Chrome and stitch with ffmpeg, like the existing daily-post tooling.
+- **Daily 19:00 NPT workflow** (`.github/workflows/ai-tutor-video.yml`) writes `ai-tutor.mp4`, poster, captions and script to the daily-post release and auto-posts with the existing Facebook/TikTok secrets (ledger prevents duplicates). Manual runs default to preview. Docs: `docs/AI-TUTOR-VIDEOS.md`.
+
 ## v3.90 — 2026-12-13 · Diploma/Bachelor program accounts
 
 - Added two clearly labeled sign-in/program entry choices: Diploma in Pharmacy and Bachelor of Pharmacy (B.Pharm).

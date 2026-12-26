@@ -21,3 +21,6 @@ node_modules/
 .env.*
 # local wrangler state
 .wrangler/
+# v3.91: AI tutor video output/samples (published to the daily-post release instead)
+/ai-tutor-post/
+/ai-tutor-samples/
