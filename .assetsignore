@@ -37,3 +37,9 @@ node_modules/
 
 # 1.1 MB source logo — keep the smaller logo-*.png assets instead.
 AUSHADHI LOGO.png
+
+# Locally generated model-set banks and answer keys. Wrangler uploads the whole
+# assets directory, so .gitignore alone does NOT keep these out of a deployment —
+# list generated key folders here too or they go public on the domain.
+# (live-quiz-template.xlsx at the repo root stays served; do not add a *.xlsx rule.)
+/modelset1/

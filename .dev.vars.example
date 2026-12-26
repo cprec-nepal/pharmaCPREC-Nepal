@@ -23,3 +23,16 @@ LIVESTREAM_TICKET_SECRET=
 # by the Facebook alarm scheduler to dispatch the existing post workflow.
 # Production: `wrangler secret put GITHUB_WORKFLOW_TOKEN` (never commit the value).
 GITHUB_WORKFLOW_TOKEN=
+
+# ── Canva Connect (optional: Admin Panel › Flyer editor › "Send to Canva") ──
+# Create an integration at https://canva.dev (Developer Portal → Your integrations
+# → Public app), turn on "Canva REST APIs", enable the scopes asset:write and
+# design:content:write, and add the redirect URL
+#   https://aushadhi.cprecnepal.org.np/canva/callback      (production)
+#   http://127.0.0.1:8787/canva/callback                   (wrangler dev)
+# Then set the two real secrets with `wrangler secret put` — never commit them.
+# In .dev.vars (local only) they look like:
+CANVA_CLIENT_ID=
+CANVA_CLIENT_SECRET=
+# Optional: override the requested scopes (single space separated).
+CANVA_SCOPES=asset:write design:content:write

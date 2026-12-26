@@ -28,6 +28,7 @@
  */
 
 import { LiveRoom, INDEX_NAME, verifySession_, pidOf_ } from './liveroom.mjs';
+import { handleCanva_ } from './canva.mjs';
 import { FacebookPostScheduler } from './facebook-scheduler.mjs';
 // Re-export classes so Wrangler can bind the Durable Objects declared in wrangler.toml.
 export { LiveRoom, FacebookPostScheduler };
@@ -309,10 +310,16 @@ export default {
     const facebookScheduleResp = await handleFacebookSchedule_(request, env, url);
     if (facebookScheduleResp) return facebookScheduleResp;
 
+    // Flyer editor hand-off (v3.91): /canva/status|auth|callback|design|logout.
+    // Answers 501 until the owner adds CANVA_CLIENT_ID + CANVA_CLIENT_SECRET.
+    const canvaResp = await handleCanva_(request, env, url, securityHeaders_,
+      (e, t, wantAdmin) => (env.__verifyForTests || ((ee, tt, wa) => verifySession_(env, ee, tt, wa)))(e, t, wantAdmin));
+    if (canvaResp) return canvaResp;
+
     // Serve the application shell directly. Proxying Google's HtmlService
     // wrapper breaks its sandbox bootstrap when its resource URLs are rewritten.
     // API calls use /api and must bypass the asset binding.
-    const appPath = /^\/(?:index\.html|(?:login|dashboard|settings|history|study|materials|live|quiz|results)(?:\.html)?|admin(?:\/(?:users|questions|library|codes))?(?:\.html)?)?\/?$/;
+    const appPath = /^\/(?:index\.html|(?:login|dashboard|settings|history|study|materials|live|quiz|results)(?:\.html)?|admin(?:\/(?:users|questions|library|codes|flyer))?(?:\.html)?)?\/?$/;
     if (env.ASSETS && (request.method === "GET" || request.method === "HEAD") &&
         !url.searchParams.has("type") && appPath.test(url.pathname)) {
       // Cloudflare's auto-trailing-slash mode canonicalizes /index.html to /.

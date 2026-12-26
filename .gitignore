@@ -24,3 +24,7 @@ node_modules/
 # v3.91: AI tutor video output/samples (published to the daily-post release instead)
 /ai-tutor-post/
 /ai-tutor-samples/
+
+# Model Set 1 question bank + answer key (v3.49 policy: keys never in this public repo;
+# master copies live in CPREC Nepal private Google Drive)
+/modelset1/
