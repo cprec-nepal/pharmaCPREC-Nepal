@@ -47,7 +47,7 @@ function page(opts = {}) {
   ok('Google button rendered (popup, no auto sign-in, our client ID)', w.__gis.rendered === 1 && w.__gis.init.client_id === '1234-abc.apps.googleusercontent.com' && w.__gis.init.ux_mode === 'popup' && w.__gis.init.auto_select === false && w.__gis.btn.text === 'continue_with' && d.getElementById('google-signin-wrap').style.display === '');
   const csp = d.querySelector('meta[http-equiv="Content-Security-Policy"]').content;
   ok('CSP allows Google sign-in (script, style, frame, connect) and nothing broader', ['script-src', 'style-src', 'connect-src', 'frame-src'].every(k => new RegExp(k + " [^;]*https://accounts\\.google\\.com").test(csp)) && !/default-src [^;]*google/.test(csp));
-  ok('index loads the script (deferred)', /<script src="assets\/google-login\.js\?v=[\d.]+" defer><\/script>/.test(html));
+  ok('index loads the script (deferred, from the site root)', /<script src="\/assets\/google-login\.js\?v=[\d.]+" defer><\/script>/.test(html));
 
   // 2) student signs in
   w.__reply = { success: true, token: 'tok-g', role: 'User', email: 'gita@gmail.com', fullName: 'Gita Sharma', avatar: '' };

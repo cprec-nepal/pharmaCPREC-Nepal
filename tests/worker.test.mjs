@@ -21,6 +21,9 @@ const assetFiles = new Map([
   ['/assets/clean-url.js', 'assets/clean-url.js'],
   ['/live-quiz.js', 'live-quiz.js'],
   ['/vendor/jszip.min.js', 'vendor/jszip.min.js'],
+  ['/assets/flyer-editor.js', 'assets/flyer-editor.js'],
+  ['/admin/flyer.html', 'admin/flyer.html'],
+  ['/CHANGELOG.md', 'CHANGELOG.md'],
   ['/live-quiz-template.xlsx', 'live-quiz-template.xlsx'],
   ['/sw.js', 'sw.js'],
   ['/manifest.webmanifest', 'manifest.webmanifest'],
@@ -43,6 +46,7 @@ const mimeTypes = new Map([
   ['.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ['.webmanifest', 'application/manifest+json'],
   ['.ico', 'image/vnd.microsoft.icon'],
+  ['.md', 'text/markdown; charset=utf-8'],
 ]);
 const assetCalls = [];
 const ASSETS = {
@@ -112,8 +116,20 @@ r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/jsz
 ok('vendor scripts served from ASSETS, not public GitHub', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && assetCalls.at(-1).file === 'vendor/jszip.min.js' && !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/live-quiz-template.xlsx'));
 ok('template served as xlsx', r.status === 200 && /spreadsheetml/.test(r.headers.get('content-type')) && assetCalls.at(-1).file === 'live-quiz-template.xlsx');
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/CHANGELOG.md'));
+ok('the footer changelog is a shipped asset (v3.91)', r.status === 200 && assetCalls.at(-1).file === 'CHANGELOG.md' && calls.at(-1).u.startsWith('https://script.google.com/') === false);
+const beforeGs = calls.length;
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/vendor/../Code.gs'));
-ok('no path traversal into the repo', assetCalls.at(-1).file === null && calls.at(-1).u.startsWith('https://script.google.com/') && !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
+ok('no path traversal into the repo (404, never proxied, never public GitHub)', assetCalls.at(-1).file === null && r.status === 404 && calls.length === beforeGs && !calls.some(c => c.u.startsWith('https://raw.githubusercontent.com/')));
+// v3.91: the flyer editor ships with the deployment, and a path resolved against a
+// two-segment route (/admin/assets/…) is a clean 404 instead of a 200 HTML error page.
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/assets/flyer-editor.js'));
+ok('/assets/flyer-editor.js served from ASSETS as JavaScript', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && assetCalls.at(-1).file === 'assets/flyer-editor.js');
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/flyer'));
+ok('/admin/flyer serves the app shell', r.status === 200 && (await r.text()).includes('Aushadhi License Hub') && assetCalls.at(-1).file === 'index.html');
+const before404 = calls.length;
+r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/admin/assets/live-now.js'));
+ok('a mistargeted asset URL is 404, not a proxied Apps Script error page', r.status === 404 && calls.length === before404 && /text\/plain/.test(r.headers.get('content-type') || ''));
 r = await workerFetch(new Request('https://aushadhi.cprecnepal.org.np/sw.js'));
 csp = r.headers.get('content-security-policy') || '';
 ok('service worker served as JS with same-origin connect policy', r.status === 200 && /text\/javascript/.test(r.headers.get('content-type')) && /connect-src 'self'/.test(csp) && assetCalls.at(-1).file === 'sw.js');

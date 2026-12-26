@@ -32,8 +32,16 @@ ok('index.html: editor mounted from paintAdmin (no inline page load cost)', /adm
 ok('index.html: overview card links to the editor', html.includes('id="btn-admin-flyer"') && html.includes("showAdminSub('flyer')"));
 const tags = [...html.matchAll(/<script src="([^"?]+)(\?v=([\d.]+))?" defer><\/script>/g)].map((m) => [m[1], m[3]]);
 ok('index.html: flyer-editor.js is loaded with ?v=APP_VERSION', tags.some((t) => t[0].endsWith('flyer-editor.js') && t[1] === ver), JSON.stringify(tags));
-ok('index.html: no stale cache tags left', !html.includes('?v=3.90'));
-const live = read('live-quiz.html');
+ok('index.html: every ?v= tag equals APP_VERSION', [...new Set(html.match(/\?v=([\d.]+)/g) || [])].every((v) => v === '?v=' + ver), JSON.stringify([...new Set(html.match(/\?v=[\d.]+/g) || [])]));
+// v3.91: every same-origin file the shell needs must be requested from the site ROOT.
+// Relative URLs resolve against the current path, so on /admin/flyer the browser asked for
+// /admin/assets/flyer-editor.js — the Worker proxied that to Apps Script and the editor
+// silently never loaded.
+const relTags = [...html.matchAll(/<(?:script|link)[^>]+\b(?:src|href)="(?!\/|https?:|data:|mailto:|#)[^"]+"/g)].map((m) => m[0]);
+ok('index.html: no relative <script>/<link> URLs (they break on /admin/* routes)', relTags.length === 0, relTags.join(' | ').slice(0, 200));
+ok('index.html: the flyer editor is fetched from the site root', /<script src="\/assets\/flyer-editor\.js\?v=[\d.]+/.test(html));
+ok('index.html: service worker + manifest use root-absolute paths', /register\('\/sw\.js'\)/.test(html) && /mf\.href = '\/manifest\.webmanifest'/.test(html));
+ok('index.html: lazy vendor loaders use root-absolute paths', /\['\/vendor\/(pdf|qrcode|jszip)/.test(html) && !/\['vendor\//.test(html));const live = read('live-quiz.html');
 ok('live-quiz.html: release rule keeps ?v= in sync with APP_VERSION', (live.match(/\?v=([\d.]+)/g) || []).every((v) => v === '?v=' + ver), live.match(/\?v=[\d.]+/g));
 const sw = read('sw.js');
 const routeRe = new RegExp(sw.match(/const ROUTE = (\/.*\/);/)[1].slice(1, -1));
@@ -52,6 +60,7 @@ ok('editor: no remote scripts except the vendored QR fallback', remote.every((u)
 ok('editor: same-origin Canva calls only', client.includes("fetch('/canva/status'") && client.includes("fetch('/canva/design'"));
 ok('editor: QR is drawn locally, never asked of a web service', client.includes('vendor/qrcode.min.js') && !/api\.qrcode|quickchart|qrcode\.monday/i.test(client));
 ok('editor: room code is sanitised to 6 chars and upper-cased', /toUpperCase\(\)\.replace\(\[|\{?\^A-Z0-9/.test(client.replace(/\n/g, '')) || client.includes("toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)"));
+ok('editor: its own asset URLs are root-absolute too', /var LOGO = '\/assets\//.test(client) && /'\/vendor\/qrcode\.min\.js'/.test(client));
 
 // ─────────────────────────────────────────────────────────────────────────
 // 2. run the editor for real under a DOM shim

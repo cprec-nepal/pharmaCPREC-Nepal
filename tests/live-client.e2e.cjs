@@ -316,7 +316,7 @@ const OWN = 'wss://aushadhi.cprecnepal.org.np/live/ws', WD = 'wss://pharmacprec-
     d = mk({ data: DATA, url: 'https://script.googleusercontent.com/x' }); await sleep(30);
     ok('v3.82 dashboard card: off outside our domain (Apps Script copy)', d.calls.length === 0);
     const idx2 = fs.readFileSync(__dirname + '/../index.html', 'utf8'), sw2 = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    ok('v3.82 index has the card + script; service worker never caches /live/ws', /<div id="live-now" class="hidden mb-6"><\/div>/.test(idx2) && /<script src="assets\/live-now\.js\?v=[\d.]+" defer><\/script>/.test(idx2) && /startsWith\('\/live\/ws'\)\) return;/.test(sw2));
+    ok('v3.82 index has the card + script; service worker never caches /live/ws', /<div id="live-now" class="hidden mb-6"><\/div>/.test(idx2) && /<script src="\/assets\/live-now\.js\?v=[\d.]+" defer><\/script>/.test(idx2) && /startsWith\('\/live\/ws'\)\) return;/.test(sw2));
   }
 
   const embed = fs.readFileSync(__dirname + '/../assets/live-embed.js', 'utf8'), idx = fs.readFileSync(__dirname + '/../index.html', 'utf8');

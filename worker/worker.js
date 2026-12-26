@@ -356,6 +356,18 @@ export default {
       } catch (_) { /* fall through to the Apps Script proxy */ }
     }
 
+    // A missing static file has to read as a missing file. Without this, unknown asset
+    // paths fell through to the Apps Script proxy, which answers 200 with an HTML error
+    // page — so a mistyped or un-deployed <script src> failed with a MIME error instead of
+    // a 404, and the feature just looked like it "had not loaded" (v3.91, /admin/flyer).
+    const STATIC_EXT = /\.(?:js|mjs|cjs|gs|css|map|png|jpe?g|webp|avif|svg|gif|ico|woff2?|ttf|otf|mp4|webm|m4a|mp3|wav|ogg|txt|xml|json|webmanifest|xlsx|csv|zip|pdf|wasm)$/i;
+    if (STATIC_EXT.test(url.pathname) && url.pathname !== "/api" && !url.searchParams.has("type")) {
+      return new Response("Not found", {
+        status: 404,
+        headers: securityHeaders_(new Headers({ "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" })),
+      });
+    }
+
     // Proxy API requests and other non-asset requests to Apps Script.
     const target = new URL(upstream);
     target.search = url.search;

@@ -26,10 +26,10 @@
      m.content = "default-src 'self'; script-src 'self' 'unsafe-inline' https://raw.githubusercontent.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://raw.githubusercontent.com https://accounts.google.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
      document.head.appendChild(m);
      // PWA (v3.49): installable app + offline shell on our own HTTPS domain
-     var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = 'manifest.webmanifest';
+     var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = '/manifest.webmanifest';
      document.head.appendChild(mf);
      if ('serviceWorker' in navigator && location.protocol === 'https:') {
-        window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+        window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
      }
   })();
   </script>
@@ -1017,7 +1017,7 @@
             <div data-sub="flyer" id="admin-flyer-wrap" class="pt-6 border-t border-[color:var(--card-border)]">
               <h4 class="font-semibold text-sm mb-1">Live Quiz flyer editor</h4>
               <p class="text-xs text-[var(--fg-muted)] mb-4">Built on the left; download a PNG for social, an SVG for Canva, or send it straight to a connected Canva account. Nothing here is uploaded anywhere unless you press <b>Send to Canva</b>.</p>
-              <div id="flyer-editor" class="min-w-0"><p class="text-xs text-[var(--fg-muted)]">Loading the flyer editor… If this message stays, the page could not load <code>assets/flyer-editor.js</code> — use the site on <b>aushadhi.cprecnepal.org.np</b> (the Apps Script copy does not host local script files).</p></div>
+              <div id="flyer-editor" class="min-w-0"><p class="text-xs text-[var(--fg-muted)]">Loading the flyer editor… If this message stays, <code>/assets/flyer-editor.js</code> could not be fetched — reload the page (Ctrl+Shift+R) or open <b>aushadhi.cprecnepal.org.np/admin/flyer</b> directly.</p></div>
             </div>
           </div>
 
@@ -1320,7 +1320,7 @@ window.STUDY_RESOURCES = [];
 
     // Build/version stamp (v3.48, QA F-14) — keep in sync with APP_VERSION_
     // in Code.gs and the newest CHANGELOG.md entry.
-    const APP_VERSION = '3.91';
+    const APP_VERSION = '3.92';
     // Public contact details for the footer (QA F-12). Fill in what CPREC
     // Nepal wants published; empty fields are simply not shown.
     const SITE_CONTACT = { phone: '', address: '', website: '', facebook: '' };
@@ -1724,8 +1724,8 @@ window.STUDY_RESOURCES = [];
        s.onerror = () => rej(new Error('failed: ' + src));
        document.head.appendChild(s);
     });
-    const PDFJS_SOURCES = ['vendor/pdf.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/pdf.min.js'];
-    const PDFWORKER_SOURCES = ['vendor/pdf.worker.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/pdf.worker.min.js'];
+    const PDFJS_SOURCES = ['/vendor/pdf.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/pdf.min.js'];
+    const PDFWORKER_SOURCES = ['/vendor/pdf.worker.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/pdf.worker.min.js'];
     const loadPdfLib = () => {
        if (window.pdfjsLib) return Promise.resolve();
        if (!pdfLibPromise) pdfLibPromise = (async () => {
@@ -1885,7 +1885,7 @@ window.STUDY_RESOURCES = [];
     let jszipPromise = null;
     // Authenticator QR (v3.53): drawn locally from the otpauth:// link — the
     // secret is never sent to any QR web service.
-    const QR_SOURCES = ['vendor/qrcode.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/qrcode.min.js'];
+    const QR_SOURCES = ['/vendor/qrcode.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/qrcode.min.js'];
     let qrLibPromise = null;
     const loadQrLib = () => {
        if (window.qrcode) return Promise.resolve();
@@ -1909,7 +1909,7 @@ window.STUDY_RESOURCES = [];
        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
        return n;
     };
-    const JSZIP_SOURCES = ['vendor/jszip.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/jszip.min.js'];
+    const JSZIP_SOURCES = ['/vendor/jszip.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/jszip.min.js'];
     const loadJsZip = () => {
        if (window.JSZip) return Promise.resolve();
        if (!jszipPromise) jszipPromise = (async () => {
@@ -4162,8 +4162,8 @@ window.STUDY_RESOURCES = [];
     }
   </script>
 <!--/email_off-->
-<script src="assets/live-now.js?v=3.91" defer></script>
-<script src="assets/google-login.js?v=3.91" defer></script>
-<script src="assets/flyer-editor.js?v=3.91" defer></script>
+<script src="/assets/live-now.js?v=3.92" defer></script>
+<script src="/assets/google-login.js?v=3.92" defer></script>
+<script src="/assets/flyer-editor.js?v=3.92" defer></script>
 </body>
 </html>
