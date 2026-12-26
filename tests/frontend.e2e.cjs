@@ -59,7 +59,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('CSP meta applied on own domain (F-09)', csp && /default-src 'self'/.test(csp.content) && /object-src 'none'/.test(csp.content));
   ok('referrer policy meta', doc.querySelector('meta[name="referrer"]').content === 'strict-origin-when-cross-origin');
   const foot = doc.getElementById('site-footer');
-  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.91') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
+  ok('footer: © year, version, legal links (F-11/F-14)', foot.textContent.includes('© ' + new Date().getFullYear()) && foot.textContent.includes('v3.92') && !!foot.querySelector('a[href$="/privacy"]') && !!foot.querySelector('a[href$="/terms"]'));
   ok('v3.78: footer links our Facebook and TikTok pages (new tab)', !!foot.querySelector('a[href="https://www.facebook.com/share/1ZGyZuxVMQ/"][target="_blank"][rel~="noopener"]') && !!foot.querySelector('a[href="https://www.tiktok.com/@aushadhi_license_hub"][target="_blank"][rel~="noopener"]'));
   ok('v3.78: structured data lists the social profiles', /"sameAs": \["https:\/\/www\.facebook\.com\/share\/1ZGyZuxVMQ\/", "https:\/\/www\.tiktok\.com\/@aushadhi_license_hub"\]/.test(doc.querySelector('script[type="application/ld+json"]').textContent));
   ok('storage notice shown then dismissed (F-03)', doc.getElementById('storage-notice').style.display === 'block' && (doc.getElementById('btn-storage-ok').click(), doc.getElementById('storage-notice').style.display === 'none') && w.localStorage.getItem('mcq_notice_ok') === '1');
@@ -72,7 +72,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('QA F-10: at most 2 toasts, each dismissible', tc.children.length === 2 && /three/.test(tc.lastElementChild.textContent) && (tc.lastElementChild.querySelector('.toast-x').click(), tc.children.length === 1));
   tc.innerHTML = '';
   ok('QA F-14: 180 px apple-touch-icon', /apple-touch-icon\.png$/.test(doc.querySelector('link[rel="apple-touch-icon"]').href) && doc.querySelector('link[rel="apple-touch-icon"]').getAttribute('sizes') === '180x180');
-  ok('PWA manifest linked on own domain', !!doc.querySelector('link[rel="manifest"][href="manifest.webmanifest"]'));
+  ok('PWA manifest linked on own domain', !!doc.querySelector('link[rel="manifest"][href="/manifest.webmanifest"]'));
   ok('no anonymous getMCQs prefetch', !calls.some(c => c.p.type === 'getMCQs'));
   doc.getElementById('auth-study-level').querySelector('[data-study-level="diploma"]').click();
   ok('Diploma/Bachelor entry choices expose a selected program', doc.querySelector('[data-study-level="diploma"]').getAttribute('aria-pressed') === 'true' && doc.querySelector('[data-study-level="bachelor"]').getAttribute('aria-pressed') === 'false');
@@ -85,7 +85,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   doc.getElementById('auth-accept-terms').checked = true;
   doc.getElementById('btn-auth-action').click(); await sleep(30);
   const reg = calls.find(c => c.p.type === 'registerUser');
-  ok('register sends acceptance and selected Diploma program', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.91' && reg.p.studyLevel === 'diploma');
+  ok('register sends acceptance and selected Diploma program', reg && reg.p.acceptTerms === 'yes' && reg.p.termsVersion === '3.92' && reg.p.studyLevel === 'diploma');
   ok('referral disclosure shown on register form (F-13)', /credited with your sign-up/.test(doc.getElementById('referral-input-group').textContent));
   ok('back to login after request: referral + terms block hidden', doc.getElementById('referral-input-group').classList.contains('hidden'));
   w.eval("state.mode='login'; state.method='password';");
@@ -210,7 +210,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // budget raised 260 → 275 KB in v3.64 for the paid-access UI (v3.59–3.64), and to 290 KB in v3.65 for
   // My Study, timed exams and the stats dashboard (~60 KB gzipped); study sets stay out (checked above)
   // Mobile navigation, offline feedback and notifications are included in the shell.
-  // 340 → 345 KB in v3.91 for the admin Flyer editor mount + overview card; the editor itself
+  // 340 → 345 KB in v3.92 for the admin Flyer editor mount + overview card; the editor itself
   // ships as an external module (assets/flyer-editor.js), it is never inlined into the shell.
   ok('page stays light (< 345 KB)', html.length < 345000);
   w.eval("state.demo=false; state.email='stu@x.com'; state.token='tok'; state.history=[];");

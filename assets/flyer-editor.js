@@ -18,8 +18,8 @@
 (function () {
   'use strict';
 
-  var LOGO = 'assets/logo-1024.png';
-  var QR_SOURCES = ['vendor/qrcode.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/qrcode.min.js'];
+  var LOGO = '/assets/logo-1024.png';
+  var QR_SOURCES = ['/vendor/qrcode.min.js', 'https://raw.githubusercontent.com/cprec-nepal/pharmaCPREC-Nepal/main/vendor/qrcode.min.js'];
   var SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   var MONO = '"DejaVu Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
   var PALETTE = {

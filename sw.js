@@ -1,6 +1,6 @@
 /* Offline cache: public app shell only. API, personal responses, uploads and
  * premium material always use the network. No arbitrary runtime caching. */
-const CACHE = 'alh-shell-only-v2';
+const CACHE = 'alh-shell-only-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/assets/logo-512.png'];
 self.addEventListener('install', e => {
    e.waitUntil(caches.open(CACHE).then(async c => {

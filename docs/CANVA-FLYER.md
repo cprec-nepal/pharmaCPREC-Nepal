@@ -112,7 +112,7 @@ rewritten to the cookie. `/canva/logout` clears it.
 
 ## Tests
 
-`node tests/flyer.test.cjs` (77 assertions, also in CI): index.html wiring and the
+`node tests/flyer.test.cjs` (82 assertions, also in CI): index.html wiring and the
 `?v=`/`APP_VERSION` release rule, `sw.js` route regex acceptance, the `/admin/flyer` route page,
 the editor run under a DOM/canvas shim (scene geometry, QR payload, SVG export sanity), **the tab mounted for real in jsdom against `index.html`** (visible section, placeholder replaced, QR shape present),
 an **independent jsQR decode of the drawn QR**, the join URL clearing the QR panel in all four
@@ -126,6 +126,16 @@ size/auth/permission guards, no secret leakage).
 - `worker/canva.mjs` — OAuth PKCE + asset upload + design creation, `/canva/*`
 - `worker/worker.js` — routes `/canva/*`, allows `/admin/flyer` on the shell path
 - `admin/flyer.html` — clean-address route page
-- `index.html` — admin sub-tab, section, overview card, mount hook
-- `sw.js` — shell route + cache bump `alh-shell-only-v2`
+- `index.html` — admin sub-tab, section, overview card, mount hook, `/assets/flyer-editor.js` script tag
+- `sw.js` — shell route + cache bump `alh-shell-only-v3`
 - `tests/flyer.test.cjs` — the suite above
+
+## One trap worth remembering (v3.92)
+
+`index.html` is served at `/`, `/login`, `/admin`, `/admin/flyer` … so **every** same-origin
+reference in it must start with `/`. A relative `src="assets/flyer-editor.js"` becomes
+`/admin/assets/flyer-editor.js` on the two-segment route, the Worker proxies that unknown path
+to Apps Script and answers 200 with an HTML error page — the script fails on MIME type, the
+placeholder stays, and nothing looks like a 404. `tests/flyer.test.cjs` now asserts there are no
+relative `<script>`/`<link>` URLs in the shell, and `worker/worker.js` answers 404 for missing
+static-file extensions so the next one is obvious.

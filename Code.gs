@@ -9,7 +9,7 @@
  */
 // Build/version stamp — keep in sync with APP_VERSION in index.html and the
 // newest CHANGELOG.md entry; reported by ?type=diagnose.
-const APP_VERSION_ = "3.91";
+const APP_VERSION_ = "3.92";
 // v3.83 Google sign-in: the OAuth "Web application" client ID from Google Cloud
 // Console (public, not a secret). Must be the same as GOOGLE_CLIENT_ID in
 // assets/google-login.js. A Script Property GOOGLE_CLIENT_ID overrides it.

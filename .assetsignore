@@ -32,6 +32,9 @@ tools/
 social/
 node_modules/
 *.md
+# …except the changelog: the site footer links to /CHANGELOG.md (v3.91). Without this exception the
+# link fell through to Apps Script, which answered an HTML error page instead of the file.
+!CHANGELOG.md
 .env
 .dev.vars
 
