@@ -121,7 +121,7 @@ const shown = (w, id) => !w.document.getElementById(id).classList.contains('hidd
     ok('route page ' + r + '.html', p.includes("location.replace('/?route=" + r + "'") && /noindex/.test(p) && html.includes("'/" + r + "'"));
   }
   const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-  ok('service worker serves the app for clean addresses', /login\|dashboard\|settings\|history\|study\|materials\|live\|admin\(\\\/\(users\|questions\|library\|codes\)\)\?\|quiz\|results/.test(sw));
+  ok('service worker serves the app for clean addresses', /login\|dashboard\|settings\|history\|study\|materials\|live\|admin\(\\\/\(users\|questions\|library\|codes\|flyer\)\)\?\|quiz\|results/.test(sw));
   ok('v3.75: route pages for admin sub-pages (+ /admin/ fallback)', ['users', 'questions', 'library', 'codes'].every(r => fs.readFileSync(__dirname + '/../admin/' + r + '.html', 'utf8').includes("location.replace('/?route=admin/" + r + "'")) && fs.readFileSync(__dirname + '/../admin/index.html', 'utf8').includes("location.replace('/?route=admin'"));
   const cu = fs.readFileSync(__dirname + '/../assets/clean-url.js', 'utf8');
   ok('live-quiz, privacy and terms tidy their address', ['live-quiz.html', 'privacy.html', 'terms.html'].every(p => fs.readFileSync(__dirname + '/../' + p, 'utf8').includes('clean-url.js')) && /replaceState/.test(cu));

@@ -11,6 +11,13 @@ end of [`SOP.md`](SOP.md).
 - **Free voice, no paid service:** Microsoft Edge neural TTS via `edge-tts` (no API key; English and Nepali voices), with offline/silent fallbacks. Scene cards render with headless Chrome and stitch with ffmpeg, like the existing daily-post tooling.
 - **Daily 19:00 NPT workflow** (`.github/workflows/ai-tutor-video.yml`) writes `ai-tutor.mp4`, poster, captions and script to the daily-post release and auto-posts with the existing Facebook/TikTok secrets (ledger prevents duplicates). Manual runs default to preview. Docs: `docs/AI-TUTOR-VIDEOS.md`.
 
+## v3.91 — 2026-12-26 · Live Quiz flyer editor + Canva hand-off
+
+- **Admin Panel › Flyer editor** (`/admin/flyer`): composes a promo poster for a live room entirely in the browser — brand lock-up, LIVE badge, two headline lines, two support lines, feature chips, room code, join URL, how-to strip; feed 4:5, story 9:16, square 1:1 and A4 300 dpi formats; five accent colours; copy is fitted to the canvas at draw time and drafts persist in localStorage. A **From live rooms** button reads `/live/ws/upcoming` and fills the code of a listed room.
+- **QR is generated locally** with the already-vendored `vendor/qrcode.min.js` (same rule as the authenticator QR in v3.53): the room code never goes to a QR web service. `tests/flyer.test.cjs` decodes the drawn QR with an independent reader (jsQR) and asserts the exact `https://aushadhi.cprecnepal.org.np/live?join=CODE` link comes back.
+- **Canva, two paths**: layered **SVG export** works with no setup (Canva keeps the text editable); optional **Send to Canva** runs through the new `worker/canva.mjs` — OAuth 2.0 authorization-code + PKCE (S256), state check, tokens in httpOnly Secure SameSite=Lax cookies scoped to `/canva`, then asset upload → create custom design → `edit_url`. Every `/canva/*` route answers `501 {enabled:false}` until the owner sets `CANVA_CLIENT_ID` / `CANVA_CLIENT_SECRET`, and `/canva/status` tells the UI which mode it is in. Docs: `docs/CANVA-FLYER.md`.
+- Release housekeeping: `APP_VERSION`/`APP_VERSION_` 3.90 → 3.91, all `?v=` tags bumped, `sw.js` cache → `alh-shell-only-v2`, `/admin/flyer` added to the Worker shell path and the service-worker route regex, `admin/flyer.html` route page, and a CI step for the new suite.
+
 ## v3.90 — 2026-12-13 · Diploma/Bachelor program accounts
 
 - Added two clearly labeled sign-in/program entry choices: Diploma in Pharmacy and Bachelor of Pharmacy (B.Pharm).

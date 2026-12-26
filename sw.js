@@ -1,6 +1,6 @@
 /* Offline cache: public app shell only. API, personal responses, uploads and
  * premium material always use the network. No arbitrary runtime caching. */
-const CACHE = 'alh-shell-only-v1';
+const CACHE = 'alh-shell-only-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/assets/logo-512.png'];
 self.addEventListener('install', e => {
    e.waitUntil(caches.open(CACHE).then(async c => {
@@ -13,7 +13,7 @@ self.addEventListener('activate', e => {
    e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('alh-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Shell navigation only; no query strings, except the legacy route parameter.
-const ROUTE = /^\/(login|dashboard|settings|history|study|materials|live|admin(\/(users|questions|library|codes))?|quiz|results)(\.html)?\/?$/;
+const ROUTE = /^\/(login|dashboard|settings|history|study|materials|live|admin(\/(users|questions|library|codes|flyer))?|quiz|results)(\.html)?\/?$/;
 self.addEventListener('fetch', e => {
    const req = e.request, url = new URL(req.url);
    if (req.method !== 'GET' || url.origin !== self.location.origin) return;

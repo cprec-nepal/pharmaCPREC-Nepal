@@ -334,3 +334,16 @@ Written as v3.50 (PR #71, merged alongside v3.53's QR change); hardened and
 re-versioned as **v3.54**. Verify with
 `node --test tests/live.test.mjs tests/xlsx-rows.test.mjs tests/quiz-parser.test.mjs`
 and `node tests/worker.test.mjs`.
+
+---
+
+## Promoting a room: the admin flyer editor (v3.91)
+
+Once a room exists, **Admin Panel → Flyer editor** (`/admin/flyer`) turns its 6-letter code into
+a shareable poster: canvas-rendered in four formats, with the QR drawn in the browser from the
+vendored generator (the code never goes to a QR web service) and a **From live rooms** button that
+prefills the code of a listed room straight from `/live/ws/upcoming`. Export PNG for social, or a
+layered SVG that Canva imports with the copy still editable; an optional **Send to Canva** button
+(Worker secrets required) uploads the PNG to the admin's Canva library and opens the design.
+Setup, limits and the exact API chain: [`docs/CANVA-FLYER.md`](docs/CANVA-FLYER.md).
+
