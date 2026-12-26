@@ -288,6 +288,63 @@ FE.setDefaults({ size: 'feed', code: 'WJN6DN' });
   r = await route('/canva/status', undefined, env);
   ok('canva: responses are no-store (tokens are never cacheable)', r.headers.get('cache-control') === 'no-store');
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // 5. the real page in jsdom: the tab must actually show the editor
+  //    (v3.91 hotfix — .hidden { display:none !important } beat paintAdmin's
+  //     inline style, so the mounted editor stayed invisible in the browser)
+  // ─────────────────────────────────────────────────────────────────────────
+  const { JSDOM } = require('jsdom');
+  const ctx2d = () => ({
+    canvas: {}, font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textBaseline: 'top',
+    measureText: (t) => ({ width: String(t).length * 12 }),
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    clearRect() {}, fillRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+    fill() {}, stroke() {}, fillText() {}, strokeText() {}, roundRect() {}, clip() {}, rect() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, drawImage() {}, scale() {}, setTransform() {},
+  });
+  const page = new JSDOM(html, {
+    url: 'https://aushadhi.cprecnepal.org.np/', runScripts: 'dangerously', pretendToBeVisual: true,
+    beforeParse(win) {
+      win.fetch = async () => ({ ok: true, json: async () => ({ success: false, message: 'offline' }) });
+      win.HTMLElement.prototype.scrollIntoView = function () {};
+      win.HTMLCanvasElement.prototype.getContext = function () { return ctx2d(); };
+      win.confirm = () => true;
+      win.sessionStorage.setItem('alh_demo', '1');
+    },
+  }).window;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(120);
+  // jsdom does not fetch <script src>, so give the page the same two files index.html loads
+  page.eval(read('vendor/qrcode.min.js'));
+  page.eval(read('assets/flyer-editor.js'));            // jsdom does not fetch <script src> here
+  page.eval("state.isAdmin = true; state.role = 'Admin'; state.email = 'admin@cprecnepal.org.np'; updateUI();");
+  await wait(20);
+  const pd = page.document;
+  const shown = (el) => !!el && !el.classList.contains('hidden') && el.style.display !== 'none' && !el.closest('.hidden');
+  ok('page: the Admin nav offers the Flyer editor tab', !!pd.querySelector('#admin-sub [data-asub="flyer"]'));
+  page.eval("showAdminSub('flyer')"); await wait(20);
+  const wrap = pd.getElementById('admin-flyer-wrap'), host = pd.getElementById('flyer-editor');
+  ok('page: /admin/flyer sets the panel title and the clean address', pd.getElementById('admin-title').textContent === 'Flyer editor' && page.location.pathname === '/admin/flyer');
+  ok('page: the flyer section is actually visible (not left .hidden)', shown(wrap), wrap.className + ' / display=' + wrap.style.display);
+  ok('page: the editor mounted — canvas + form controls', host.querySelectorAll('canvas').length === 1 && host.querySelectorAll('input,select').length >= 12 && host.querySelectorAll('button').length >= 5,
+    'canvas=' + host.querySelectorAll('canvas').length + ' fields=' + host.querySelectorAll('input,select').length + ' buttons=' + host.querySelectorAll('button').length);
+  ok('page: the loading placeholder is replaced by the editor', !/Loading the flyer editor/.test(host.textContent));
+  ok('page: export buttons present', ['Download PNG', 'Download SVG (Canva)', 'Copy join link', 'Download JSON spec'].every((b) => [...host.querySelectorAll('button')].some((x) => x.textContent.trim() === b)));
+  const cap = host.textContent;
+  ok('page: the caption states the size, room code and join link', /1080×1350/.test(cap) && /aushadhi\.cprecnepal\.org\.np\/live/.test(cap), cap.slice(0, 120));
+  ok('page: no script tag points at a third-party QR service',
+    ![...pd.querySelectorAll('script')].some((x) => x.src && !/vendor\/qrcode\.min\.js|raw\.githubusercontent\.com\/cprec-nepal\/|assets\/|google/i.test(x.src)),
+    [...pd.querySelectorAll('script')].map((x) => x.src).filter(Boolean).join(' '));
+  ok('page: the mounted scene carries a QR built from the join link', (() => {
+    const sc = page.FlyerEditor.scene();
+    const q = sc.shapes.find((x) => x.t === 'qr');
+    return !!q && q.text === page.FlyerEditor.joinUrl() && /^https:\/\/aushadhi\.cprecnepal\.org\.np\/live/.test(q.text);
+  })(), page.FlyerEditor.scene().shapes.map((x) => x.t).join(','));
+  page.eval("showAdminSub('overview')"); await wait(20);
+  ok('page: the flyer section is hidden again on the overview', !shown(wrap));
+  page.close();
+
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

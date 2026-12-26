@@ -83,11 +83,20 @@
   function qrLib() {
     if (window.qrcode) return Promise.resolve();
     var i = 0;
+    // A <script> that neither loads nor errors (stalled connection) must not stop the first
+    // paint forever, so each attempt is given a deadline and then treated as failed.
+    var attempt = function (src) {
+      return new Promise(function (res) {
+        var done = false, t = setTimeout(function () { if (!done) { done = true; res(false); } }, 4000);
+        loadScript(src).then(function () { if (!done) { done = true; clearTimeout(t); res(true); } },
+                             function () { if (!done) { done = true; clearTimeout(t); res(false); } });
+      });
+    };
     return new Promise(function (res, rej) {
       (function next() {
         if (window.qrcode) return res();
         if (i >= QR_SOURCES.length) return rej(new Error('QR generator unavailable'));
-        loadScript(QR_SOURCES[i++]).then(function () { window.qrcode ? res() : next(); }, next);
+        attempt(QR_SOURCES[i++]).then(function () { next(); });
       })();
     });
   }
@@ -196,6 +205,7 @@
     }
 
     // join card
+    var wantQr = state.qr && !!window.qrcode;      // a missing generator must not break the render
     var qz = Math.round(Math.min((state.size === 'story' ? 300 : 262) * s, (W - 2 * m) - 360 * s));
     var ch = Math.max(Math.round(246 * s * k), qz + Math.round(64 * s));
     var top = y + Math.round(64 * s);
@@ -209,10 +219,10 @@
     out.push({ t: 'label', x: ix, y: ty, s: code ? 'ROOM CODE' : 'JOIN LINK', px: Math.round(23 * s), fill: '#a7f3d0', ls: 0.16 });
     if (code) out.push({ t: 'text', x: ix, y: ty + Math.round(34 * s), s: code, px: Math.round(76 * s * k), w: 700, mono: true, fill: '#ffffff', ls: 0.04 });
     else out.push({ t: 'text', x: ix, y: ty + Math.round(34 * s), s: '(enter the 6-letter code)', px: Math.round(40 * s * k), w: 400, mono: true, fill: '#7fbfa8' });
-    out.push({ t: 'text', x: ix, y: ty + Math.round(142 * s * k), s: state.qr ? 'or scan the code →' : 'open this link:', px: Math.round(24 * s), w: 400, fill: '#d7ece2' });
+    out.push({ t: 'text', x: ix, y: ty + Math.round(142 * s * k), s: wantQr ? 'or scan the code →' : 'open this link:', px: Math.round(24 * s), w: 400, fill: '#d7ece2' });
     var up = joinUrl(), u2 = up.replace(/^https:\/\//, '');
     out.push({ t: 'text', x: ix, y: ty + Math.round(184 * s * k), s: u2, px: fit(u2, Math.round(25 * s), avail, 700, true, 0.02), w: 700, mono: true, fill: P.a, ls: 0.02 });
-    if (state.qr) {
+    if (wantQr) {
       var qy = card.y + Math.round((ch - (qz + 32 * s)) / 2);
       out.push({ t: 'rect', x: qxx - Math.round(16 * s), y: qy, w: qz + Math.round(32 * s), h: qz + Math.round(32 * s), r: Math.round(18 * s), fill: '#ffffff', a: 1 });
       out.push({ t: 'qr', x: qxx, y: qy + Math.round(16 * s), size: qz, text: up, quiet: 4, dark: '#06231f' });
@@ -533,6 +543,7 @@
   function mount(root) {
     if (!root || root.dataset.flyerMounted) { if (canvas) render(); return; }
     root.dataset.flyerMounted = '1';
+    while (root.firstChild) root.removeChild(root.firstChild);   // drop the "loading" fallback paragraph
     load();
     measure = document.createElement('canvas').getContext('2d');
 
