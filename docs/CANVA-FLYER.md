@@ -112,9 +112,9 @@ rewritten to the cookie. `/canva/logout` clears it.
 
 ## Tests
 
-`node tests/flyer.test.cjs` (67 assertions, also in CI): index.html wiring and the
+`node tests/flyer.test.cjs` (77 assertions, also in CI): index.html wiring and the
 `?v=`/`APP_VERSION` release rule, `sw.js` route regex acceptance, the `/admin/flyer` route page,
-the editor run under a DOM/canvas shim (scene geometry, QR payload, SVG export sanity),
+the editor run under a DOM/canvas shim (scene geometry, QR payload, SVG export sanity), **the tab mounted for real in jsdom against `index.html`** (visible section, placeholder replaced, QR shape present),
 an **independent jsQR decode of the drawn QR**, the join URL clearing the QR panel in all four
 formats (measured with the widest common monospace advance), and the Canva module with a mocked
 `fetch` (disabled state, PKCE URL shape, state-mismatch rejection, the upload → create chain,
